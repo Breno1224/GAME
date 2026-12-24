@@ -57,7 +57,9 @@ class AudioEngine {
       default:
     }
   }
-  update(dt: number, m: Mood) {
+  /** O som nunca pode parar o jogo: se algo falhar aqui, ele apenas se cala. */
+  update(dt: number, m: Mood) { try { this.mix(dt, m); } catch (e) { console.warn('áudio desligado', e); this.on = false; } }
+  private mix(dt: number, m: Mood) {
     this.mood = m; const c = this.ctx; if (!c || !this.on || c.state !== 'running') return; const t = c.currentTime, set = (k: string, v: number, f?: number) => { const b = this.beds[k]; b.g.gain.setTargetAtTime(v, t, 0.6); if (f) b.f.frequency.setTargetAtTime(f, t, 0.8); }, near = 1 - m.orbit, q = m.paused ? 0.3 : 1;
     set('wind', (0.035 + 0.075 * m.wind * (1 - m.alive * 0.5)) * (0.4 + near * 0.6) * q, 260 + 340 * m.wind); set('storm', Math.min(0.42, m.storm * 0.34) * near * q, 500 + 700 * m.storm); set('water', Math.max(0, m.water - 0.25) * 0.045 * near * q); set('leaves', m.alive * 0.018 * m.wind * near * q);
     this.hum?.gain.setTargetAtTime(m.machines * 0.055 * q, t, 0.5);

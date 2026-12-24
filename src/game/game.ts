@@ -101,7 +101,8 @@ export class Game {
   // ------------------------------------------------------------ laço principal
   private loop = (now: number) => {
     this.raf = requestAnimationFrame(this.loop);
-    const real = Math.min(0.25, (now - this.last) / 1000); this.last = now; if (document.hidden) return;
+    const real = Math.min(0.25, Math.max(0, (now - this.last) / 1000)); // o relógio do quadro pode vir antes de `last` logo após carregar
+    this.last = now; if (document.hidden) return;
     try { this.tick(real, now); } catch (e) { console.error(e); this.error = `Erro inesperado: ${e instanceof Error ? e.message : e}. O progresso foi salvo.`; this.paused = true; try { this.save('auto'); } catch { /* nada a fazer */ } cancelAnimationFrame(this.raf); this.ui(); }
   };
   tick(dt: number, now = performance.now()) {

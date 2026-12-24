@@ -74,6 +74,12 @@ describe('produção, energia e logística', () => {
     const w = s.s.stock.wood; run(s, 25);
     expect(s.s.stock.wood).toBeLessThan(w);
   });
+  it('recusa ligação que não teria nada para levar', () => {
+    const s = fresh(); finishTech(s, 'sawmill'); finishTech(s, 'conveyors'); s.give({ wood: 60, planks: 30, parts: 30 });
+    const d = put(s, 'depot'), c = put(s, 'collector'), b = put(s, 'sawmill');
+    expect(s.planLink('belt', d, c).why).toMatch(/Nada sólido/);
+    expect(s.planLink('belt', d, b).why).toBeNull(); expect(s.planLink('belt', b, d).why).toBeNull();
+  });
   it('máquinas não bebem a reserva da equipe', () => {
     const s = fresh(); finishTech(s, 'soil'); put(s, 'soilStation'); s.s.stock.water = 14; s.s.stock.compost = 30; s.s.stock.food = 40;
     for (const c of s.s.colonists) for (const k in c.needs) c.needs[k as 'food'] = 100;

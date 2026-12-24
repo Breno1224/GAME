@@ -7,12 +7,12 @@ const h = (i: number, j: number) => hash01(i, j);
 function deadTree(v: number): Kit {
   const k = new Kit(), c = v ? '#7d6654' : '#6b5546', H = 2.7 + v * 0.7, bend = v ? 0.35 : -0.25;
   const at = (t: number): [number, number, number] => [bend * t * t, H * t, Math.sin(t * 3 + v) * 0.14];
-  k.pipe([[0, -0.2, 0], at(0.3), at(0.6)], 0.19, { c, rough: 0.95, seg: 6 }); k.pipe([at(0.55), at(0.8), at(1)], 0.115, { c, rough: 0.95, seg: 5 });
+  k.pipe([[0, -0.2, 0], at(0.3), at(0.6)], 0.19, { c, rough: 0.95, seg: 6, len: 7 }); k.pipe([at(0.55), at(0.8), at(1)], 0.115, { c, rough: 0.95, seg: 5, len: 5 });
   k.cone(0.34, 0.5, 6, { c, rough: 0.95, y: -0.15 });
   for (let i = 0; i < 7; i++) {
     const t = 0.42 + (i / 7) * 0.55, a = i * 2.4 + v, p = at(t), L = (1.35 - t * 0.8) * (0.8 + h(i, 3) * 0.5), e: [number, number, number] = [p[0] + Math.cos(a) * L, p[1] + L * (0.45 + h(i, 5) * 0.4), p[2] + Math.sin(a) * L], m: [number, number, number] = [p[0] + Math.cos(a) * L * 0.55, p[1] + L * 0.15, p[2] + Math.sin(a) * L * 0.55];
-    k.pipe([p, m, e], 0.055, { c, rough: 0.95, seg: 4 });
-    if (i % 2 === 0) k.pipe([m, [m[0] + Math.cos(a + 0.9) * L * 0.4, m[1] + L * 0.35, m[2] + Math.sin(a + 0.9) * L * 0.4]], 0.03, { c, rough: 0.95, seg: 3 });
+    k.pipe([p, m, e], 0.055, { c, rough: 0.95, seg: 4, len: 5 });
+    if (i % 2 === 0) k.pipe([m, [m[0] + Math.cos(a + 0.9) * L * 0.4, m[1] + L * 0.35, m[2] + Math.sin(a + 0.9) * L * 0.4]], 0.03, { c, rough: 0.95, seg: 3, len: 2 });
   }
   return k;
 }

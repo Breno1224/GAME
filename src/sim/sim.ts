@@ -1,7 +1,7 @@
 import { EventBus } from '../core/events';
 import { Rng } from '../core/rng';
 import { angle, clamp, copy, frame, moveAlong, offsetBearing, tangentTo, type V3 } from '../core/math';
-import { RESOURCES, RES_IDS, type Bag, type ResId } from '../data/resources';
+import { RESOURCES, RES_IDS, isFluid, type Bag, type ResId } from '../data/resources';
 import { BUILDINGS, RECIPES, levelSpeed, upgradeCost, type BId, type Recipe } from '../data/buildings';
 import { TECHS } from '../data/techs';
 import type { CampaignDef, Line } from '../data/campaigns/types';
@@ -297,6 +297,12 @@ export class Sim {
 
   // ------------------------------------------------------------ esteiras e tubos
   linkCost(kind: 'belt' | 'pipe', len: number): Bag { return kind === 'belt' ? { planks: Math.max(1, Math.round(len / 4)), parts: Math.max(1, Math.round(len / 6)) } : { pipes: Math.max(2, Math.round(len / 3)) }; }
+  /** O que uma ligação deste tipo consegue levar de uma construção à outra, somando todas as receitas possíveis. */
+  carries(kind: 'belt' | 'pipe', from: Building, to: Building): ResId[] {
+    const side = (b: Building, k: 'in' | 'out') => [...new Set([...(BUILDINGS[b.type].recipes ?? []).flatMap((r) => Object.keys(r[k])), ...(k === 'in' ? (BUILDINGS[b.type].fuel ?? []).map((f) => f.res) : [])])] as ResId[];
+    const out = this.isStore(from) ? RES_IDS : side(from, 'out'), into = this.isStore(to) ? RES_IDS : side(to, 'in');
+    return out.filter((r) => into.includes(r) && isFluid(r) === (kind === 'pipe'));
+  }
   planLink(kind: 'belt' | 'pipe', from: Building, to: Building): { pts: V3[]; len: number; cost: Bag; why: string | null } {
     const bad = (why: string) => ({ pts: [], len: 0, cost: {}, why });
     if (!this.s.techs.some((t) => TECHS[t].link === kind)) return bad(kind === 'belt' ? 'Pesquise Esteiras transportadoras' : 'Pesquise Tubulações');
@@ -304,6 +310,7 @@ export class Sim {
     if (from.state !== 'active' || to.state !== 'active') return bad('Obra em andamento');
     if (this.isStore(from) && this.isStore(to)) return bad('Os depósitos já compartilham o estoque');
     if (this.s.links.some((l) => l.kind === kind && l.from === from.id && l.to === to.id)) return bad('Ligação já existe');
+    if (!this.carries(kind, from, to).length) return bad(kind === 'belt' ? 'Nada sólido para levar neste sentido' : 'Nenhum fluido para levar neste sentido');
     const ra = BUILDINGS[from.type].radius, rb = BUILDINGS[to.type].radius;
     const a = moveAlong(from.dir, tangentTo(from.dir, to.dir), (ra + 0.4) / R);
     const path = this.nav.find(a, to.dir, rb + 1.9, this.s.env.hydro / 100);

@@ -198,11 +198,12 @@ export class World {
     cx.putImageData(im, 0, 0); rt.dispose(); const url = cv.toDataURL(); this.thumbCache.set(id, url); return url;
   }
 
-  /** Reduz a resolução interna se a máquina não acompanhar, e devolve quando sobra folga. */
+  /** Reduz a resolução interna se a máquina não acompanhar (e, por último, sombras e brilho); a resolução volta quando sobra folga. */
   adapt(ms: number) {
     this.frameMs = lerp(this.frameMs, ms, 0.06);
-    this.slow = this.frameMs > 24 ? this.slow + 1 : this.frameMs < 13 ? this.slow - 0.5 : this.slow * 0.96;
+    this.slow = this.frameMs > 24 ? this.slow + Math.min(6, this.frameMs / 24) : this.frameMs < 13 ? this.slow - 0.5 : this.slow * 0.96;
     if (this.slow > 50 && this.scaleK > 0.5) { this.scaleK = Math.max(0.5, this.scaleK - 0.12); this.slow = 0; this.resize(); }
+    else if (this.slow > 90 && this.frameMs > 40 && this.sun.castShadow) { this.sun.castShadow = false; this.post.bloom = false; this.slow = 0; }
     else if (this.slow < -160 && this.scaleK < 1) { this.scaleK = Math.min(1, this.scaleK + 0.08); this.slow = 0; this.resize(); }
   }
   dispose() { for (const f of this.off) f(); this.renderer.dispose(); this.post.dispose(); this.pmrem.dispose(); }

@@ -65,7 +65,7 @@ export class Kit {
   torus(r: number, t: number, o: Put & { seg?: number; arc?: number } = {}) { return this.add(new THREE.TorusGeometry(r, t, 7, o.seg ?? 24, o.arc ?? Math.PI * 2), { rx: Math.PI / 2, ...o }); }
   cone(r: number, h: number, seg = 12, o: Put = {}) { return this.cyl(0.001, r, h, seg, o); }
   /** Tubo por pontos, com curvas suaves. */
-  pipe(pts: [number, number, number][], r: number, o: Put & { seg?: number } = {}) { const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.12); return this.add(new THREE.TubeGeometry(c, Math.max(6, pts.length * 5), r, o.seg ?? 7), o); }
+  pipe(pts: [number, number, number][], r: number, o: Put & { seg?: number; len?: number } = {}) { const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.12); return this.add(new THREE.TubeGeometry(c, o.len ?? Math.max(6, pts.length * 5), r, o.seg ?? 7), o); }
   lathe(pts: [number, number][], seg = 18, o: Put = {}) { return this.add(new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(...p)), seg), { flat: seg <= 8, ...o }); }
   plate(shape: [number, number][], h: number, o: Put = {}) { const s = new THREE.Shape(shape.map((p) => new THREE.Vector2(...p))); return this.add(new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 1 }), { rx: -Math.PI / 2, flat: true, ...o }); }
   geo(): THREE.BufferGeometry {
