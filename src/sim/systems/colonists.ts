@@ -1,0 +1,355 @@
+import { angle, clamp, moveAlong, tangentTo, type V3 } from '../../core/math';
+import { RESOURCES, type Bag, type ResId } from '../../data/resources';
+import { BUILDINGS, RECIPES } from '../../data/buildings';
+import { R } from '../planet/planet';
+import type { Sim } from '../sim';
+import type { Building, Colonist, NeedKey, SkillKey, Task } from '../state';
+import { bagKg, bagN, carryKg, NODE_TIME, NODE_YIELD, pack, pickJob, siteMissing, siteReady, wants } from './jobs';
+import { canCycle, endCycle, outputCap, outputTotal, overLimit, startCycle } from './production';
+import { addResearch, labFor } from './research';
+import { openScene } from './exploration';
+import { hash01 } from '../../core/rng';
+
+const WALK = 4.5;
+type Res = 'run' | 'done' | 'fail';
+
+/** Eficiência 0,45–1 conforme a pior necessidade. */
+export function efficiency(c: Colonist): number {
+  const n = Math.min(c.needs.food, c.needs.water, c.needs.energy, c.needs.rest, c.needs.temp);
+  return 0.45 + 0.55 * clamp(n / 35) * clamp(0.5 + c.health / 120);
+}
+
+export function updateColonists(sim: Sim, dt: number) {
+  for (const c of sim.s.colonists) {
+    needs(sim, c, dt);
+    if (c.down > 0) { recover(sim, c, dt); continue; }
+    if (c.inside > 0) c.inside = Math.max(0, c.inside - dt);
+    if (c.retry && c.retry > 0) c.retry -= dt;
+    // Autocuidado interrompe qualquer coisa quando a necessidade é urgente.
+    if (c.task?.kind !== 'care' && needsCare(sim, c, false)) startCare(sim, c);
+    if (!c.task) next(sim, c, dt);
+    if (!c.task) { c.anim = 'idle'; c.idle += dt; continue; }
+    c.idle = 0;
+    const t = c.task, res = run(sim, c, t, dt);
+    if (res !== 'run' && c.task === t) {
+      if (res === 'fail') c.retry = 1.5;
+      c.task = null; c.path = undefined; c.pathKey = undefined;
+    }
+  }
+}
+
+function next(sim: Sim, c: Colonist, dt: number) {
+  if (bagN(c.inv) > 0) { c.task = { kind: 'deposit', phase: 0, t: 0 }; return; }
+  if (c.queue.length) { c.task = c.queue.shift()!; return; }
+  if (c.retry && c.retry > 0) return;
+  // Reavalia com folga: escolher tarefa é barato, mas não precisa ser a cada passo.
+  if (c.idle > 0 && Math.floor(c.idle / 0.5) === Math.floor((c.idle - dt) / 0.5)) return;
+  if (needsCare(sim, c, true)) { startCare(sim, c); return; }
+  c.task = pickJob(sim, c);
+}
+
+// ---------------------------------------------------------------- necessidades
+function needs(sim: Sim, c: Colonist, dt: number) {
+  const n = c.needs, k = sim.def.needsRate, busy = c.anim !== 'idle' && c.anim !== 'rest', out = c.inside <= 0;
+  const dec = (key: NeedKey, mins: number) => { n[key] = Math.max(0, n[key] - (100 / (mins * 60)) * dt * k); };
+  if (c.anim !== 'rest') {
+    dec('food', 17); dec('water', sim.eventPower('heatwave') > 0 ? 7 : 11.5); dec('rest', busy ? 14 : 19);
+    if (busy) dec('energy', c.anim === 'walk' ? 17 : 10); else n.energy = Math.min(100, n.energy + dt * 1.6);
+  }
+  if (out) {
+    const T = sim.ambientAt(c.pos), hot = T - 34, cold = 4 - T;
+    const stress = Math.max(hot, cold);
+    if (stress > 0) n.temp = Math.max(0, n.temp - dt * stress * 0.0135 * k); else n.temp = Math.min(100, n.temp + dt * 1.2);
+    if (sim.storm > 0.2 && !shielded(sim, c.pos)) { n.water = Math.max(0, n.water - dt * 0.12); n.energy = Math.max(0, n.energy - dt * 0.12); }
+    const rad = radAt(sim, c.pos);
+    if (rad > 45) c.health = Math.max(0, c.health - dt * (rad - 45) * 0.012);
+  }
+  const zero = (Object.keys(n) as NeedKey[]).filter((q) => n[q] <= 0).length;
+  if (zero) c.health = Math.max(0, c.health - dt * 0.55 * zero);
+  else if (c.health < 100) c.health = Math.min(100, c.health + dt * (out ? 0.12 : 1.4));
+  if (c.health <= 0 && c.down <= 0) {
+    c.down = 28; c.anim = 'down'; c.queue = []; c.task = null; c.path = undefined; c.inv = {};
+    sim.toast('bad', `${c.name} desmaiou. A cápsula ativou o resgate de emergência.`, c.pos);
+  }
+}
+/** Radiação sentida no ponto: média global mais zonas contaminadas. */
+export function radAt(sim: Sim, d: V3): number {
+  const P = sim.planet, z = sim.def.look.contam * P.contam[P.grid.cellAt(d)];
+  return sim.s.env.rad * (0.35 + z * 1.1) + sim.eventPower('flare') * 30;
+}
+export function shielded(sim: Sim, d: V3): boolean {
+  return sim.s.buildings.some((b) => b.type === 'shieldTower' && b.state === 'active' && b.pw > 0.3 && !b.paused && angle(b.dir, d) * R < BUILDINGS.shieldTower.shield! * (1 + (b.level - 1) * 0.25));
+}
+function recover(sim: Sim, c: Colonist, dt: number) {
+  c.down -= dt; c.anim = 'down';
+  if (c.down > 0) return;
+  const cap = sim.s.buildings.find((b) => b.type === 'capsule')!;
+  c.pos = moveAlong(cap.dir, tangentTo(cap.dir, c.pos), (BUILDINGS.capsule.radius + 1.6) / R);
+  c.health = 55; for (const k of Object.keys(c.needs) as NeedKey[]) c.needs[k] = Math.max(c.needs[k], 45);
+  c.anim = 'idle';
+}
+function needsCare(sim: Sim, c: Colonist, relaxed: boolean): boolean {
+  const n = c.needs, s = sim.s.stock, lim = relaxed ? 48 : 22;
+  return (n.food < lim && s.food >= 1) || (n.water < lim && s.water >= 1) || n.energy < (relaxed ? 40 : 14) || n.rest < (relaxed ? 40 : 14) || n.temp < (relaxed ? 46 : 20) || c.health < (relaxed ? 60 : 30);
+}
+function startCare(sim: Sim, c: Colonist) {
+  // A tarefa interrompida volta para o começo da fila.
+  if (c.task && c.task.kind !== 'deposit' && c.task.order) c.queue.unshift({ ...c.task, phase: 0, t: 0 });
+  let best: Building | undefined, bs = 1e9;
+  for (const b of sim.s.buildings) if ((b.type === 'shelter' || b.type === 'capsule') && b.state === 'active') {
+    const d = angle(b.dir, c.pos) * R + (b.type === 'capsule' ? 22 : 0); if (d < bs) { bs = d; best = b; }
+  }
+  c.path = undefined; c.pathKey = undefined;
+  c.task = best ? { kind: 'care', b: best.id, phase: 0, t: 0 } : null;
+}
+
+// ---------------------------------------------------------------- movimento
+function walk(sim: Sim, c: Colonist, to: V3, reach: number, dt: number): 'moving' | 'there' | 'blocked' {
+  const key = `${to.x.toFixed(4)},${to.y.toFixed(4)},${to.z.toFixed(4)},${reach.toFixed(1)}`, fill = sim.s.env.hydro / 100;
+  if (angle(c.pos, to) * R <= reach) { c.path = undefined; c.pathKey = undefined; face(c, to); return 'there'; }
+  if (c.pathKey !== key || c.navV !== sim.navV || !c.path) { c.path = sim.nav.find(c.pos, to, reach, fill); c.pathKey = key; c.navV = sim.navV; }
+  if (!c.path) return 'blocked';
+  if (!c.path.length) { c.path = undefined; c.pathKey = undefined; return 'there'; }
+  const P = sim.planet, cell = P.grid.cellAt(c.pos), wet = P.depth(cell, fill) > 0.05 ? 0.62 : 1;
+  const load = 1 - 0.18 * clamp(bagKg(c.inv) / carryKg(sim));
+  let step = WALK * (0.6 + 0.4 * efficiency(c)) * wet * load * (1 - 0.28 * clamp(sim.eventPower('sandstorm'))) * dt;
+  sim.s.stats.walked += step;
+  c.anim = bagN(c.inv) ? 'carry' : 'walk';
+  while (step > 0 && c.path.length) {
+    const p = c.path[0], d = angle(c.pos, p) * R;
+    if (d <= step + 1e-4) { if (d > 1e-3) c.fwd = tangentTo(c.pos, p); c.pos = p; c.path.shift(); step -= d; }
+    else { const t = tangentTo(c.pos, p); c.pos = moveAlong(c.pos, t, step / R); c.fwd = tangentTo(c.pos, p); step = 0; }
+  }
+  return c.path.length || angle(c.pos, to) * R > reach + 1.6 ? 'moving' : 'there';
+}
+const face = (c: Colonist, to: V3) => { if (angle(c.pos, to) > 1e-4) c.fwd = tangentTo(c.pos, to); };
+const reachOf = (b: Building) => BUILDINGS[b.type].radius + 1.7;
+/** Cada colono mira um lado diferente do alvo, para não ficarem um dentro do outro. */
+const gain = (c: Colonist, k: SkillKey, dt: number) => { c.xp[k] += dt; };
+
+// ---------------------------------------------------------------- tarefas
+function run(sim: Sim, c: Colonist, t: Task, dt: number): Res {
+  const eff = efficiency(c);
+  switch (t.kind) {
+    case 'move': { const w = walk(sim, c, t.dir!, 1.1, dt); return w === 'moving' ? 'run' : w === 'there' ? 'done' : fail(sim, c, 'Sem caminho até o destino'); }
+    case 'deposit': return deposit(sim, c, dt) ;
+    case 'gather': return gather(sim, c, t, dt, eff);
+    case 'build': return build(sim, c, t, dt, eff);
+    case 'haul': return haul(sim, c, t, dt);
+    case 'collect': return collect(sim, c, t, dt);
+    case 'operate': return operate(sim, c, t, dt, eff);
+    case 'research': {
+      const b = sim.b(t.b); if (!b || b.state !== 'active' || !labFor(sim, b)) return 'done';
+      if (t.phase === 0) { const w = walk(sim, c, b.dir, reachOf(b), dt); if (w === 'blocked') return 'fail'; if (w === 'there') t.phase = 1; return 'run'; }
+      c.anim = 'work'; face(c, b.dir); t.t += dt;
+      if (BUILDINGS[b.type].use && b.pw < 0.1 && t.t > 1.5) { b.status = 'noPower'; return 'done'; }
+      addResearch(sim, dt * BUILDINGS[b.type].research! * (1 + (b.level - 1) * 0.4) * sim.skill(c, 'research') * eff);
+      gain(c, 'research', dt);
+      return !t.order && t.t > 45 ? 'done' : 'run';
+    }
+    case 'repair': {
+      const b = sim.b(t.b); if (!b || b.hp >= 100) return 'done';
+      if (t.phase === 0) { const w = walk(sim, c, b.dir, reachOf(b), dt); if (w === 'blocked') return 'fail'; if (w === 'there') { t.phase = 1; t.bag = {}; } return 'run'; }
+      c.anim = 'build'; face(c, b.dir); gain(c, 'build', dt);
+      t.t -= dt;
+      if (t.t <= 0) { // a cada 20 pontos consome um material simples
+        const mat = ([['parts', 1], ['planks', 1], ['wood', 2]] as [ResId, number][]).find(([r, n]) => sim.s.stock[r] >= n);
+        if (mat) sim.s.stock[mat[0]] -= mat[1];
+        t.t = mat ? 3.2 : 7;
+      }
+      b.hp = Math.min(100, b.hp + dt * 6.5 * sim.skill(c, 'build') * eff);
+      return b.hp >= 100 ? 'done' : 'run';
+    }
+    case 'plant': {
+      if (t.phase === 0) { const w = walk(sim, c, t.dir!, 1.2, dt); if (w === 'blocked') return 'fail'; if (w === 'there') { if (sim.s.stock.seeds < 2 || sim.s.stock.water < 1) return fail(sim, c, 'Faltam sementes ou água para plantar'); t.phase = 1; } return 'run'; }
+      c.anim = 'plant'; t.t += dt * sim.skill(c, 'farm') * eff; gain(c, 'farm', dt);
+      if (t.t < 5) return 'run';
+      sim.s.stock.seeds -= 2; sim.s.stock.water -= 1;
+      if (plantable(sim, t.dir!)) { sim.s.plants.push({ d: t.dir!, r: 4.2, s: Math.max(0.35, sim.vegStage) }); sim.life.dirty = true; sim.toast('good', `${c.name} plantou uma muda`, t.dir); }
+      else sim.toast('warn', 'As sementes não vingaram: o solo ainda está morto aqui', t.dir);
+      return 'done';
+    }
+    case 'explore': {
+      const site = sim.planet.pois.find((p) => p.def.id === t.poi); if (!site || sim.s.pois[t.poi!] === 'done') return 'done';
+      if (t.phase === 0) { const w = walk(sim, c, site.dir, (site.def.radius ?? 5) + 1.6, dt); if (w === 'blocked') return fail(sim, c, 'Sem caminho até o local'); if (w === 'there') t.phase = 1; return 'run'; }
+      c.anim = 'inspect'; face(c, site.dir); t.t += dt * eff;
+      if (site.def.hazard) c.health = Math.max(5, c.health - site.def.hazard * dt * (sim.s.env.rad / 60));
+      if (t.t < site.def.time) return 'run';
+      openScene(sim, t.poi!, c);
+      return 'done';
+    }
+    case 'care': return care(sim, c, t, dt);
+  }
+}
+export function plantable(sim: Sim, d: V3): boolean {
+  const c = sim.planet.grid.cellAt(d);
+  return sim.life.targetAt(c) > 0.1 || sim.s.env.soil > 18;
+}
+function fail(sim: Sim, c: Colonist, why: string): Res { sim.toast('warn', `${c.name}: ${why.charAt(0).toLowerCase()}${why.slice(1)}`, c.pos); return 'fail'; }
+
+function deposit(sim: Sim, c: Colonist, dt: number): Res {
+  if (!bagN(c.inv)) return 'done';
+  const st = sim.nearestStore(c.pos); if (!st) return 'fail';
+  const w = walk(sim, c, st.dir, reachOf(st), dt);
+  if (w === 'blocked') { c.inv = {}; return 'fail'; }
+  if (w === 'there') { unload(sim, c); return 'done'; }
+  return 'run';
+}
+function unload(sim: Sim, c: Colonist) {
+  let lost = false;
+  for (const [r, n] of Object.entries(c.inv) as [ResId, number][]) if (sim.addStock(r, n) < n) lost = true;
+  if (lost) sim.toast('warn', 'Armazém cheio: parte da carga foi descartada. Construa um depósito.');
+  c.inv = {};
+}
+function gather(sim: Sim, c: Colonist, t: Task, dt: number, eff: number): Res {
+  const n = sim.s.nodes[t.node!];
+  const yields = NODE_YIELD[n.type];
+  if (t.phase === 0) {
+    if (n.amount <= 0) return 'done';
+    if (yields.every((r) => sim.s.stock[r] >= sim.capOf(r))) return fail(sim, c, 'Armazém cheio para este recurso');
+    const w = walk(sim, c, n.dir, 2.1, dt);
+    if (w === 'blocked') { n.marked = false; return fail(sim, c, 'Recurso inacessível'); }
+    if (w === 'there') { t.phase = 1; t.t = 0; }
+    return 'run';
+  }
+  if (t.phase === 1) {
+    face(c, n.dir);
+    c.anim = n.type === 'tree' ? 'chop' : n.type === 'sand' || n.type === 'soil' || n.type === 'bush' || n.type === 'puddle' ? 'dig' : 'mine';
+    t.t += dt * sim.skill(c, 'gather') * sim.mult('gather') * eff; gain(c, 'gather', dt);
+    const need = NODE_TIME[n.type];
+    while (t.t >= need && n.amount > 0) {
+      t.t -= need; n.amount--;
+      const r = yields[n.k++ % yields.length];
+      c.inv[r] = (c.inv[r] ?? 0) + 1; sim.count('gathered', r, 1);
+      sim.bus.emit('gained', { res: r, n: 1, dir: n.dir }); sim.bus.emit('hit', { dir: n.dir, kind: n.type });
+      if (bagKg(c.inv) + RESOURCES[r].kg > carryKg(sim)) break;
+    }
+    if (n.amount <= 0) sim.nodeGone(t.node!);
+    if (n.amount <= 0 || bagKg(c.inv) + RESOURCES[yields[n.k % yields.length]].kg > carryKg(sim)) { t.phase = 2; }
+    return 'run';
+  }
+  const st = sim.nearestStore(c.pos); if (!st) return 'fail';
+  const w = walk(sim, c, st.dir, reachOf(st), dt);
+  if (w === 'blocked') { unload(sim, c); return 'fail'; }
+  if (w === 'there') {
+    unload(sim, c);
+    if (n.amount > 0) { if (t.order && !c.queue.length) { t.phase = 0; return 'run'; } return 'done'; }
+    // Recurso esgotado sob ordem direta: segue para o vizinho do mesmo tipo.
+    if (t.order && !c.queue.length) { const nx = sameNear(sim, t.node!); if (nx >= 0) { t.node = nx; t.phase = 0; return 'run'; } }
+    return 'done';
+  }
+  return 'run';
+}
+function sameNear(sim: Sim, i: number): number {
+  const n = sim.s.nodes[i]; let b = -1, bd = 16;
+  sim.s.nodes.forEach((m, j) => { if (m.amount > 0 && m.type === n.type && Math.abs(m.dir.x - n.dir.x) < 0.12) { const d = angle(m.dir, n.dir) * R; if (d < bd) { bd = d; b = j; } } });
+  return b;
+}
+function build(sim: Sim, c: Colonist, t: Task, dt: number, eff: number): Res {
+  const b = sim.b(t.b); const site = b && (b.state === 'site' ? b : b.up);
+  if (!b || !site) return 'done';
+  if (t.phase === 0) { // decidir
+    if (bagN(c.inv)) { t.phase = 2; return 'run'; }
+    if (siteReady(b)) { t.phase = 3; return 'run'; }
+    t.bag = pack(sim, siteMissing(sim, b, c), carryKg(sim));
+    if (!bagN(t.bag)) return 'done';
+    t.phase = 1; return 'run';
+  }
+  if (t.phase === 1) { // buscar materiais
+    const st = sim.nearestStore(c.pos); if (!st) return 'fail';
+    const w = walk(sim, c, st.dir, reachOf(st), dt); if (w === 'blocked') return 'fail';
+    if (w === 'there') { const got = pack(sim, t.bag!, carryKg(sim)); if (!bagN(got)) return 'done'; sim.pay(got); c.inv = got; t.bag = { ...got }; t.phase = 2; }
+    return 'run';
+  }
+  const w = walk(sim, c, b.dir, reachOf(b), dt);
+  if (w === 'blocked') return fail(sim, c, 'Obra inacessível');
+  if (w === 'moving') return 'run';
+  if (t.phase === 2) { // entregar
+    for (const [r, n] of Object.entries(c.inv) as [ResId, number][]) {
+      const room = Math.max(0, (site.cost[r] ?? 0) - (site.got[r] ?? 0)), k = Math.min(room, n);
+      if (k) site.got[r] = (site.got[r] ?? 0) + k;
+      if (n - k > 0) sim.addStock(r, n - k);
+    }
+    c.inv = {}; t.bag = undefined; t.phase = 0;
+    return 'run';
+  }
+  c.anim = 'build'; face(c, b.dir); gain(c, 'build', dt);
+  const def = BUILDINGS[b.type], time = def.time * (b.state === 'site' ? 1 : 0.7);
+  site.progress += (dt * sim.skill(c, 'build') * sim.mult('build') * eff) / time;
+  if (site.progress >= 1) { if (b.state === 'site') sim.finish(b); else sim.finishUpgrade(b); return 'done'; }
+  return 'run';
+}
+function haul(sim: Sim, c: Colonist, t: Task, dt: number): Res {
+  const b = sim.b(t.b); if (!b || b.state !== 'active') return 'done';
+  if (t.phase === 0) {
+    const st = sim.nearestStore(c.pos); if (!st) return 'fail';
+    const w = walk(sim, c, st.dir, reachOf(st), dt); if (w === 'blocked') return 'fail';
+    if (w === 'there') {
+      // Recalcula na hora: a necessidade pode ter mudado no caminho.
+      const got = pack(sim, wants(sim, b, c), carryKg(sim), b); if (!bagN(got)) return 'done';
+      sim.pay(got); c.inv = got; t.bag = { ...got }; t.phase = 1;
+    }
+    return 'run';
+  }
+  const w = walk(sim, c, b.dir, reachOf(b), dt); if (w === 'blocked') return 'fail';
+  if (w === 'there') { for (const [r, n] of Object.entries(c.inv) as [ResId, number][]) b.in[r] = (b.in[r] ?? 0) + n; c.inv = {}; return 'done'; }
+  return 'run';
+}
+/** Retira até o limite de peso da saída de uma máquina. */
+export function takeOut(sim: Sim, b: Building, kg: number): Bag {
+  const got: Bag = {}; let left = kg;
+  for (const r of Object.keys(b.out) as ResId[]) {
+    const k = Math.min(Math.floor(b.out[r] ?? 0), Math.floor(left / RESOURCES[r].kg + 1e-6), Math.max(0, sim.capOf(r) - Math.floor(sim.s.stock[r])));
+    if (k > 0) { got[r] = k; left -= k * RESOURCES[r].kg; b.out[r]! -= k; if (b.out[r]! <= 0) delete b.out[r]; }
+  }
+  return got;
+}
+function collect(sim: Sim, c: Colonist, t: Task, dt: number): Res {
+  if (t.phase === 0) {
+    const b = sim.b(t.b); if (!b) return 'done';
+    const w = walk(sim, c, b.dir, reachOf(b), dt); if (w === 'blocked') return 'fail';
+    if (w === 'there') { c.inv = takeOut(sim, b, carryKg(sim)); if (!bagN(c.inv)) return 'done'; t.phase = 1; }
+    return 'run';
+  }
+  return deposit(sim, c, dt);
+}
+function operate(sim: Sim, c: Colonist, t: Task, dt: number, eff: number): Res {
+  const b = sim.b(t.b); const rc = b?.recipe ? RECIPES[b.recipe] : null;
+  if (!b || !rc || b.state !== 'active' || b.paused) return 'done';
+  if (t.phase === 0) { const w = walk(sim, c, b.dir, reachOf(b), dt); if (w === 'blocked') return 'fail'; if (w === 'there') t.phase = 1; return 'run'; }
+  face(c, b.dir); t.t += dt;
+  if (b.type === 'field') {
+    c.anim = 'plant'; gain(c, 'farm', dt);
+    const need = 4.5 / (sim.skill(c, 'farm') * eff);
+    if (b.stage === 'empty') { if (!canCycle(sim, b)) return 'done'; if (t.t >= need) { startCycle(b); b.stage = 'growing'; return 'done'; } return 'run'; }
+    if (b.stage === 'ready') {
+      if (t.t < need) return 'run';
+      endCycle(sim, b); b.stage = 'empty';
+      // Quem colhe já leva a colheita.
+      c.inv = takeOut(sim, b, carryKg(sim));
+      return 'done';
+    }
+    return 'done';
+  }
+  if (overLimit(sim, b) || outputTotal(b) >= outputCap(b)) return 'done';
+  if (!b.busy) { if (!canCycle(sim, b)) return 'done'; if (t.t > 38 && !t.order) return 'done'; startCycle(b); }
+  if (b.pw < 0.05 && t.t > 1.5) { b.status = 'noPower'; return t.order ? 'run' : 'done'; }
+  c.anim = 'work'; b.status = 'ok'; gain(c, 'craft', dt);
+  b.cycle += (dt * sim.skill(c, 'craft') * eff * sim.speedOf(b)) / rc.time;
+  if (b.cycle >= 1) endCycle(sim, b);
+  return 'run';
+}
+function care(sim: Sim, c: Colonist, t: Task, dt: number): Res {
+  const b = sim.b(t.b); if (!b) return 'done';
+  if (t.phase === 0) { const w = walk(sim, c, b.dir, reachOf(b), dt); if (w === 'blocked') return 'fail'; if (w === 'there') { if (bagN(c.inv) && sim.isStore(b)) unload(sim, c); t.phase = 1; } return 'run'; }
+  c.anim = 'rest'; c.inside = 0.4; t.t += dt;
+  const k = (b.type === 'shelter' ? 1 + (b.level - 1) * 0.35 : 0.5), n = c.needs, s = sim.s.stock;
+  const up = (key: NeedKey, v: number) => { n[key] = Math.min(100, n[key] + v * dt * k); };
+  const eat = (key: 'food' | 'water', per: number) => { if (n[key] < 94 && s[key] >= 1) { const use = Math.min(s[key], dt * 1.3 * k); s[key] -= use; n[key] = Math.min(100, n[key] + use * per); return true; } return false; };
+  const e = eat('food', 13), d = eat('water', 14);
+  up('energy', 6.5); up('temp', 8); up('rest', n.rest < 97 ? 4.2 : 0);
+  c.health = Math.min(100, c.health + dt * 2.2 * k);
+  const ok = !e && !d && n.energy > 94 && n.temp > 90 && (n.rest > 92 || n.rest > 70 && t.t > 12);
+  return ok && c.health > 60 ? 'done' : t.t > 70 ? 'done' : 'run';
+}
+export const jitter = (i: number) => hash01(i, 5);

@@ -1,0 +1,157 @@
+import { angle } from '../../core/math';
+import { RESOURCES, isFluid, type Bag, type ResId } from '../../data/resources';
+import { BUILDINGS, RECIPES } from '../../data/buildings';
+import type { NodeType } from '../../data/campaigns/types';
+import { R } from '../planet/planet';
+import type { Sim } from '../sim';
+import type { Building, Colonist, JobCat, Task } from '../state';
+import { bufferCycles, canCycle, inputRoom, outputTotal, overLimit } from './production';
+import { labFor } from './research';
+
+export const NODE_YIELD: Record<NodeType, ResId[]> = {
+  tree: ['wood'], bush: ['fiber', 'fiber', 'fiber', 'seeds'], rock: ['stone'], sand: ['sand'], soil: ['soil'],
+  iron: ['iron'], copper: ['copper'], aluminum: ['aluminum'], silicon: ['silicon'], coal: ['coal'], crystal: ['crystal'],
+  scrap: ['parts', 'plates', 'parts', 'electronics'], puddle: ['rawWater'],
+};
+export const NODE_NAME: Record<NodeType, string> = {
+  tree: 'Árvore morta', bush: 'Arbusto seco', rock: 'Afloramento de pedra', sand: 'Duna de areia', soil: 'Barranco de terra', iron: 'Jazida de ferro',
+  copper: 'Jazida de cobre', aluminum: 'Jazida de alumínio', silicon: 'Jazida de silício', coal: 'Veio de carvão', crystal: 'Cristais energéticos', scrap: 'Sucata', puddle: 'Poça contaminada',
+};
+/** Segundos por unidade coletada à mão. */
+export const NODE_TIME: Record<NodeType, number> = {
+  tree: 1.15, bush: 0.95, rock: 1.35, sand: 0.95, soil: 0.95, iron: 1.8, copper: 1.8, aluminum: 1.8, silicon: 1.8, coal: 1.6, crystal: 3.2, scrap: 1.7, puddle: 0.7,
+};
+
+export const bagKg = (b: Bag) => (Object.entries(b) as [ResId, number][]).reduce((s, [r, n]) => s + n * RESOURCES[r].kg, 0);
+export const bagN = (b: Bag) => Object.values(b).reduce((s, n) => s + (n ?? 0), 0);
+export const carryKg = (sim: Sim) => 26 * sim.mult('carry');
+
+/** O que já está a caminho de uma construção, para ninguém levar em dobro. */
+export function incoming(sim: Sim, id: number, except?: object): Bag {
+  const out: Bag = {};
+  const add = (b?: Bag) => { if (b) for (const [r, n] of Object.entries(b) as [ResId, number][]) out[r] = (out[r] ?? 0) + n; };
+  for (const c of sim.s.colonists) if (c !== except && c.task && c.task.b === id && (c.task.kind === 'haul' || c.task.kind === 'build')) add(c.task.bag);
+  for (const d of sim.s.drones) if (d !== except && d.job?.b === id && d.job.kind === 'haul') add(d.job.bag);
+  for (const l of sim.s.links) if (l.to === id) for (const it of l.items) out[it.res] = (out[it.res] ?? 0) + 1;
+  return out;
+}
+const linked = (sim: Sim, b: Building, dir: 'in' | 'out', r: ResId) =>
+  sim.s.links.some((l) => (dir === 'in' ? l.to === b.id && sim.isStore(sim.b(l.from)!) : l.from === b.id) && (l.kind === 'pipe') === isFluid(r));
+
+/** Materiais que faltam em uma obra ou melhoria. */
+export function siteMissing(sim: Sim, b: Building, except?: object): Bag {
+  const src = b.state === 'site' ? b : b.up; if (!src) return {};
+  const inc = incoming(sim, b.id, except), out: Bag = {};
+  for (const [r, n] of Object.entries(src.cost) as [ResId, number][]) { const m = n - (src.got[r] ?? 0) - (inc[r] ?? 0); if (m > 0) out[r] = m; }
+  return out;
+}
+export const siteReady = (b: Building) => { const s = b.state === 'site' ? b : b.up; return !!s && (Object.entries(s.cost) as [ResId, number][]).every(([r, n]) => (s.got[r] ?? 0) >= n); };
+
+/** Reserva que as máquinas nunca tocam: a equipe bebe, come e semeia primeiro. */
+export const RESERVE: Bag = { water: 14, food: 14, seeds: 5 };
+export const spare = (sim: Sim, b: Building, r: ResId) => Math.floor(sim.s.stock[r] - (b.state === 'active' && !b.up && b.type !== 'field' ? RESERVE[r] ?? 0 : 0));
+
+/** Enche uma bolsa com o que há em estoque, até o limite de peso. */
+export function pack(sim: Sim, want: Bag, kg: number, dest?: Building): Bag {
+  const out: Bag = {}; let left = kg;
+  for (const [r, n] of Object.entries(want) as [ResId, number][]) {
+    const have = dest ? spare(sim, dest, r) : Math.floor(sim.s.stock[r]);
+    const k = Math.min(n, have, Math.floor(left / RESOURCES[r].kg + 1e-6));
+    if (k > 0) { out[r] = k; left -= k * RESOURCES[r].kg; }
+  }
+  return out;
+}
+
+/** O que uma máquina gostaria de receber agora. */
+export function wants(sim: Sim, b: Building, except?: object): Bag {
+  const out: Bag = {}, def = BUILDINGS[b.type];
+  if (b.state !== 'active' || b.paused || b.hp <= 0) return out;
+  const inc = incoming(sim, b.id, except);
+  if (def.fuel) {
+    // Usa o primeiro combustível disponível.
+    const f = def.fuel.find((x) => sim.s.stock[x.res] >= 2) ?? def.fuel[0];
+    const have = def.fuel.reduce((s, x) => s + (b.in[x.res] ?? 0) + (inc[x.res] ?? 0), 0);
+    if (have < 5) out[f.res] = 12 - have;
+  }
+  const rc = b.recipe ? RECIPES[b.recipe] : null;
+  if (rc && !overLimit(sim, b)) for (const [r, n] of Object.entries(rc.in) as [ResId, number][]) {
+    const m = inputRoom(b, r, n) - (inc[r] ?? 0);
+    // Só pede quando couber meia carga, ou quando a máquina está prestes a parar.
+    if (m >= (n * bufferCycles(b)) / 2 || ((b.in[r] ?? 0) + (inc[r] ?? 0) < n * 2 && m > 0)) out[r] = m;
+  }
+  return out;
+}
+
+interface Cand { task: Task; cat: JobCat; score: number }
+
+/** Escolhe a próxima tarefa automática de um colono, por prioridade e distância. */
+export function pickJob(sim: Sim, c: Colonist): Task | null {
+  const s = sim.s, kg = carryKg(sim);
+  let best: Cand | null = null;
+  const T = (kind: Task['kind'], x: Partial<Task>): Task => ({ kind, phase: 0, t: 0, ...x });
+  const offer = (cat: JobCat, d: { x: number; y: number; z: number }, make: () => Task | null, bonus = 0) => {
+    const p = c.prio[cat]; if (!p) return;
+    const score = p * 100 + bonus - Math.min(90, angle(c.pos, d) * R * 0.6);
+    if (best && score <= best.score) return;
+    const task = make(); if (task) best = { task, cat, score };
+  };
+  const other = s.colonists.find((x) => x !== c);
+  const taken = (kind: Task['kind'], key: number) => other?.task?.kind === kind && (other.task.b === key || other.task.node === key);
+
+  for (const b of s.buildings) {
+    const def = BUILDINGS[b.type];
+    if (b.state === 'site' || b.up) {
+      offer('build', b.dir, () => {
+        if (siteReady(b)) return T('build', { b: b.id });
+        const bag = pack(sim, siteMissing(sim, b), kg);
+        return bagN(bag) ? T('build', { b: b.id, bag }) : null;
+      }, b.state === 'site' ? 20 : 0);
+    }
+    if (b.state !== 'active') continue;
+    if (b.hp < 65 && !taken('repair', b.id)) offer('repair', b.dir, () => T('repair', { b: b.id }), b.hp < 35 ? 60 : 10);
+    // Abastecer
+    const w = wants(sim, b);
+    for (const r of Object.keys(w) as ResId[]) if (linked(sim, b, 'in', r)) delete w[r];
+    if (bagN(w)) offer('haul', b.dir, () => {
+      const bag = pack(sim, w, kg, b);
+      const rc = b.recipe ? RECIPES[b.recipe] : null;
+      // Não leva migalhas: só vale a viagem se completar ao menos um ciclo ou for combustível.
+      if (rc && bagN(bag) && !def.fuel) { const ok = (Object.entries(bag) as [ResId, number][]).some(([r, n]) => n >= (rc.in[r] ?? 1) || (b.in[r] ?? 0) + n >= (rc.in[r] ?? 1)); if (!ok) return null; }
+      return bagN(bag) ? T('haul', { b: b.id, bag }) : null;
+    }, (def.fuel ? 40 : 0) + (b.prio - 2) * 25 + (b.status === 'noInput' ? 15 : 0));
+    // Retirar produção
+    const outN = outputTotal(b);
+    if (outN >= 1 && !taken('collect', b.id) && !s.drones.some((d) => d.job?.kind === 'collect' && d.job.b === b.id)) {
+      const kinds = (Object.keys(b.out) as ResId[]).filter((r) => (b.out[r] ?? 0) >= 1 && !linked(sim, b, 'out', r) && s.stock[r] < sim.capOf(r));
+      const n = kinds.reduce((q, r) => q + (b.out[r] ?? 0), 0);
+      const low = kinds.some((r) => s.stock[r] < 6);
+      if (n >= 14 || (n >= 2 && (low || b.status === 'full'))) offer('haul', b.dir, () => T('collect', { b: b.id }), low ? 30 : b.status === 'full' ? 20 : -10);
+    }
+    // Operar bancadas e cuidar de campos
+    const rc = b.recipe ? RECIPES[b.recipe] : null;
+    if (rc?.manual && !b.paused && !taken('operate', b.id)) {
+      if (b.type === 'field') { if (b.stage === 'ready' || (b.stage === 'empty' && canCycle(sim, b))) offer('farm', b.dir, () => T('operate', { b: b.id }), b.stage === 'ready' ? 40 : 25); }
+      else if ((canCycle(sim, b) || b.busy) && !overLimit(sim, b)) offer('craft', b.dir, () => T('operate', { b: b.id }));
+    }
+    if (def.research && !taken('research', b.id) && labFor(sim, b)) offer('research', b.dir, () => T('research', { b: b.id }), def.id === 'lab' ? 10 : 0);
+  }
+  // Coleta marcada e metas de estoque
+  if (c.prio.gather) {
+    const need = new Set<ResId>(); let urge = 0;
+    for (const [r, n] of Object.entries(s.targets) as [ResId, number][]) if (n > 0 && s.stock[r] < n) { need.add(r); urge = Math.max(urge, 1 - s.stock[r] / n); }
+    let bi = -1, bs = -1e9;
+    s.nodes.forEach((n, i) => {
+      if (n.amount <= 0) return;
+      const main = NODE_YIELD[n.type];
+      const want = n.marked ? 1 : main.some((r) => need.has(r)) && sim.explored[n.cell] ? 0.5 : 0;
+      if (!want || !main.some((r) => s.stock[r] < sim.capOf(r))) return;
+      const d = angle(n.dir, c.pos) * R; if (!n.marked && d > 150) return;
+      // Entre as metas, primeiro o que está mais em falta.
+      const lack = Math.max(0, ...main.map((r) => (need.has(r) ? 1 - s.stock[r] / s.targets[r]! : 0)));
+      const q = want * 40 + lack * 45 - d + (other?.task?.kind === 'gather' && other.task.node === i ? -12 : 0);
+      if (q > bs) { bs = q; bi = i; }
+    });
+    if (bi >= 0) offer('gather', s.nodes[bi].dir, () => T('gather', { node: bi }), s.nodes[bi].marked ? 30 : urge * 45);
+  }
+  return best ? (best as Cand).task : null;
+}

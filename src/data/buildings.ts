@@ -1,0 +1,235 @@
+import type { Bag, ResId } from './resources';
+
+export type EnvKey = 'temp' | 'air' | 'o2' | 'press' | 'mag' | 'waterQ' | 'hydro' | 'soil' | 'bio' | 'rad';
+/** Efeito por minuto de operação plena, em pontos do indicador. `cool` é capacidade de regulação térmica. */
+export type EnvFx = Partial<Record<'air' | 'o2' | 'press' | 'mag' | 'waterQ' | 'hydro' | 'soil' | 'bio' | 'cool', number>>;
+
+export interface Recipe {
+  id: string; name: string; in: Bag; out: Bag;
+  /** Segundos por ciclo no nível 1. */
+  time: number;
+  tech?: string;
+  env?: EnvFx;
+  /** Exige um colono (operar, semear, colher). */
+  manual?: boolean;
+  desc?: string;
+  species?: string;
+  /** Estágio máximo de vegetação plantado por este ciclo. */
+  veg?: number;
+  minHydro?: number;
+}
+
+export type BCat = 'basicas' | 'industriais' | 'ambientais' | 'avancadas' | 'logistica';
+export const BCAT_NAMES: Record<BCat, string> = {
+  basicas: 'Básicas', industriais: 'Industriais', ambientais: 'Ambientais', avancadas: 'Avançadas', logistica: 'Energia e logística',
+};
+
+export type BId =
+  | 'capsule' | 'shelter' | 'depot' | 'workshop' | 'collector' | 'field' | 'generator' | 'lab'
+  | 'sawmill' | 'drill' | 'smelter' | 'factory' | 'refinery' | 'batteryPlant' | 'powerPlant'
+  | 'purifier' | 'airPurifier' | 'o2gen' | 'soilStation' | 'composter' | 'greenhouse' | 'reforest' | 'tempControl' | 'carbon' | 'condenser' | 'tank'
+  | 'magGen' | 'atmoCore' | 'terraTower' | 'fusion' | 'climate' | 'bioCenter' | 'planetCore'
+  | 'solar' | 'wind' | 'bank' | 'pylon' | 'droneHub' | 'shieldTower';
+
+export interface BDef {
+  id: BId; name: string; cat: BCat; desc: string;
+  cost: Bag;
+  /** Segundos de trabalho de um colono para erguer. */
+  time: number;
+  radius: number; height: number;
+  tech?: string;
+  /** Potência em kW: positiva consome, em `gen` produz. */
+  use?: number;
+  gen?: number;
+  genKind?: 'fuel' | 'sun' | 'wind' | 'steady' | 'fusion';
+  fuel?: { res: ResId; secs: number }[];
+  storeKJ?: number;
+  recipes?: Recipe[];
+  /** Colonos necessários para operar. */
+  staff?: number;
+  cap?: number; capFluid?: number;
+  /** Alcance (unidades) do efeito local sobre o solo e a vegetação. */
+  heal?: number;
+  /** Alcance de proteção contra eventos. */
+  shield?: number;
+  cooling?: number;
+  drones?: number;
+  research?: number;
+  maxLevel?: number;
+  unique?: boolean;
+  noBuild?: boolean;
+  hint?: string;
+}
+
+const R = (id: string, name: string, time: number, inp: Bag, out: Bag, extra: Partial<Recipe> = {}): Recipe => ({ id, name, time, in: inp, out, ...extra });
+
+const list: BDef[] = [
+  { id: 'capsule', name: 'Cápsula de pouso', cat: 'basicas', noBuild: true, unique: true, desc: 'O que restou da viagem. Armazena, abriga em emergência e gera um fio de energia.',
+    cost: {}, time: 1, radius: 3.1, height: 4.4, cap: 120, capFluid: 60, gen: 4, genKind: 'steady', storeKJ: 300, maxLevel: 1 },
+  { id: 'shelter', name: 'Abrigo', cat: 'basicas', desc: 'Dormir, comer, beber e escapar do calor. A equipe se recupera duas vezes mais rápido que na cápsula.',
+    cost: { wood: 30, stone: 20, fiber: 10 }, time: 26, radius: 3, height: 3, maxLevel: 3 },
+  { id: 'depot', name: 'Depósito', cat: 'basicas', desc: 'Amplia o armazenamento e encurta o caminho dos carregamentos.',
+    cost: { wood: 24, stone: 12 }, time: 18, radius: 3, height: 3.2, cap: 150, capFluid: 20, maxLevel: 3 },
+  { id: 'workshop', name: 'Oficina', cat: 'basicas', desc: 'Bancada manual: tábuas, placas, peças. Também desenvolve pesquisas de nível 1 e 2.',
+    cost: { wood: 30, stone: 24, fiber: 6 }, time: 28, radius: 3.2, height: 3.4, use: 2, staff: 1, research: 0.65,
+    recipes: [
+      R('w_planks', 'Serrar tábuas', 9, { wood: 3 }, { planks: 3 }, { manual: true }),
+      R('w_bricks', 'Moldar tijolos', 9, { soil: 2, sand: 1 }, { bricks: 3 }, { manual: true }),
+      R('w_plates', 'Forjar placas', 11, { iron: 3, coal: 1 }, { plates: 2 }, { manual: true }),
+      R('w_parts', 'Montar peças', 10, { plates: 1 }, { parts: 2 }, { manual: true }),
+      R('w_pipes', 'Dobrar tubos', 9, { plates: 1 }, { pipes: 2 }, { manual: true }),
+      R('w_elec', 'Soldar eletrônicos', 13, { copper: 2, silicon: 1 }, { electronics: 2 }, { manual: true }),
+    ] },
+  { id: 'collector', name: 'Coletor de água', cat: 'basicas', desc: 'Condensa o orvalho da madrugada. Pouca água limpa ou bastante água bruta.',
+    cost: { wood: 12, fiber: 12, stone: 6 }, time: 16, radius: 2.1, height: 3.6,
+    recipes: [
+      R('c_water', 'Filtrar orvalho', 6, {}, { water: 1 }, { desc: 'Lento, mas potável.' }),
+      R('c_raw', 'Captar água bruta', 6, {}, { rawWater: 3 }, { desc: 'Para purificação e indústria.' }),
+    ] },
+  { id: 'field', name: 'Campo de cultivo', cat: 'basicas', desc: 'Um colono semeia; a colheita vem depois. Solo recuperado rende mais.',
+    cost: { wood: 10, soil: 14, seeds: 2 }, time: 14, radius: 3.2, height: 0.9, heal: 6, staff: 1,
+    recipes: [R('f_crop', 'Cultivar alimentos', 55, { water: 3, seeds: 1 }, { food: 8, seeds: 3, fiber: 5 }, { manual: true })] },
+  { id: 'lab', name: 'Estação de pesquisa', cat: 'basicas', desc: 'Pesquisa todos os níveis. Os níveis 4 e 5 exigem a estação melhorada.',
+    cost: { planks: 18, bricks: 12, glass: 6, electronics: 6 }, time: 36, radius: 3.4, height: 4.6, use: 5, staff: 1, research: 1, maxLevel: 3, hint: 'Vidro e eletrônicos também podem ser salvos de sucata.' },
+
+  { id: 'sawmill', name: 'Serraria', cat: 'industriais', tech: 'sawmill', desc: 'Transforma madeira em tábuas sem ocupar ninguém.',
+    cost: { planks: 14, stone: 16, parts: 4 }, time: 26, radius: 3.2, height: 3.2, use: 5, recipes: [R('s_planks', 'Tábuas', 6, { wood: 3 }, { planks: 4 })] },
+  { id: 'drill', name: 'Mineradora', cat: 'industriais', tech: 'mining', desc: 'Extrai sozinha a jazida ao lado. Instale a até 7 m de um depósito mineral, pedreira ou duna.',
+    cost: { planks: 10, plates: 8, parts: 6 }, time: 26, radius: 2.4, height: 4.4, use: 6, hint: 'Precisa estar perto de uma jazida.',
+    recipes: [R('d_mine', 'Extrair jazida', 3.2, {}, {})] },
+  { id: 'smelter', name: 'Fundição', cat: 'industriais', tech: 'smelting', desc: 'Placas, vidro, tijolos e, mais tarde, ligas especiais.',
+    cost: { bricks: 20, stone: 20, parts: 4 }, time: 32, radius: 3.4, height: 5, use: 7,
+    recipes: [
+      R('m_plates', 'Placas metálicas', 7, { iron: 3, coal: 1 }, { plates: 3 }),
+      R('m_glass', 'Vidro', 7, { sand: 3, coal: 1 }, { glass: 3 }),
+      R('m_bricks', 'Tijolos', 6, { soil: 2, sand: 1 }, { bricks: 4 }),
+      R('m_coal', 'Carvão vegetal', 8, { wood: 3 }, { coal: 3 }, { desc: 'Quando o veio acaba, a floresta replantada cobre a conta.' }),
+      R('m_alloy', 'Ligas especiais', 11, { aluminum: 2, plates: 1, coal: 1 }, { alloy: 2 }, { tech: 'alloys' }),
+    ] },
+  { id: 'factory', name: 'Fábrica de componentes', cat: 'industriais', tech: 'factory', desc: 'Produção em série de peças, eletrônicos, células, filtros e bobinas.',
+    cost: { bricks: 14, plates: 14, parts: 8, electronics: 4 }, time: 38, radius: 3.8, height: 4, use: 9,
+    recipes: [
+      R('k_parts', 'Peças mecânicas', 6, { plates: 1 }, { parts: 2 }),
+      R('k_pipes', 'Tubulações', 6, { plates: 1 }, { pipes: 2 }),
+      R('k_elec', 'Componentes eletrônicos', 7, { copper: 1, silicon: 1 }, { electronics: 2 }),
+      R('k_cells', 'Células fotovoltaicas', 8, { silicon: 2, glass: 1 }, { solarcell: 2 }, { tech: 'solar' }),
+      R('k_filter', 'Filtros atmosféricos', 9, { fiber: 2, polymer: 1 }, { filter: 2 }, { tech: 'air' }),
+      R('k_magnet', 'Componentes magnéticos', 11, { copper: 2, alloy: 1 }, { magnet: 2 }, { tech: 'magnetism' }),
+    ] },
+  { id: 'refinery', name: 'Refinaria', cat: 'industriais', tech: 'refining', desc: 'Extrai polímeros do carvão ou de fibras vegetais.',
+    cost: { plates: 14, pipes: 10, parts: 6, bricks: 8 }, time: 36, radius: 3.4, height: 5.2, use: 9,
+    recipes: [
+      R('r_poly', 'Polímeros de carvão', 8, { coal: 2, rawWater: 1 }, { polymer: 2 }),
+      R('r_bio', 'Biopolímeros', 10, { fiber: 4, water: 1 }, { polymer: 2 }, { desc: 'Sem queimar nada.' }),
+    ] },
+  { id: 'batteryPlant', name: 'Fábrica de baterias', cat: 'industriais', tech: 'batteries', desc: 'Baterias e, com cristais, núcleos de energia.',
+    cost: { plates: 12, bricks: 10, electronics: 6, parts: 6 }, time: 34, radius: 3.2, height: 3.6, use: 8,
+    recipes: [
+      R('b_bat', 'Baterias', 9, { copper: 1, aluminum: 2 }, { battery: 2 }),
+      R('b_core', 'Núcleos de energia', 18, { crystal: 3, battery: 1, magnet: 1 }, { core: 1 }, { tech: 'cores' }),
+    ] },
+  { id: 'powerPlant', name: 'Central de energia', cat: 'industriais', tech: 'geothermal', desc: 'Turbina geotérmica: energia constante, dia e noite, sem combustível.',
+    cost: { plates: 24, pipes: 16, bricks: 16, electronics: 8, parts: 10 }, time: 48, radius: 4, height: 5.4, gen: 60, genKind: 'steady' },
+
+  { id: 'purifier', name: 'Estação de purificação de água', cat: 'ambientais', tech: 'waterTech', desc: 'Transforma água contaminada em água limpa e recupera os aquíferos.',
+    cost: { plates: 10, pipes: 10, glass: 6, electronics: 3 }, time: 32, radius: 3.2, height: 3.8, use: 8,
+    recipes: [
+      R('p_clean', 'Purificar água bruta', 8, { rawWater: 5 }, { water: 4 }, { env: { waterQ: 1.5 } }),
+      R('p_salt', 'Dessalinizar o oceano', 8, {}, { water: 5 }, { env: { waterQ: 1.1 }, tech: 'oceans', minHydro: 45, desc: 'Exige oceanos em recuperação.' }),
+    ] },
+  { id: 'airPurifier', name: 'Purificador atmosférico', cat: 'ambientais', tech: 'air', desc: 'Suga poeira e gases tóxicos e devolve ar limpo. Consome filtros.',
+    cost: { plates: 14, parts: 6, electronics: 5, filter: 4 }, time: 36, radius: 3.2, height: 7, use: 10,
+    recipes: [R('a_clean', 'Filtrar a atmosfera', 45, { filter: 1 }, {}, { env: { air: 1.8 } })] },
+  { id: 'o2gen', name: 'Gerador de oxigênio', cat: 'ambientais', tech: 'oxygen', desc: 'Eletrólise em larga escala. Rende pouco enquanto a pressão for baixa.',
+    cost: { plates: 14, pipes: 10, glass: 8, electronics: 5 }, time: 36, radius: 3.2, height: 5.4, use: 12,
+    recipes: [R('o_split', 'Produzir oxigênio', 16, { water: 3 }, {}, { env: { o2: 0.42, press: 0.4 } })] },
+  { id: 'soilStation', name: 'Estação de recuperação do solo', cat: 'ambientais', tech: 'soil', desc: 'Descontamina e fertiliza a terra ao redor. É daqui que o verde parte.',
+    cost: { planks: 12, plates: 8, pipes: 6, electronics: 3 }, time: 32, radius: 3, height: 3.8, use: 6, heal: 19,
+    recipes: [R('t_soil', 'Regenerar o solo', 18, { compost: 1, water: 2 }, {}, { env: { soil: 1.1 }, veg: 0.5 })] },
+  { id: 'composter', name: 'Composteira', cat: 'ambientais', tech: 'soil', desc: 'Fibras e terra viram composto orgânico. Não usa energia.',
+    cost: { wood: 14, planks: 6 }, time: 14, radius: 2, height: 1.8, recipes: [R('q_comp', 'Compostar', 12, { fiber: 3, soil: 2 }, { compost: 3 }), R('q_wood', 'Compostar madeira', 14, { wood: 2, soil: 2 }, { compost: 3 })] },
+  { id: 'greenhouse', name: 'Estufa', cat: 'ambientais', tech: 'greenhouse', desc: 'Alimento, fibras e sementes o ano todo, sem depender do clima nem de colonos.',
+    cost: { glass: 14, plates: 6, pipes: 5, soil: 10 }, time: 30, radius: 3.4, height: 3.8, use: 6, heal: 7,
+    recipes: [
+      R('g_food', 'Horta', 26, { water: 3 }, { food: 6, seeds: 3, fiber: 3 }),
+      R('g_fiber', 'Fibras e sementes', 24, { water: 3 }, { fiber: 9, seeds: 4 }),
+    ] },
+  { id: 'reforest', name: 'Centro de reflorestamento', cat: 'ambientais', tech: 'reforest', desc: 'Drones semeiam sem parar. Escolha a sucessão: gramíneas, arbustos, árvores, mata nativa.',
+    cost: { planks: 20, plates: 10, glass: 8, electronics: 5 }, time: 38, radius: 3.4, height: 4.4, use: 8, heal: 25,
+    recipes: [
+      R('v_grass', 'Gramíneas pioneiras', 14, { seeds: 2, water: 2 }, {}, { env: { soil: 0.35 }, veg: 0.5 }),
+      R('v_shrub', 'Arbustos e flores', 16, { seeds: 3, water: 2 }, { fiber: 2 }, { env: { soil: 0.35, bio: 0.25 }, veg: 0.72, tech: 'reforest' }),
+      R('v_tree', 'Bosque', 20, { seeds: 4, water: 3, compost: 1 }, { wood: 3 }, { env: { soil: 0.45, bio: 0.45, o2: 0.05 }, veg: 0.92, tech: 'terraform' }),
+      R('v_native', 'Mata nativa', 24, { seeds: 5, water: 4, compost: 2 }, { wood: 4, fiber: 3 }, { env: { soil: 0.6, bio: 0.8, o2: 0.08 }, veg: 1, tech: 'balance' }),
+    ] },
+  { id: 'tempControl', name: 'Controle de temperatura', cat: 'ambientais', tech: 'thermal', desc: 'Estabiliza o clima ao redor e alivia o calor de quem trabalha perto.',
+    cost: { plates: 14, pipes: 12, electronics: 6, polymer: 4 }, time: 34, radius: 3, height: 5.4, use: 14, cooling: 26,
+    recipes: [R('h_cool', 'Regular temperatura', 20, { water: 1 }, {}, { env: { cool: 11 } })] },
+  { id: 'carbon', name: 'Captura de carbono', cat: 'ambientais', tech: 'carbon', desc: 'Arranca CO₂ do ar e o devolve como carvão sólido. Reverte o efeito estufa.',
+    cost: { plates: 16, pipes: 8, filter: 4, electronics: 6 }, time: 38, radius: 3.4, height: 5.8, use: 12,
+    recipes: [R('x_co2', 'Capturar CO₂', 24, {}, { coal: 2 }, { env: { air: 0.9, cool: 9 } })] },
+  { id: 'condenser', name: 'Estação de condensação', cat: 'ambientais', tech: 'condensation', desc: 'Puxa vapor da atmosfera. Enche reservatórios e, aos poucos, lagos e mares.',
+    cost: { plates: 14, pipes: 12, electronics: 5, glass: 4 }, time: 36, radius: 3.4, height: 5.6, use: 11,
+    recipes: [R('n_cond', 'Condensar vapor', 8, {}, { rawWater: 6 }, { env: { hydro: 1.3 } })] },
+  { id: 'tank', name: 'Reservatório', cat: 'ambientais', tech: 'storage', desc: 'Guarda água potável e bruta.',
+    cost: { planks: 10, plates: 6 }, time: 18, radius: 2.2, height: 3.6, capFluid: 160, maxLevel: 3 },
+
+  { id: 'magGen', name: 'Gerador de campo magnético', cat: 'avancadas', tech: 'magnetism', desc: 'Refaz o escudo do planeta. Sem ele, a atmosfera continua escapando.',
+    cost: { alloy: 14, magnet: 10, electronics: 10, plates: 16 }, time: 60, radius: 4.4, height: 7.4, use: 28,
+    recipes: [R('mg', 'Sustentar campo', 20, {}, {}, { env: { mag: 2 } })] },
+  { id: 'atmoCore', name: 'Núcleo de estabilização atmosférica', cat: 'avancadas', tech: 'atmosphere', desc: 'Repõe gases e segura a pressão. Só funciona bem com o campo magnético ativo.',
+    cost: { alloy: 16, polymer: 10, filter: 8, core: 1, electronics: 10 }, time: 66, radius: 4.4, height: 8, use: 32,
+    recipes: [R('ac', 'Estabilizar atmosfera', 30, { filter: 1 }, {}, { env: { press: 2.6, air: 1.4, o2: 0.16 } })] },
+  { id: 'terraTower', name: 'Torre de terraformação', cat: 'avancadas', tech: 'terraform', desc: 'Regenera solo e vegetação em uma área enorme.',
+    cost: { alloy: 14, electronics: 10, core: 1, solarcell: 8, pipes: 10 }, time: 64, radius: 4, height: 10, use: 30, heal: 46,
+    recipes: [R('tt', 'Terraformar', 24, { compost: 2, water: 3 }, {}, { env: { soil: 1.7, hydro: 0.3, waterQ: 0.35, bio: 0.25 }, veg: 0.92 })] },
+  { id: 'fusion', name: 'Reator de fusão', cat: 'avancadas', tech: 'fusion', desc: 'Uma estrela dentro de um anel. Consome cristais ou água em quantidade mínima.',
+    cost: { alloy: 18, magnet: 10, core: 2, electronics: 12 }, time: 70, radius: 4.4, height: 6, gen: 180, genKind: 'fusion', fuel: [{ res: 'water', secs: 14 }] },
+  { id: 'climate', name: 'Estação de controle climático', cat: 'avancadas', tech: 'climate', desc: 'Semeia nuvens e distribui a chuva. Enfraquece tempestades e ondas de calor.',
+    cost: { alloy: 12, polymer: 10, solarcell: 8, electronics: 8, core: 1 }, time: 60, radius: 4, height: 9, use: 24, cooling: 40,
+    recipes: [R('cl', 'Conduzir o clima', 22, { water: 2 }, {}, { env: { cool: 26, hydro: 1.1, waterQ: 0.4 } })] },
+  { id: 'bioCenter', name: 'Centro de recuperação biológica', cat: 'avancadas', tech: 'species', desc: 'Traz de volta as espécies preservadas na Arca, das menores às maiores.',
+    cost: { alloy: 10, glass: 16, polymer: 8, electronics: 12 }, time: 60, radius: 4.4, height: 5.4, use: 18, heal: 14,
+    recipes: [
+      R('sp_insect', 'Reintroduzir polinizadores', 40, { food: 6, seeds: 6, water: 6 }, {}, { species: 'insect', env: { bio: 0.3 } }),
+      R('sp_bird', 'Reintroduzir aves', 48, { food: 12, seeds: 10, water: 8 }, {}, { species: 'bird', env: { bio: 0.3 } }),
+      R('sp_hare', 'Reintroduzir lebres-da-duna', 52, { food: 14, fiber: 8, water: 10 }, {}, { species: 'hare', env: { bio: 0.3 } }),
+      R('sp_fish', 'Reintroduzir peixes', 52, { food: 14, water: 18 }, {}, { species: 'fish', env: { bio: 0.3 } }),
+      R('sp_deer', 'Reintroduzir cervos-âmbar', 60, { food: 20, fiber: 12, water: 14 }, {}, { species: 'deer', env: { bio: 0.4 } }),
+    ] },
+  { id: 'planetCore', name: 'Núcleo planetário de restauração', cat: 'avancadas', tech: 'planetCore', unique: true, maxLevel: 1, desc: 'Sincroniza todos os sistemas do planeta. Ligado cedo demais, mata. Ligado na hora certa, acorda um mundo.',
+    cost: { alloy: 28, core: 3, magnet: 12, electronics: 20, glass: 16, polymer: 14 }, time: 100, radius: 5.6, height: 11, use: 60, heal: 60,
+    recipes: [R('pc', 'Sincronizar o planeta', 90, {}, {}, { env: {} })] },
+
+  { id: 'generator', name: 'Gerador simples', cat: 'basicas', desc: 'Queima madeira ou carvão. Resolve a noite de hoje, não o problema de amanhã.',
+    cost: { wood: 14, stone: 14, parts: 2 }, time: 18, radius: 2.1, height: 3, gen: 14, genKind: 'fuel', fuel: [{ res: 'coal', secs: 34 }, { res: 'wood', secs: 17 }], hint: 'As peças podem vir da sucata perto da cápsula.' },
+  { id: 'solar', name: 'Painel solar', cat: 'logistica', tech: 'solar', desc: 'Energia limpa durante o dia. Tempestades de areia derrubam o rendimento.',
+    cost: { plates: 4, glass: 6, electronics: 3 }, time: 18, radius: 2.4, height: 3, gen: 15, genKind: 'sun' },
+  { id: 'wind', name: 'Turbina eólica', cat: 'logistica', tech: 'wind', desc: 'Rende mais com vento forte, inclusive à noite e em tempestades.',
+    cost: { plates: 8, parts: 6, electronics: 2 }, time: 24, radius: 1.8, height: 10, gen: 13, genKind: 'wind' },
+  { id: 'bank', name: 'Banco de baterias', cat: 'logistica', tech: 'batteries', desc: 'Guarda o excedente do dia para a noite.',
+    cost: { plates: 6, battery: 6, electronics: 2 }, time: 18, radius: 1.9, height: 2.4, storeKJ: 3200 },
+  { id: 'pylon', name: 'Torre de transmissão', cat: 'logistica', desc: 'Estende a rede elétrica a locais distantes.',
+    cost: { wood: 8, stone: 4 }, time: 8, radius: 1, height: 6, maxLevel: 1 },
+  { id: 'droneHub', name: 'Estação de drones', cat: 'logistica', tech: 'drones', desc: 'Três drones assumem os transportes da colônia.',
+    cost: { plates: 12, electronics: 10, battery: 6, polymer: 4, solarcell: 4 }, time: 40, radius: 3, height: 3.4, use: 10, drones: 3 },
+  { id: 'shieldTower', name: 'Torre de proteção', cat: 'logistica', tech: 'shielding', desc: 'Campo defletor: desvia poeira, raios e pequenos meteoritos em seu raio.',
+    cost: { plates: 10, electronics: 5, parts: 4 }, time: 26, radius: 1.8, height: 6.4, use: 6, shield: 28 },
+];
+
+export const BUILDINGS = Object.fromEntries(list.map((b) => [b.id, b])) as Record<BId, BDef>;
+export const BUILD_ORDER = list.filter((b) => !b.noBuild).map((b) => b.id);
+export const RECIPES: Record<string, Recipe> = Object.fromEntries(list.flatMap((b) => b.recipes ?? []).map((x) => [x.id, x]));
+
+/** Alcance de ligação da rede elétrica, em unidades entre bordas. */
+export const linkRange = (id: BId) => (id === 'pylon' ? 34 : 17);
+export const upgradeCost = (d: BDef, level: number): Bag => {
+  const k = level === 1 ? 0.6 : 1;
+  const out: Bag = {};
+  for (const [r, n] of Object.entries(d.cost) as [ResId, number][]) if (n * k >= 1) out[r] = Math.ceil(n * k);
+  if (level === 1) out.parts = (out.parts ?? 0) + 4;
+  else { out.electronics = (out.electronics ?? 0) + 6; out.alloy = (out.alloy ?? 0) + 3; }
+  return out;
+};
+export const levelSpeed = (level: number) => 1 + (level - 1) * 0.5;
+export const levelPower = (level: number) => 1 + (level - 1) * 0.3;

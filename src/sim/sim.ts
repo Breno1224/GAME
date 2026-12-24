@@ -1,0 +1,358 @@
+import { EventBus } from '../core/events';
+import { Rng } from '../core/rng';
+import { angle, clamp, copy, frame, moveAlong, offsetBearing, tangentTo, type V3 } from '../core/math';
+import { RESOURCES, RES_IDS, type Bag, type ResId } from '../data/resources';
+import { BUILDINGS, RECIPES, levelSpeed, upgradeCost, type BId, type Recipe } from '../data/buildings';
+import { TECHS } from '../data/techs';
+import type { CampaignDef, Line } from '../data/campaigns/types';
+import { CAMPAIGNS } from '../data/campaigns';
+import { Planet, R } from './planet/planet';
+import { Nav } from './planet/nav';
+import type { Building, Colonist, GameState, JobCat, Link, SimEvents, SkillKey, Task } from './state';
+import { updateColonists } from './systems/colonists';
+import { DEFAULT_LIMIT, updateProduction } from './systems/production';
+import { updatePower, rebuildNets, type Net } from './systems/power';
+import { updateLogistics } from './systems/logistics';
+import { updateResearch } from './systems/research';
+import { updateEnvironment, regrow, LifeField } from './systems/environment';
+import { updateEvents } from './systems/events';
+import { checkMissions, startMission } from './systems/missions';
+import { reveal, updateExploration } from './systems/exploration';
+
+export const DAY = 480;
+export const STEP = 0.1;
+
+export class Sim {
+  readonly bus = new EventBus<SimEvents>();
+  readonly def: CampaignDef;
+  readonly planet: Planet;
+  readonly nav: Nav;
+  s: GameState;
+  rng: Rng;
+  life: LifeField;
+  nets: Net[] = [];
+  cables: [number, number][] = [];
+  /** Exploração por célula (0–255): névoa sobre o que ninguém viu. */
+  explored: Uint8Array;
+  navV = 1;
+  netDirty = true;
+  private acc = 0;
+  private tick = 0;
+  private byId = new Map<number, Building>();
+  /** Modo sem visual (testes e robô): pula o campo de vegetação por célula. */
+  headless = false;
+
+  constructor(campaign: keyof typeof CAMPAIGNS, saved?: Omit<GameState, 'nodes'>, nodeDiff: [number, number, number, number][] = []) {
+    this.def = CAMPAIGNS[campaign];
+    this.planet = new Planet(this.def);
+    this.nav = new Nav(this.planet);
+    this.explored = new Uint8Array(this.planet.grid.count);
+    this.s = this.fresh();
+    if (saved) {
+      // O planeta limpo fornece as jazidas originais; o salvamento guarda só a diferença.
+      this.s = { ...this.s, ...saved, nodes: this.s.nodes };
+      for (const [i, amount, marked, k] of nodeDiff) { const n = this.s.nodes[i]; if (n) { n.amount = amount; n.marked = !!marked; n.k = k; } }
+    }
+    this.rng = new Rng(this.s.rng);
+    for (const f of this.s.flat) this.planet.flatten(f.d, f.r, f.h);
+    this.planet.dirtyCells.clear();
+    this.life = new LifeField(this);
+    if (saved) {
+      for (const b of this.s.buildings) { this.byId.set(b.id, b); this.block(b, 1); }
+      this.life.settle();
+    } else {
+      this.place('capsule', this.planet.base, 0.6, true);
+      for (const id of ['alex', 'maya'] as const) this.s.colonists.push(this.makeColonist(id));
+      this.life.settle();
+    }
+    this.blockStatics();
+    rebuildNets(this);
+  }
+
+  // ------------------------------------------------------------ criação
+  private fresh(): GameState {
+    const d = this.def, i = d.env.init;
+    return {
+      v: 1, campaign: d.id, time: 0, nextId: 1, rng: d.gen.seed * 7 + 3,
+      stock: Object.fromEntries(RES_IDS.map((r) => [r, d.start[r] ?? 0])) as Record<ResId, number>,
+      targets: {}, colonists: [], buildings: [], links: [], drones: [],
+      nodes: this.planet.nodes.map((n) => ({ type: n.type, dir: n.dir, cell: n.cell, amount: n.amount, max: n.amount, marked: false, k: 0 })),
+      flat: [], plants: [],
+      env: { ...i, rad: d.env.radBase, veg: 0, cool: 0 },
+      techs: [], research: null, techQueue: [], finds: [],
+      pois: Object.fromEntries(d.pois.map((p) => [p.id, p.known ? 'signal' : 'hidden'])),
+      scene: null, logs: [], mission: -1, missionDone: false, goals: [], missionT: 0, species: {},
+      events: { active: [], next: d.events.first }, seen: [],
+      stats: { gathered: {}, produced: {}, built: {}, run: {}, walked: 0, maxKw: 0, orbit: false, timeline: [] },
+      core: { on: false, wave: 0 }, ended: false, history: [],
+    };
+  }
+  private makeColonist(id: 'alex' | 'maya'): Colonist {
+    const alex = id === 'alex';
+    const pos = offsetBearing(this.planet.base, alex ? 0.9 : 2.2, 5.6 / R);
+    const prio: Record<JobCat, number> = alex
+      ? { build: 3, haul: 2, craft: 3, research: 1, farm: 1, gather: 2, repair: 3 }
+      : { build: 2, haul: 2, craft: 1, research: 3, farm: 3, gather: 2, repair: 1 };
+    return {
+      id, name: alex ? 'Alex' : 'Maya', role: alex ? 'Engenharia e construção' : 'Biologia e recuperação ambiental',
+      pos, fwd: tangentTo(pos, offsetBearing(pos, 2, 0.05)),
+      needs: { food: 82, water: 78, energy: 100, rest: 92, temp: 88 }, health: 100, inv: {}, task: null, queue: [], prio,
+      xp: { build: 0, craft: 0, gather: 0, research: 0, farm: 0 }, anim: 'idle', inside: 0, down: 0, idle: 0,
+    };
+  }
+  /** Começa a campanha: diálogo de abertura e primeira missão. */
+  begin() {
+    if (this.s.mission >= 0) return;
+    this.say(this.def.intro);
+    startMission(this, 0);
+  }
+
+  // ------------------------------------------------------------ laço
+  /** Avança `dt` segundos de jogo em passos fixos. */
+  advance(dt: number) {
+    if (this.s.scene) return;
+    this.acc += Math.min(dt, 1.2);
+    while (this.acc >= STEP) { this.acc -= STEP; this.step(); if (this.s.scene) { this.acc = 0; break; } }
+  }
+  step() {
+    const s = this.s, dt = STEP;
+    s.time += dt; s.missionT += dt; this.tick++;
+    updateColonists(this, dt);
+    updateLogistics(this, dt);
+    updateProduction(this, dt);
+    if (this.tick % 5 === 0) { updatePower(this, dt * 5); updateResearch(this); }
+    if (this.tick % 5 === 2) { updateExploration(this); checkMissions(this); }
+    if (this.tick % 10 === 4) { updateEnvironment(this, dt * 10); updateEvents(this, dt * 10); }
+    if (this.tick % 100 === 7) regrow(this, dt * 100);
+    if (!this.headless) this.life.pass(dt);
+    s.rng = this.rng.s;
+  }
+
+  // ------------------------------------------------------------ tempo e clima
+  /** 0–1 ao longo do dia; 0 = amanhecer. */
+  get dayPhase() { return ((this.s.time + 40) % DAY) / DAY; }
+  get day() { return Math.floor((this.s.time + 40) / DAY) + 1; }
+  get hour() { return (6 + this.dayPhase * 24) % 24; }
+  /** Luz do sol disponível (0 à noite). */
+  get daylight() { const p = this.dayPhase; return p < 0.64 ? clamp(Math.sin((p / 0.64) * Math.PI) * 1.5) : 0; }
+  get storm() { return this.eventPower('sandstorm') + this.eventPower('lightning') * 0.5; }
+  eventPower(id: string): number {
+    const e = this.s.events.active.find((x) => x.id === id);
+    if (!e || e.warn > 0) return 0;
+    return clamp(Math.min(e.t / 6, (e.dur - e.t) / 6)) * this.def.events.power * (this.hasRunning('climate') ? 0.5 : 1);
+  }
+  get wind() { return clamp(0.5 + 0.28 * Math.sin(this.s.time * 0.021) + 0.18 * Math.sin(this.s.time * 0.0073 + 2) + this.storm * 0.8, 0.12, 1.5); }
+  /** Temperatura do ar no local de um colono. */
+  ambientAt(d: V3): number {
+    const e = this.s.env, sw = this.def.env.swing * (1.2 - e.press / 100);
+    let t = e.temp + (this.daylight - 0.45) * sw * 2 + this.eventPower('heatwave') * 16;
+    for (const b of this.s.buildings) {
+      const def = BUILDINGS[b.type];
+      if (def.cooling && b.state === 'active' && b.run > 0 && angle(b.dir, d) * R < def.cooling) { t += (this.def.env.tIdeal - t) * 0.55; break; }
+    }
+    return t;
+  }
+  get helmetsOff() { const e = this.s.env; return e.o2 >= 14.5 && e.air >= 50 && e.press >= 72; }
+
+  // ------------------------------------------------------------ estoque
+  capOf(r: ResId): number {
+    const fl = RESOURCES[r].store === 'fluid'; let c = 0;
+    for (const b of this.s.buildings) if (b.state === 'active') {
+      const d = BUILDINGS[b.type]; c += ((fl ? d.capFluid : d.cap) ?? 0) * (1 + (b.level - 1) * 0.6);
+    }
+    return Math.round(c);
+  }
+  addStock(r: ResId, n: number): number {
+    const free = Math.max(0, this.capOf(r) - this.s.stock[r]), k = Math.min(n, free);
+    this.s.stock[r] += k;
+    return k;
+  }
+  /** Entrega de bônus (missão, descoberta): pode ultrapassar a capacidade. */
+  give(bag: Bag) { for (const [r, n] of Object.entries(bag) as [ResId, number][]) this.s.stock[r] += n; }
+  has(bag: Bag, k = 1): boolean { return (Object.entries(bag) as [ResId, number][]).every(([r, n]) => this.s.stock[r] >= n * k); }
+  pay(bag: Bag) { for (const [r, n] of Object.entries(bag) as [ResId, number][]) this.s.stock[r] -= n; }
+  count(kind: 'gathered' | 'produced', r: ResId, n: number) { const m = this.s.stats[kind]; m[r] = (m[r] ?? 0) + n; }
+
+  // ------------------------------------------------------------ consulta
+  b(id: number | undefined): Building | undefined { return id === undefined ? undefined : this.byId.get(id); }
+  active(type: BId) { return this.s.buildings.filter((b) => b.type === type && b.state === 'active'); }
+  hasRunning(type: BId) { return this.s.buildings.some((b) => b.type === type && b.state === 'active' && b.run > 0); }
+  tech(id: string) { return this.s.techs.includes(id); }
+  mult(k: 'gather' | 'carry' | 'build' | 'crop' | 'speed' | 'regen'): number { let m = 1; for (const t of this.s.techs) m *= TECHS[t].effects?.[k] ?? 1; return m; }
+  get vegStage() { let v = 0; for (const t of this.s.techs) v = Math.max(v, TECHS[t].veg ?? 0); return v; }
+  recipesOf(type: BId): Recipe[] { return (BUILDINGS[type].recipes ?? []).filter((r) => !r.tech || this.tech(r.tech)); }
+  unlocked(type: BId) { const t = BUILDINGS[type].tech; return !t || this.tech(t); }
+  isStore(b: Building) { return b.state === 'active' && !!BUILDINGS[b.type].cap; }
+  nearestStore(d: V3): Building | undefined {
+    let best: Building | undefined, bd = 1e9;
+    for (const b of this.s.buildings) if (this.isStore(b)) { const q = angle(b.dir, d); if (q < bd) { bd = q; best = b; } }
+    return best;
+  }
+  skill(c: Colonist, k: SkillKey): number {
+    const base = c.id === 'alex' ? { build: 1.35, craft: 1.3, gather: 1.1, research: 0.85, farm: 0.85 } : { build: 0.9, craft: 0.9, gather: 1, research: 1.35, farm: 1.4 };
+    return base[k] * (1 + 0.06 * this.skillLevel(c, k));
+  }
+  skillLevel(c: Colonist, k: SkillKey) { return Math.min(5, Math.floor(Math.sqrt(c.xp[k] / 80))); }
+  speedOf(b: Building) { return levelSpeed(b.level) * (b.hp < 40 ? 0.6 : 1); }
+
+  // ------------------------------------------------------------ construção
+  /** Motivo pelo qual a construção não pode ser posicionada, ou null se puder. */
+  whyNot(type: BId, dir: V3): string | null {
+    const def = BUILDINGS[type], P = this.planet, r = def.radius;
+    if (def.unique && this.s.buildings.some((b) => b.type === type)) return 'Só pode existir uma';
+    for (const b of this.s.buildings) if (angle(b.dir, dir) * R < BUILDINGS[b.type].radius + r + 0.7) return 'Sobrepõe outra construção';
+    for (const p of P.pois) if (angle(p.dir, dir) * R < (p.def.radius ?? 5) + r + 1) return 'Área de um local histórico';
+    for (const c of P.grid.within(dir, r / R)) {
+      if (P.finalDepth(c) > -0.12) return 'Leito que voltará a ter água';
+      if (!this.explored[c]) return 'Território desconhecido';
+    }
+    if (P.slopeIn(dir, r) > 1.5 + r * 0.32) return 'Terreno muito inclinado';
+    for (const n of this.s.nodes) if (n.amount > 0 && Math.abs(n.dir.x - dir.x) < 0.08 && angle(n.dir, dir) * R < r + 0.9) return 'Há um recurso no caminho';
+    if (type === 'drill' && this.depositNear(dir) < 0) return 'Longe de uma jazida (até 7 m)';
+    return null;
+  }
+  depositNear(dir: V3, exclude?: number): number {
+    let best = -1, bd = 7 + 2.4;
+    this.s.nodes.forEach((n, i) => {
+      if (n.amount <= 0 || i === exclude || n.type === 'tree' || n.type === 'bush' || n.type === 'scrap' || n.type === 'puddle') return;
+      if (Math.abs(n.dir.x - dir.x) > 0.09) return;
+      const d = angle(n.dir, dir) * R; if (d < bd) { bd = d; best = i; }
+    });
+    return best;
+  }
+  /** Inicia a obra (ou cria pronta, no caso da cápsula). */
+  place(type: BId, dir: V3, rot: number, instant = false): Building | null {
+    if (!instant) { if (!this.unlocked(type) || this.whyNot(type, dir)) return null; }
+    const def = BUILDINGS[type], P = this.planet;
+    const h = P.flatten(dir, def.radius);
+    this.s.flat.push({ d: copy(dir), r: def.radius, h });
+    const b: Building = {
+      id: this.s.nextId++, type, dir: copy(dir), rot, level: 1, state: instant ? 'active' : 'site', progress: instant ? 1 : 0,
+      got: {}, cost: { ...def.cost }, hp: 100, recipe: null, paused: false, prio: 2, limit: DEFAULT_LIMIT[type] ?? 0,
+      in: {}, out: {}, cycle: 0, busy: false, heal: 0, healMax: 0, status: instant ? 'ok' : 'site', pw: 0, net: -1, run: 0,
+    };
+    b.recipe = this.recipesOf(type)[0]?.id ?? null;
+    if (type === 'field') b.stage = 'empty';
+    if (type === 'drill') b.node = this.depositNear(dir);
+    this.s.buildings.push(b); this.byId.set(b.id, b);
+    this.block(b, 1); this.navV++;
+    this.bus.emit('terrain', {});
+    this.bus.emit('placed', { b });
+    if (instant) { this.netDirty = true; reveal(this, dir, 26); }
+    return b;
+  }
+  finish(b: Building) {
+    b.state = 'active'; b.progress = 1; b.status = 'ok';
+    this.s.stats.built[b.type] = (this.s.stats.built[b.type] ?? 0) + 1;
+    this.s.stats.timeline.push({ t: Math.round(this.s.time), what: `construiu ${BUILDINGS[b.type].name}` });
+    if (BUILDINGS[b.type].drones) for (let i = 0; i < BUILDINGS[b.type].drones!; i++) this.addDrone(b);
+    this.netDirty = true; reveal(this, b.dir, 26);
+    this.bus.emit('built', { b });
+    this.toast('good', `${BUILDINGS[b.type].name}: obra concluída`, b.dir, b.type);
+  }
+  addDrone(b: Building) { this.s.drones.push({ id: this.s.nextId++, hub: b.id, pos: copy(b.dir), alt: 1.6, job: null, phase: 0, t: this.rng.next() * 2, cargo: {} }); }
+  /** Remove uma construção e devolve parte dos materiais. */
+  demolish(b: Building) {
+    if (b.type === 'capsule' || (b.type === 'planetCore' && this.s.core.on)) return;
+    if (b.state === 'site') this.give(b.got);
+    else for (const [r, n] of Object.entries(b.cost) as [ResId, number][]) this.addStock(r, Math.floor(n * 0.6));
+    for (const bag of [b.in, b.out, b.up?.got ?? {}]) for (const [r, n] of Object.entries(bag) as [ResId, number][]) this.addStock(r, n);
+    for (const l of this.s.links.filter((l) => l.from === b.id || l.to === b.id)) this.unlink(l);
+    this.s.drones = this.s.drones.filter((d) => d.hub !== b.id);
+    this.block(b, -1);
+    this.s.buildings = this.s.buildings.filter((x) => x !== b); this.byId.delete(b.id);
+    this.netDirty = true; this.navV++;
+    this.bus.emit('removed', { b });
+  }
+  canUpgrade(b: Building): string | null {
+    const d = BUILDINGS[b.type];
+    if (b.state !== 'active') return 'Obra em andamento';
+    if (b.up) return 'Melhoria em andamento';
+    if (b.level >= (d.maxLevel ?? 3)) return 'Nível máximo';
+    if (b.level === 2 && !this.tech('alloys')) return 'Exige Ligas especiais';
+    return null;
+  }
+  upgrade(b: Building) { if (!this.canUpgrade(b)) b.up = { got: {}, cost: upgradeCost(BUILDINGS[b.type], b.level), progress: 0 }; }
+  finishUpgrade(b: Building) {
+    b.level++; b.up = undefined; b.hp = 100;
+    if (b.type === 'droneHub') this.addDrone(b);
+    this.netDirty = true;
+    this.bus.emit('upgraded', { b });
+    this.toast('good', `${BUILDINGS[b.type].name} agora é nível ${b.level}`, b.dir, b.type);
+  }
+  private block(b: Building, k: 1 | -1) {
+    const P = this.planet, r = Math.max(0.6, BUILDINGS[b.type].radius - 0.35);
+    for (const c of P.grid.within(b.dir, r / R)) P.obst[c] = Math.max(0, P.obst[c] + k);
+  }
+  private blockStatics() {
+    const P = this.planet;
+    for (const p of P.pois) for (const c of P.grid.within(p.dir, ((p.def.radius ?? 5) - 1) / R)) P.obst[c]++;
+    for (const n of this.s.nodes) if (n.amount > 0 && n.type !== 'tree' && n.type !== 'bush' && n.type !== 'puddle') P.obst[n.cell]++;
+  }
+  nodeGone(i: number) {
+    const n = this.s.nodes[i]; n.amount = 0; n.marked = false;
+    if (n.type !== 'tree' && n.type !== 'bush' && n.type !== 'puddle') { this.planet.obst[n.cell] = Math.max(0, this.planet.obst[n.cell] - 1); this.navV++; }
+    this.bus.emit('nodeGone', { i });
+  }
+
+  // ------------------------------------------------------------ esteiras e tubos
+  linkCost(kind: 'belt' | 'pipe', len: number): Bag { return kind === 'belt' ? { planks: Math.max(1, Math.round(len / 4)), parts: Math.max(1, Math.round(len / 6)) } : { pipes: Math.max(2, Math.round(len / 3)) }; }
+  planLink(kind: 'belt' | 'pipe', from: Building, to: Building): { pts: V3[]; len: number; cost: Bag; why: string | null } {
+    const bad = (why: string) => ({ pts: [], len: 0, cost: {}, why });
+    if (!this.s.techs.some((t) => TECHS[t].link === kind)) return bad(kind === 'belt' ? 'Pesquise Esteiras transportadoras' : 'Pesquise Tubulações');
+    if (from === to) return bad('Escolha outra construção');
+    if (from.state !== 'active' || to.state !== 'active') return bad('Obra em andamento');
+    if (this.isStore(from) && this.isStore(to)) return bad('Os depósitos já compartilham o estoque');
+    if (this.s.links.some((l) => l.kind === kind && l.from === from.id && l.to === to.id)) return bad('Ligação já existe');
+    const ra = BUILDINGS[from.type].radius, rb = BUILDINGS[to.type].radius;
+    const a = moveAlong(from.dir, tangentTo(from.dir, to.dir), (ra + 0.4) / R);
+    const path = this.nav.find(a, to.dir, rb + 1.9, this.s.env.hydro / 100);
+    if (!path) return bad('Sem caminho livre');
+    const last = path[path.length - 1] ?? a;
+    const pts = [moveAlong(from.dir, tangentTo(from.dir, path[0] ?? to.dir), (ra - 0.3) / R), ...path, moveAlong(to.dir, tangentTo(to.dir, last), (rb - 0.3) / R)];
+    let len = 0; for (let i = 1; i < pts.length; i++) len += angle(pts[i - 1], pts[i]) * R;
+    const cost = this.linkCost(kind, len);
+    return { pts, len, cost, why: len > 70 ? 'Distância maior que 70 m' : this.has(cost) ? null : 'Faltam materiais' };
+  }
+  link(kind: 'belt' | 'pipe', from: Building, to: Building): Link | null {
+    const p = this.planLink(kind, from, to);
+    if (p.why) return null;
+    this.pay(p.cost);
+    const l: Link = { id: this.s.nextId++, kind, from: from.id, to: to.id, pts: p.pts, len: p.len, acc: 0, items: [] };
+    this.s.links.push(l); this.bus.emit('linked', { l });
+    return l;
+  }
+  unlink(l: Link) {
+    for (const it of l.items) this.addStock(it.res, 1);
+    this.s.links = this.s.links.filter((x) => x !== l);
+    this.bus.emit('unlinked', { l });
+  }
+
+  // ------------------------------------------------------------ ordens
+  order(c: Colonist, t: Omit<Task, 'phase' | 't'>, append = false) {
+    if (c.down > 0) return;
+    const task: Task = { ...t, phase: 0, t: 0, order: true };
+    if (append) { c.queue.push(task); return; }
+    c.queue = [task];
+    if (c.task) this.drop(c);
+  }
+  /** Interrompe a tarefa atual. O que estiver nas mãos é levado ao depósito antes da próxima. */
+  drop(c: Colonist) { c.task = null; c.path = undefined; c.pathKey = undefined; }
+  setRecipe(b: Building, id: string) {
+    if (b.recipe === id) return;
+    if (b.busy && RECIPES[b.recipe!]) for (const [r, n] of Object.entries(RECIPES[b.recipe!].in) as [ResId, number][]) this.addStock(r, n);
+    b.recipe = id; b.cycle = 0; b.busy = false;
+    for (const [r, n] of Object.entries(b.in) as [ResId, number][]) if (!(RECIPES[id].in[r])) { this.addStock(r, n); delete b.in[r]; }
+  }
+
+  // ------------------------------------------------------------ comunicação
+  toast(kind: SimEvents['toast']['kind'], text: string, dir?: V3, icon?: string) { this.bus.emit('toast', { kind, text, dir, icon }); }
+  say(lines: Line[]) { if (!lines.length) return; this.s.history.push(...lines); if (this.s.history.length > 160) this.s.history.splice(0, this.s.history.length - 160); this.bus.emit('dialogue', { lines }); }
+  /** Falas únicas disparadas por um acontecimento. */
+  once(key: string) {
+    if (this.s.seen.includes(key)) return; this.s.seen.push(key);
+    const c = this.def.chatter.find((x) => x.when === key); if (c) this.say(c.lines);
+  }
+  worldPos(d: V3, up = 0): V3 { const h = R + this.planet.heightAt(d) + up; return { x: d.x * h, y: d.y * h, z: d.z * h }; }
+  frame = frame;
+}
