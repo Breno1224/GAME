@@ -1,0 +1,78 @@
+import * as THREE from 'three';
+import type { Sim } from '../../sim/sim';
+import { R } from '../../sim/planet/planet';
+import { GLSL_NOISE, U } from '../shared';
+import { chunkLayout, facing, type Chunk } from './chunks';
+
+const VERT = /* glsl */ `
+attribute vec4 lev; attribute float ground;
+uniform float uFill; varying vec3 vW; varying float vD; varying float vCam;
+#include <common>
+#include <logdepthbuf_pars_vertex>
+void main() {
+  float level = mix(lev.x, lev.y, smoothstep(lev.z, lev.w, uFill));
+  vD = level - ground;
+  vec3 p = position * (${R.toFixed(1)} + level);
+  vW = p; vec4 mv = viewMatrix * vec4(p, 1.0); vCam = -mv.z;
+  gl_Position = projectionMatrix * mv;
+}`;
+const FRAG = /* glsl */ `
+#include <common>
+${GLSL_NOISE}
+uniform float uTime, uWaterQ, uDist, uNight, uAlive, uWave; uniform vec3 uWaterDead, uWaterAlive, uSun, uSunColor, uSky, uDust, uWaveDir, uAmb;
+uniform vec3 fogColor; uniform float fogNear, fogFar;
+varying vec3 vW; varying float vD; varying float vCam;
+void main() {
+  if (vD < 0.0) discard;
+  vec3 up = normalize(vW), w = triW(up), V = normalize(cameraPosition - vW);
+  float far = smoothstep(80.0, 300.0, uDist);
+  vec3 b1 = triBump(vW / 9.0 + uTime * 0.012, w, 1.0), b2 = triBump(vW / 4.1 - uTime * 0.021, w, 1.0);
+  vec3 n = normalize(up + (b1 * 0.13 + b2 * 0.09) * (1.0 - far * 0.7));
+  float deep = smoothstep(0.1, 3.2, vD);
+  vec3 alive = mix(uWaterAlive * 1.75 + vec3(0.02, 0.16, 0.13), uWaterAlive * 0.62, deep);
+  vec3 dead = mix(uWaterDead * 1.25, uWaterDead * 0.5, deep);
+  vec3 col = mix(dead, alive, smoothstep(0.1, 0.62, uWaterQ));
+  float nl = max(dot(n, uSun), 0.0), day = smoothstep(-0.12, 0.3, dot(up, uSun));
+  col *= uAmb * 0.9 + uSunColor * nl * 0.42;
+  float fr = 0.03 + 0.97 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+  col = mix(col, uSky * (0.25 + 0.75 * day) * 0.9, fr * 0.65);
+  vec3 H = normalize(uSun + V);
+  float sp = pow(max(dot(n, H), 0.0), mix(240.0, 60.0, far));
+  col += uSunColor * sp * mix(0.9, 0.35, far) * day;
+  // Espuma nas margens, em faixas que respiram.
+  float nz = triA(vW / 5.0 + uTime * 0.01, w).b;
+  float sh = 1.0 - smoothstep(0.0, 0.34, vD);
+  float foam = smoothstep(0.45, 0.75, sh * 0.8 + nz * 0.5) + smoothstep(0.86, 1.0, sin(vD * 9.0 - uTime * 0.9 + nz * 3.0)) * (1.0 - smoothstep(0.2, 0.9, vD)) * 0.35;
+  col = mix(col, mix(uWaterDead * 1.9, vec3(0.92, 0.98, 0.97), smoothstep(0.1, 0.5, uWaterQ)) * (uAmb + uSunColor * 0.25 * day), clamp(foam, 0.0, 1.0) * 0.7 * (1.0 - far));
+  float ang = acos(clamp(dot(up, uWaveDir), -1.0, 1.0)) / 3.14159;
+  if (uWave >= 0.0) col += vec3(0.35, 1.0, 0.85) * exp(-pow((ang - uWave) * 30.0, 2.0)) * step(uWave, 0.999) * 1.4;
+  col = mix(col, fogColor, smoothstep(fogNear, fogFar, vCam));
+  gl_FragColor = vec4(col, mix(smoothstep(0.0, 0.22, vD) * mix(0.8, 0.97, deep), 1.0, far * 0.6));
+}`;
+
+/** Mares, lagos e rios: a lâmina sobe com a hidrosfera; onde não há água, some. */
+export class Water {
+  readonly group = new THREE.Group();
+  readonly material: THREE.ShaderMaterial;
+  readonly uAmb = { value: new THREE.Color(0.4, 0.45, 0.5) };
+  private meshes: { ch: Chunk; mesh: THREE.Mesh }[] = [];
+  private lod = 0;
+  constructor(private sim: Sim) {
+    const P = sim.planet, { chunks, index } = chunkLayout(P.grid);
+    this.material = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: true, fog: true, uniforms: { ...U, uAmb: this.uAmb, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 9999 } } as Record<string, { value: unknown }> as never });
+    for (const ch of chunks) {
+      if (!ch.cells.some((c) => P.wKind[c] > 0)) continue;
+      const g = new THREE.BufferGeometry(), n = ch.cells.length, pos = new Float32Array(n * 3), lev = new Float32Array(n * 4), gr = new Float32Array(n);
+      ch.cells.forEach((c, i) => { pos.set(P.grid.pos.subarray(c * 3, c * 3 + 3), i * 3); lev.set([P.wLow[c], P.wHigh[c], P.wT0[c], P.wT1[c]], i * 4); gr[i] = P.h[c]; });
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('lev', new THREE.BufferAttribute(lev, 4)); g.setAttribute('ground', new THREE.BufferAttribute(gr, 1));
+      g.setIndex(index[0]); g.boundingSphere = new THREE.Sphere(ch.center, ch.radius);
+      const mesh = new THREE.Mesh(g, this.material); mesh.renderOrder = 2; mesh.matrixAutoUpdate = false;
+      this.group.add(mesh); this.meshes.push({ ch, mesh });
+    }
+  }
+  update(cam: THREE.Vector3, dist: number) {
+    const lod = dist < 150 ? 0 : dist < 330 ? 1 : 2, idx = chunkLayout(this.sim.planet.grid).index[lod];
+    for (const m of this.meshes) { m.mesh.visible = facing(m.ch, cam); if (lod !== this.lod) m.mesh.geometry.setIndex(idx); }
+    this.lod = lod;
+  }
+}

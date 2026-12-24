@@ -9,7 +9,7 @@ export const eden: CampaignDef = {
   status: 'Campanha completa: 10 missões',
   gen: { seed: 4107, land: 0.1, mountain: 9, terrace: 0.85, craters: 0, dryFloor: 0.2 },
   look: {
-    dirtA: '#a8683c', dirtB: '#7d4a2c', rock: '#6b4a3c', sand: '#c89560', seabed: '#b98d62',
+    dirtA: '#b98e6c', dirtB: '#8e6649', rock: '#6b4a3c', sand: '#c89560', seabed: '#b98d62',
     grassA: '#5f9a3a', grassB: '#86b14a', forest: '#2f6b34', flower: ['#f4e05e', '#e88bb4', '#f7f3e8', '#c986e0'],
     skyDead: '#c9814e', skyAlive: '#8ec9ee', dust: '#c98a55', dustAmount: 1,
     waterDead: '#6d7a55', waterAlive: '#2a86b8',
