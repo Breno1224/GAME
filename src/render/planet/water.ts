@@ -6,13 +6,13 @@ import { chunkLayout, facing, type Chunk } from './chunks';
 
 const VERT = /* glsl */ `
 attribute vec4 lev; attribute float ground;
-uniform float uFill; varying vec3 vW; varying float vD; varying float vCam;
+uniform float uFill, uFlat; varying vec3 vW; varying float vD; varying float vCam;
 #include <common>
 #include <logdepthbuf_pars_vertex>
 void main() {
   float level = mix(lev.x, lev.y, smoothstep(lev.z, lev.w, uFill));
   vD = level - ground;
-  vec3 p = position * (${R.toFixed(1)} + level);
+  vec3 p = position * (${R.toFixed(1)} + level * uFlat);
   vW = p; vec4 mv = viewMatrix * vec4(p, 1.0); vCam = -mv.z;
   gl_Position = projectionMatrix * mv;
 }`;

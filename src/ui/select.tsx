@@ -1,0 +1,105 @@
+import { game, type Who } from '../game/game';
+import { BUILDINGS, RECIPES, levelPower, upgradeCost, type Recipe } from '../data/buildings';
+import { RESOURCES, isFluid, type Bag, type ResId } from '../data/resources';
+import { TECHS } from '../data/techs';
+import { NEED_NAMES, SKILL_NAMES, type Building, type Colonist, type NeedKey, type SkillKey } from '../sim/state';
+import { efficiency } from '../sim/systems/colonists';
+import { bagKg, bagN, carryKg, NODE_NAME, NODE_YIELD, siteMissing } from '../sim/systems/jobs';
+import { DEFAULT_LIMIT, demandOf, drillOut, outputCap, outputTotal, recipeTime } from '../sim/systems/production';
+import { genOf } from '../sim/systems/power';
+import { activateCore, CORE_REQ, whyNoCore } from '../sim/systems/environment';
+import { IND } from '../data/indicators';
+import { Bar, Btn, Empty, Thumb, cx } from './kit';
+import { Cost, Ic, Portrait, Res } from './icons';
+import { STATUS, describe, effects, envFx, num, recipeOf, span, taskText } from './text';
+import { hue } from './hud';
+
+const E = <K extends string>(b: Partial<Record<K, number>>) => Object.entries(b) as [K, number][];
+export function Selection() {
+  const g = game, S = g.sim; if (g.mode || S.s.scene) return null;
+  const b = S.b(g.building ?? undefined); if (b) return <Side><BuildingP b={b} /></Side>;
+  if (g.multi.length) return <Side><Multi /></Side>; if (g.nodes.length) return <Side><Nodes /></Side>; if (g.poi) return <Side><Poi id={g.poi} /></Side>;
+  if (g.colonists.size) return <Side><Crew ids={[...g.colonists]} /></Side>; return null;
+}
+const close = () => { game.clearSel(); game.colonists.clear(); game.ui(); };
+const Side = ({ children }: { children: preact.ComponentChildren }) => <aside class="side glass" aria-label="Seleção">{children}</aside>;
+const Head = ({ pic, title, sub, dir }: { pic: preact.ComponentChildren; title: string; sub: preact.ComponentChildren; dir?: { x: number; y: number; z: number } }) => <header class="shead">{pic}<div><h3>{title}</h3><p>{sub}</p></div><span>{dir && <Btn small icon="eye" kind="ghost" tip="Centralizar câmera (F)" onClick={() => game.focus(dir, 34)} />}<Btn small icon="x" kind="ghost" label="Fechar" onClick={close} /></span></header>;
+
+// ------------------------------------------------------------ equipe
+function Crew({ ids }: { ids: Who[] }) {
+  if (ids.length > 1) return <><header class="shead"><div><h3>Alex e Maya</h3><p>Ordens valem para os dois</p></div><span><Btn small icon="x" kind="ghost" label="Fechar" onClick={close} /></span></header>{ids.map((i) => { const c = game.col(i); return <button type="button" class="duo" key={i} onClick={() => game.selectColonist(i)}><Portrait who={i} s={40} helmet={!game.sim.helmetsOff} /><span><b>{c.name}</b><small>{taskText(game.sim, c)}</small></span><em>{num(efficiency(c) * 100)}%</em></button>; })}<Hints both /></>;
+  return <One c={game.col(ids[0])} />;
+}
+const Hints = ({ both }: { both?: boolean }) => <p class="hints">Botão direito no terreno {both ? 'move os dois' : 'move'}; sobre um recurso, coleta; sobre uma construção, trabalha nela. Shift enfileira.</p>;
+function One({ c }: { c: Colonist }) {
+  const S = game.sim, kg = bagKg(c.inv), max = carryKg(S), ef = efficiency(c), worst = (Object.keys(c.needs) as NeedKey[]).reduce((a, k) => (c.needs[k] < c.needs[a] ? k : a), 'food' as NeedKey);
+  return <><Head pic={<Portrait who={c.id} s={58} helmet={!S.helmetsOff} />} title={c.name} sub={c.role} dir={c.pos} />
+    <div class="kv"><span>Saúde</span><Bar v={c.health / 100} c={hue(c.health / 100)} label="Saúde" /><em>{num(c.health)}%</em><span data-tip={ef < 0.98 ? `Reduzida por: ${NEED_NAMES[worst].toLowerCase()} baixa` : 'Trabalhando em ritmo pleno'}>Eficiência</span><Bar v={ef} c="#6ff0d8" label="Eficiência" /><em>{num(ef * 100)}%</em></div>
+    <h4>Necessidades</h4><div class="kv">{(Object.keys(NEED_NAMES) as NeedKey[]).map((k) => <><span>{NEED_NAMES[k]}</span><Bar v={c.needs[k] / 100} c={hue(c.needs[k] / 70)} label={NEED_NAMES[k]} /><em>{num(c.needs[k])}%</em></>)}</div>
+    <h4>Atividade</h4><div class="task now"><Ic n="play" s={13} fill />{taskText(S, c)}{c.task && <Btn small icon="x" kind="ghost" tip="Interromper tarefa" onClick={() => { S.drop(c); game.ui(); }} />}</div>
+    {c.queue.map((t, i) => <div class="task" key={i}><em>{i + 1}</em>{describe(S, t)}<Btn small icon="up" kind="ghost" disabled={!i} tip="Fazer antes" onClick={() => { c.queue.splice(i - 1, 0, c.queue.splice(i, 1)[0]); game.ui(); }} /><Btn small icon="x" kind="ghost" tip="Remover da fila" onClick={() => { c.queue.splice(i, 1); game.ui(); }} /></div>)}
+    <div class="row"><Btn small icon="moon" onClick={() => { const h = S.active('shelter')[0] ?? S.active('capsule')[0]; if (h) S.order(c, { kind: 'care', b: h.id }); game.ui(); }}>Descansar</Btn><Btn small icon="leaf" tip="Planta uma muda onde você clicar" onClick={() => { game.mode = { k: 'plant' }; game.ui(); }}>Plantar</Btn><Btn small icon="sliders" onClick={() => game.toggle('work')}>Prioridades</Btn></div>
+    <h4>Inventário <em>{num(kg, 1)} / {num(max)} kg</em></h4>{bagN(c.inv) ? <div class="slots">{E<ResId>(c.inv).filter(([, n]) => n > 0).map(([r, n]) => <span key={r} class="slot" data-tip={`${RESOURCES[r].name}\n${num(n * RESOURCES[r].kg, 1)} kg`}><Res id={r} s={26} /><b>{num(n)}</b></span>)}</div> : <Empty>Mãos livres</Empty>}
+    <h4>Habilidades</h4><div class="skills">{(Object.keys(SKILL_NAMES) as SkillKey[]).map((k) => { const l = S.skillLevel(c, k); return <span key={k} data-tip={`Velocidade ${num(S.skill(c, k) * 100)}%`}>{SKILL_NAMES[k]}<i>{[1, 2, 3, 4, 5].map((n) => <u key={n} class={n <= l ? 'on' : ''} />)}</i></span>; })}</div><Hints /></>;
+}
+
+// ------------------------------------------------------------ construções
+const IO = ({ bag, cap }: { bag: Bag; cap?: number }) => <span class="io">{E<ResId>(bag).filter(([, n]) => n > 0.05).map(([r, n]) => <span key={r} data-tip={RESOURCES[r].name}><Res id={r} s={18} />{num(n)}</span>)}{!bagN(bag) && <em>vazio</em>}{cap !== undefined && <em>de {num(cap)}</em>}</span>;
+function RecipeRow({ b, r }: { b: Building; r: Recipe }) {
+  const S = game.sim, on = b.recipe === r.id, k = 60 / recipeTime(S, b, r), outs = b.type === 'drill' ? Object.fromEntries(drillOut(S, b).map((x) => [x, Object.values(r.out)[0] ?? 1])) as Bag : r.out;
+  return <button type="button" class={cx('recipe', on && 'on')} onClick={() => { S.setRecipe(b, r.id); game.ui(); }} aria-pressed={on}><b>{r.name}</b><span><Cost bag={r.in} s={16} />{bagN(r.in) > 0 && bagN(outs) > 0 && <Ic n="chev" s={12} />}<Cost bag={outs} s={16} />{envFx(r.env, S.speedOf(b)).map((x) => <i key={x.key} class="fx">{x.text}</i>)}</span><em>{bagN(outs) > 0 ? `${num(bagN(outs) * k, 1)}/min` : span(recipeTime(S, b, r))}</em></button>;
+}
+function BuildingP({ b }: { b: Building }) {
+  const S = game.sim, d = BUILDINGS[b.type], st = STATUS[b.status], rc = recipeOf(b), site = b.state === 'site', net = S.nets[b.net], gen = genOf(S, b), use = demandOf(S, b), up = S.canUpgrade(b), recs = S.recipesOf(b.type), locked = (d.recipes ?? []).filter((r) => !recs.includes(r)), links = S.s.links.filter((l) => l.from === b.id || l.to === b.id);
+  const why = b.status === 'cond' && b.type === 'planetCore' ? whyNoCore(S) : b.status === 'cond' && rc?.minHydro ? `Precisa de hidrosfera ${rc.minHydro}%` : b.status === 'noInput' && rc ? `Falta: ${E<ResId>(rc.in).filter(([r, n]) => (b.in[r] ?? 0) < n).map(([r]) => RESOURCES[r].name.toLowerCase()).join(', ')}` : st.help;
+  return <><Head pic={<Thumb id={b.type} s={62} />} title={d.name} sub={<><span class={cx('st', st.c)}><Ic n={st.icon} s={13} />{b.up ? 'Em melhoria' : st.t}</span>{(d.maxLevel ?? 3) > 1 && !site && <> Nível {b.level}</>}</>} dir={b.dir} />
+    {why && (st.c === 'warn' || st.c === 'bad') && <p class={cx('why', st.c)}>{why}</p>}<p class="desc">{d.desc}</p>
+    {(site || b.up) && <SiteP b={b} />}
+    {!site && <>
+      <div class="kv"><span>Estrutura</span><Bar v={b.hp / 100} c={hue(b.hp / 100)} label="Estrutura" /><em>{num(b.hp)}%</em>{d.storeKJ && net ? <><span>Carga da rede</span><Bar v={net.stored / Math.max(1, net.cap)} c="#ffd166" label="Carga" /><em>{num(net.stored)} kJ</em></> : null}</div>
+      {(d.use || d.gen) && <div class="stats">{d.gen ? <span><Ic n="bolt" s={15} />Gera <b>{num(gen, 1)} kW</b></span> : <span><Ic n="bolt" s={15} />Consome <b>{num(use, 1)} kW</b><small>máx. {num((d.use ?? 0) * levelPower(b.level), 1)}</small></span>}{net ? <span>Rede <b>{num(net.supply)} / {num(net.demand)} kW</b></span> : <span class="bad">Fora da rede</span>}</div>}
+      {d.fuel && <p class="line"><span>Combustível</span><IO bag={b.in} /></p>}
+      {b.type === 'planetCore' && <CoreP />}
+      {recs.length > 0 && b.type !== 'planetCore' && <><h4>{recs.length > 1 ? 'Produção' : 'Processo'}</h4><div class="recipes">{recs.map((r) => <RecipeRow key={r.id} b={b} r={r} />)}{locked.map((r) => <div key={r.id} class="recipe lock"><b>{r.name}</b><em><Ic n="lock" s={12} />{r.tech ? TECHS[r.tech].name : ''}</em></div>)}</div>
+        {rc && b.type !== 'field' && <div class="kv"><span>Ciclo</span><Bar v={b.busy ? b.cycle : 0} c="#6ff0d8" label="Ciclo" /><em>{num(b.run * 100)}%</em></div>}
+        {b.type === 'field' && <p class="line"><span>Cultivo</span><b>{b.stage === 'ready' ? 'Pronto para colher' : b.stage === 'growing' ? `Crescendo ${num(b.cycle * 100)}%` : 'Vazio, aguardando semeadura'}</b></p>}
+        {rc && bagN(rc.in) > 0 && <p class="line"><span>Entrada</span><IO bag={b.in} /></p>}{(rc && (bagN(rc.out) > 0 || b.type === 'drill')) && <p class="line"><span>Saída</span><IO bag={b.out} cap={outputCap(b)} /></p>}</>}
+      {rc && DEFAULT_LIMIT[b.type] !== undefined && <div class="line"><span data-tip="A máquina para quando o estoque da colônia chega a este número. Zero desliga o limite.">Parar em estoque de</span><Stepper v={b.limit} step={10} max={990} set={(n) => { b.limit = n; }} zero="sem limite" /></div>}
+      {(rc || d.use || d.gen) && b.type !== 'planetCore' && <div class="line"><span>Prioridade</span><div class="seg">{([1, 2, 3] as const).map((p) => <Btn small key={p} on={b.prio === p} tip={['Última a receber energia e insumos', 'Normal', 'Primeira a receber energia e insumos'][p - 1]} onClick={() => { b.prio = p; game.ui(); }}>{['Baixa', 'Normal', 'Alta'][p - 1]}</Btn>)}</div></div>}
+      {effects(b.type).length > 0 && <p class="tags">{effects(b.type).map((e) => <i key={e}>{e}</i>)}</p>}
+      {(S.s.techs.includes('conveyors') || S.s.techs.includes('piping')) && (rc || d.cap || d.capFluid || d.fuel) && <><h4>Transporte automático</h4>{links.map((l) => { const out = l.from === b.id, o = S.b(out ? l.to : l.from); return <div class="task" key={l.id}><Ic n={l.kind} s={15} />{out ? 'Envia para' : 'Recebe de'} {o ? BUILDINGS[o.type].name : '?'}<Btn small icon="x" kind="ghost" tip="Remover ligação" onClick={() => { S.unlink(l); game.ui(); }} /></div>; })}<div class="row">{S.tech('conveyors') && <Btn small icon="belt" onClick={() => game.startLink('belt', b.id)}>Ligar esteira</Btn>}{S.tech('piping') && <Btn small icon="pipe" onClick={() => game.startLink('pipe', b.id)}>Ligar tubulação</Btn>}</div></>}
+      <div class="row foot">{(rc || d.use || d.gen) && b.type !== 'planetCore' && <Btn small icon={b.paused ? 'play' : 'pause'} on={b.paused} onClick={() => { b.paused = !b.paused; game.ui(); }}>{b.paused ? 'Retomar' : 'Pausar'}</Btn>}{b.hp < 95 && <Btn small icon="wrench" onClick={() => game.orderBuilding(b, game.workers(b.dir))}>Reparar</Btn>}{rc?.manual && <Btn small icon="hand" onClick={() => game.orderBuilding(b, game.workers(b.dir))}>Mandar alguém</Btn>}
+        {(d.maxLevel ?? 3) > 1 && !b.up && b.level < (d.maxLevel ?? 3) && <Btn small icon="up" kind="main" disabled={!!up} tip={up ?? `Nível ${b.level + 1}: 50% mais rápida, 30% mais consumo`} onClick={() => { S.upgrade(b); game.ui(); }}>Melhorar <Cost bag={upgradeCost(d, b.level)} stock={S.s.stock} s={14} /></Btn>}</div></>}
+    {!d.noBuild && <Btn small kind="danger" icon="trash" tip="Devolve 60% dos materiais" onClick={() => { game.confirm = { text: `Demolir ${d.name}?`, yes: 'Demolir', act: () => { S.demolish(b); game.clearSel(); } }; game.ui(); }}>{site ? 'Cancelar obra' : 'Demolir'}</Btn>}</>;
+}
+function SiteP({ b }: { b: Building }) {
+  const S = game.sim, s = b.state === 'site' ? b : b.up!, miss = siteMissing(S, b), lack = E<ResId>(miss).filter(([r, n]) => S.s.stock[r] < n); return <div class="site"><h4>{b.up ? `Melhoria para o nível ${b.level + 1}` : 'Obra'}</h4>{E<ResId>(s.cost).map(([r, n]) => <div class="kv" key={r}><span><Res id={r} s={17} /> {RESOURCES[r].name}</span><Bar v={(s.got[r] ?? 0) / n} c="#ffb648" label={RESOURCES[r].name} /><em>{num(s.got[r] ?? 0)}/{num(n)}</em></div>)}<div class="kv"><span>Trabalho</span><Bar v={s.progress} c="#6ff0d8" label="Trabalho" /><em>{num(s.progress * 100)}%</em></div>
+    {lack.length > 0 && <p class="why warn">Faltam no estoque: {lack.map(([r, n]) => `${num(Math.ceil(n - S.s.stock[r]))} ${RESOURCES[r].name.toLowerCase()}`).join(', ')}</p>}
+    <div class="row"><Btn small kind="main" icon="users" onClick={() => { game.orderBuilding(b, S.s.colonists.filter((c) => c.down <= 0)); game.ui(); }}>Chamar os dois</Btn>{lack.length > 0 && <Btn small icon="target" tip="Define metas de estoque para o que falta" onClick={() => { for (const [r, n] of lack) S.s.targets[r] = Math.max(S.s.targets[r] ?? 0, Math.ceil(n)); game.note('Metas de estoque ajustadas para esta obra'); }}>Pedir o que falta</Btn>}</div></div>;
+}
+function CoreP() {
+  const S = game.sim, why = whyNoCore(S); if (S.s.core.on) return <div class="kv"><span>Sincronização</span><Bar v={S.s.core.wave} c="#6ff0d8" label="Sincronização" /><em>{num(S.s.core.wave * 100)}%</em></div>;
+  return <><h4>Condições de sincronização</h4><div class="kv">{CORE_REQ.map((r) => { const v = S.s.env[r.key]; return <><span>{IND[r.key].name}</span><Bar v={v / r.min} c={v >= r.min ? '#6ff0d8' : '#ffb648'} label={IND[r.key].name} /><em>{num(v)}/{r.min}%</em></>; })}</div>{why && <p class="why warn">{why}</p>}<Btn kind="main" icon="planet" disabled={!!why} onClick={() => { game.confirm = { text: 'Sincronizar o Núcleo com o planeta? A partir daqui não há volta.', yes: 'Sincronizar', act: () => activateCore(S) }; game.ui(); }}>Iniciar sincronização</Btn></>;
+}
+export function Stepper({ v, set, step = 1, max = 999, zero }: { v: number; set: (n: number) => void; step?: number; max?: number; zero?: string }) { const go = (n: number) => { set(Math.max(0, Math.min(max, n))); game.ui(); }; return <div class="stepper"><Btn small icon="minus" label="Diminuir" onClick={() => go(v - step)} /><b>{v ? num(v) : zero ?? '0'}</b><Btn small icon="plus" label="Aumentar" onClick={() => go(v + step)} /></div>; }
+
+function Multi() {
+  const S = game.sim, bs = game.multi.map((i) => S.b(i)).filter((b): b is Building => !!b), mach = bs.filter((b) => b.state === 'active' && (b.recipe || BUILDINGS[b.type].use)); return <><header class="shead"><div><h3>{bs.length} construções</h3><p>{mach.length} máquinas</p></div><span><Btn small icon="x" kind="ghost" label="Fechar" onClick={close} /></span></header>
+    <div class="list">{bs.map((b) => <button type="button" class="task" key={b.id} onClick={() => game.selectBuilding(b.id)}><i class={cx('dotc', STATUS[b.status].c)} />{BUILDINGS[b.type].name}<em>{STATUS[b.status].t}</em></button>)}</div>
+    <div class="row"><Btn small icon="pause" onClick={() => { mach.forEach((b) => { b.paused = true; }); game.ui(); }}>Pausar todas</Btn><Btn small icon="play" onClick={() => { mach.forEach((b) => { b.paused = false; }); game.ui(); }}>Retomar todas</Btn></div></>;
+}
+
+// ------------------------------------------------------------ jazidas e locais
+function Nodes() {
+  const S = game.sim, ids = game.nodes.filter((i) => S.s.nodes[i].amount > 0), ns = ids.map((i) => S.s.nodes[i]); if (!ns.length) return <><Head pic={null} title="Recurso esgotado" sub="Selecione outro" /></>; const one = ns.length === 1 ? ns[0] : null, all = ns.every((n) => n.marked), sum: Bag = {}; for (const n of ns) { const r = NODE_YIELD[n.type][0]; sum[r] = (sum[r] ?? 0) + n.amount; }
+  return <><Head pic={<span class="npic"><Res id={NODE_YIELD[ns[0].type][0]} s={44} /></span>} title={one ? NODE_NAME[one.type] : `${ns.length} recursos`} sub={one ? `Restam ${num(one.amount)} de ${num(one.max)}` : 'Seleção múltipla'} dir={ns[0].dir} />
+    {one && <Bar v={one.amount / one.max} c={RESOURCES[NODE_YIELD[one.type][0]].color} label="Quantidade" />}<div class="slots">{E<ResId>(sum).map(([r, n]) => <span class="slot" key={r} data-tip={RESOURCES[r].desc}><Res id={r} s={26} /><b>{num(n)}</b></span>)}</div>{one && <p class="desc">{[...new Set(NODE_YIELD[one.type])].map((r) => RESOURCES[r].name).join(', ')}. {RESOURCES[NODE_YIELD[one.type][0]].desc}</p>}
+    <div class="row"><Btn small kind="main" icon="hand" onClick={() => game.gather(ids, game.colonists.size ? game.workers() : S.s.colonists.filter((c) => c.down <= 0))}>Coletar agora</Btn><Btn small icon="flag" on={all} tip="A equipe coleta sozinha quando estiver livre" onClick={() => game.mark(ids, !all)}>{all ? 'Desmarcar' : 'Marcar para coleta'}</Btn></div>
+    {one && ['iron', 'copper', 'aluminum', 'silicon', 'coal', 'sand', 'soil', 'rock', 'crystal'].includes(one.type) && <p class="hints">{S.unlocked('drill') ? 'Uma perfuratriz sobre a jazida extrai sozinha.' : 'A tecnologia Mineração automática permite instalar uma perfuratriz aqui.'}</p>}</>;
+}
+function Poi({ id }: { id: string }) {
+  const S = game.sim, p = S.planet.pois.find((q) => q.def.id === id)!, st = S.s.pois[id], going = S.s.colonists.filter((c) => c.task?.poi === id || c.queue.some((t) => t.poi === id));
+  return <><Head pic={<span class="npic"><Ic n={st === 'done' ? 'check' : 'target'} s={34} /></span>} title={st === 'signal' ? 'Sinal desconhecido' : p.def.name} sub={st === 'done' ? 'Explorado' : st === 'known' ? 'Localizado, ainda não explorado' : 'Origem não identificada'} dir={p.dir} />
+    {st === 'done' ? <>{S.s.logs.filter((l) => l.poi === id).map((l) => <blockquote key={l.title}><b>{l.title}</b><small>{l.author}</small><p>{l.text}</p></blockquote>)}</> : <><p class="desc">{st === 'signal' ? 'Uma transmissão fraca se repete neste ponto. Alguém precisa ir até lá.' : 'Pode conter registros, peças e projetos de tecnologia.'}</p>{p.def.hazard ? <p class="why warn">Área perigosa: quem entra perde saúde enquanto investiga.</p> : null}<p class="line"><span>Tempo no local</span><b>{span(p.def.time)}</b></p>
+      {going.length ? <p class="why">{going.map((c) => c.name).join(' e ')} a caminho</p> : <div class="row">{S.s.colonists.map((c) => <Btn small key={c.id} kind="main" icon="flag" disabled={c.down > 0} onClick={() => game.explore(id, [c])}>Enviar {c.name}</Btn>)}</div>}</>}</>;
+}

@@ -13,8 +13,8 @@ uniform vec3 uFlower[4];
 vec3 gN; float gGrass, gCrack; vec3 gGlow;
 `;
 const FRAG_COLOR = /* glsl */ `
-  vec3 up = normalize(vW), wn = normalize(vWN), w3 = triW(wn);
-  float h = vG.x, far = smoothstep(70.0, 260.0, uDist);
+  float h = vG.x, far = smoothstep(70.0, 260.0, uDist), orb = smoothstep(190.0, 420.0, uDist);
+  vec3 up = normalize(vW), wn = normalize(mix(vWN, up, orb * 0.45)), w3 = triW(wn);
   vec4 nA = triA(vW / 58.0, w3), nB = triA(vW / 13.0, w3), nC = triA(vW / 3.4, w3);
   float slope = 1.0 - clamp(dot(wn, up), 0.0, 1.0);
   float life = vC.r, wet = vC.g, seen = vC.b, used = vC.a;
@@ -30,7 +30,7 @@ const FRAG_COLOR = /* glsl */ `
   gCrack = (1.0 - smoothstep(0.02, 0.3, nC.g)) * flatK * (1.0 - sandy * 0.8) * mix(1.0, 0.25, smoothstep(0.35, 0.6, nA.g));
   col *= 0.86 + 0.24 * nC.b; col *= 0.93 + 0.14 * nC.a * flatK;
   // Rocha exposta em camadas.
-  float rocky = smoothstep(0.10, 0.24, slope + (nB.r - 0.5) * 0.08) ;
+  float rocky = smoothstep(0.10, 0.24, slope + (nB.r - 0.5) * 0.08) * (1.0 - orb * 0.45);
   float strata = smoothstep(0.35, 0.65, fract(h * 0.62 + nB.r * 0.7));
   vec3 rock = mix(uRock * 0.82, mix(uRock, uDirtA, 0.45) * 1.12, strata) * (0.8 + 0.42 * nC.b);
   col = mix(col, rock, rocky);
@@ -56,8 +56,8 @@ const FRAG_COLOR = /* glsl */ `
   gGlow = uContamColor * ct * vein * flatK * (0.7 + 0.3 * sin(uTime * 1.3 + nB.r * 12.0)) * 1.3;
   col = mix(col, uContamColor * 0.22, ct * 0.3);
   // Território ainda não visitado: véu de poeira.
-  float veil = (1.0 - smoothstep(0.1, 0.9, seen)) * (1.0 - life) * (0.5 + 0.35 * far);
-  col = mix(col, uDust * (0.5 + 0.18 * nB.r), veil);
+  float veil = (1.0 - smoothstep(0.1, 0.9, seen)) * (1.0 - life);
+  col = mix(col, mix(col * 0.62, uDust * (0.36 + 0.16 * nB.r), 0.5 - 0.28 * far), veil * (0.95 - 0.35 * far));
   // Onda do Núcleo.
   float ang = acos(clamp(dot(up, uWaveDir), -1.0, 1.0)) / 3.14159;
   float ring = uWave < 0.0 ? 0.0 : exp(-pow((ang - uWave) * mix(60.0, 26.0, far), 2.0)) * step(uWave, 0.999);
@@ -88,8 +88,8 @@ export class Terrain {
     for (let c = 0; c < P.grid.count; c++) this.normalAt(c);
     this.material = patch(new THREE.MeshLambertMaterial({ color: 0xffffff }), {
       key: 'terrain',
-      vPars: `attribute float cell; attribute vec2 info; varying vec3 vW; varying vec3 vWN; varying vec4 vC; varying vec3 vG; ${GLSL_CELLS}`,
-      vMain: 'vW = position; vWN = normal; vC = cellData(cell); vG = vec3(info, 0.0);',
+      vPars: `attribute float cell; attribute vec2 info; uniform float uFlat; varying vec3 vW; varying vec3 vWN; varying vec4 vC; varying vec3 vG; ${GLSL_CELLS}`,
+      vMain: `vW = position; vWN = normal; vC = cellData(cell); vG = vec3(info, 0.0); transformed *= (${R.toFixed(1)} + info.x * uFlat) / (${R.toFixed(1)} + info.x);`,
       fPars: FRAG_PARS, fColor: FRAG_COLOR, fNormal: FRAG_NORMAL, fEmissive: LAMPS,
     });
     for (const ch of chunks) {
@@ -136,7 +136,7 @@ export class Terrain {
     for (const m of this.meshes) if (m.ch.cells.some((c) => touched.has(c))) this.fill(m.ch, m.mesh.geometry);
   }
   update(cam: THREE.Vector3, dist: number) {
-    const lod = dist < 150 ? 0 : dist < 330 ? 1 : 2, idx = chunkLayout(this.sim.planet.grid).index[lod];
+    const lod = dist < 150 ? 0 : 1, idx = chunkLayout(this.sim.planet.grid).index[lod];
     for (const m of this.meshes) { m.mesh.visible = facing(m.ch, cam); if (lod !== this.lod) m.mesh.geometry.setIndex(idx); }
     this.lod = lod;
   }

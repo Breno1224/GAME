@@ -15,9 +15,12 @@ export const envReport = (sim: Sim): EnvReport => {
   return r;
 };
 
+/** Radiação no solo para um dado escudo e oxigênio. */
+export const radOf = (base: number, mag: number, o2: number) => base * (1 - 0.82 * Math.pow(mag / 100, 1.2)) * (1 - 0.2 * (o2 / 21));
+export const startOf = (d: Sim['def'], k: EnvKey) => (k === 'rad' ? radOf(d.env.radBase, d.env.init.mag, d.env.init.o2) : d.env.init[k]);
 /** Progresso 0–1 de um indicador, do estado inicial da campanha até o valor recuperado. */
 export function progress(sim: Sim, k: EnvKey): number {
-  const i = IND[k], v = sim.s.env[k], v0 = k === 'rad' ? sim.def.env.radBase : sim.def.env.init[k as Exclude<EnvKey, 'rad'>];
+  const i = IND[k], v = sim.s.env[k], v0 = startOf(sim.def, k);
   if (k === 'temp') return clamp(1 - (Math.abs(v - sim.def.env.tIdeal) - 5) / Math.max(1, Math.abs(v0 - sim.def.env.tIdeal) - 5));
   return clamp((v - v0) / ((i.good - v0) || 1));
 }
@@ -57,8 +60,8 @@ export function updateEnvironment(sim: Sim, dt: number) {
   info.temp.cap = tt; info.temp.by = e.cool < 0.4 ? 'Regulação térmica e ar limpo' : airN < 0.5 ? 'Qualidade atmosférica' : vegP < 0.4 ? 'Vegetação' : null; info.temp.machines = -fx.cool;
   const T = e.temp, tBad = Math.abs(T - D.tIdeal);
   const hT = 100 * smoothstep(38, 9, tBad), hP = 100 * smoothstep(38, 84, e.press), hTech = sim.tech('oceans') ? 100 : 62;
-  const hCap = Math.max(D.init.hydro, Math.min(hT, hP, hTech));
-  set('hydro', fx.hydro + (tBad < 20 ? 0.3 : 0), hCap, hCap === hT ? 'Temperatura global' : hCap === hP ? 'Pressão atmosférica' : 'Pesquisa: Recuperação dos oceanos');
+  const hMin = Math.min(hT, hP, hTech), hCap = Math.max(D.init.hydro, hMin);
+  set('hydro', fx.hydro + (tBad < 20 ? 0.3 : 0), hCap, hMin === hT ? 'Temperatura global' : hMin === hP ? 'Pressão atmosférica' : 'Pesquisa: Recuperação dos oceanos');
   set('waterQ', fx.waterQ + 0.25 * vegP - sim.eventPower('acid') * 2.5, 40 + 60 * clamp(e.air / 68), 'Qualidade atmosférica');
   const sW = 20 + 80 * clamp(e.waterQ / 62), sT = 100 * (0.3 + 0.7 * smoothstep(36, 13, tBad));
   set('soil', info.soil.machines + 0.55 * vegP * regen, Math.min(sW, sT), sW < sT ? 'Qualidade da água' : 'Temperatura global');
@@ -78,7 +81,7 @@ export function updateEnvironment(sim: Sim, dt: number) {
   const bT = 42 * vegP + fauna * (1 - 0.4 * (e.rad / 100));
   e.bio += clamp(bT + Math.min(6, fx.bio * 2) - e.bio, -2 * m, 6 * m);
   info.bio.cap = 100; info.bio.by = fauna < 20 ? 'Espécies reintroduzidas' : 'Vegetação';
-  e.rad = lerp(e.rad, D.radBase * (1 - 0.82 * Math.pow(magP, 1.2)) * (1 - 0.2 * (e.o2 / 21)), 1 - Math.exp(-dt / 30));
+  e.rad = lerp(e.rad, radOf(D.radBase, e.mag, e.o2), 1 - Math.exp(-dt / 30));
   info.rad.by = 'Campo magnético';
 
   if (sim.s.core.on) coreWave(sim, dt);

@@ -1,0 +1,75 @@
+import { useState } from 'preact/hooks';
+import { game, type Panel } from '../game/game';
+import { RES_IDS, RESOURCES, type ResId } from '../data/resources';
+import { INDICATORS, IND, stateName } from '../data/indicators';
+import { TECHS } from '../data/techs';
+import { envReport, progress, restoration } from '../sim/systems/environment';
+import { powerTotals } from '../sim/systems/power';
+import { currentMission, goalText, measure } from '../sim/systems/missions';
+import { EVENTS } from '../sim/systems/events';
+import { availableTechs } from '../sim/systems/research';
+import { Bar, Btn, cx } from './kit';
+import { Cost, Ic, Portrait, Res } from './icons';
+import { clock, envVal, num, span, taskText } from './text';
+import { NEED_NAMES, type NeedKey } from '../sim/state';
+
+const CORE: ResId[] = ['water', 'food', 'wood', 'stone'], NEXT: ResId[] = ['planks', 'plates', 'parts', 'electronics', 'seeds', 'glass', 'bricks', 'pipes', 'battery', 'polymer', 'alloy', 'core'];
+export const hue = (p: number) => `hsl(${Math.round(8 + Math.min(1, p) * 150)} ${68 - p * 12}% ${54}%)`;
+
+export function TopBar() {
+  const S = game.sim, s = S.s, seen = NEXT.filter((r) => s.stock[r] >= 1 || (s.stats.produced[r] ?? 0) > 0 || (s.stats.gathered[r] ?? 0) > 0), list = [...CORE, ...seen].slice(0, innerWidth > 1500 ? 14 : innerWidth > 1240 ? 10 : innerWidth > 1000 ? 7 : 6), pw = powerTotals(S), low = pw.demand > pw.supply + 0.5 && pw.stored < pw.cap * 0.15, dl = S.daylight;
+  return <div class="top">
+    <button type="button" class="chip glass world" onClick={() => game.toggle('planet')} data-tip="Saúde do planeta (G)"><span class="orb" style={{ '--p': restoration(S) } as never} /><span><b>{S.def.name}</b><small>{num(restoration(S) * 100)}% restaurado</small></span></button>
+    <button type="button" class="chip glass strip" onClick={() => game.toggle('inventory')} aria-label="Abrir inventário">{list.map((r) => { const cap = S.capOf(r), n = Math.floor(s.stock[r]); return <span key={r} class={cx('rs', n >= cap && 'full', (r === 'water' || r === 'food') && n < 5 && 'low')} data-tip={`${RESOURCES[r].name}: ${num(n)} de ${num(cap)}${n >= cap ? ' (armazém cheio)' : ''}`}><Res id={r} s={21} />{num(n)}</span>; })}<Ic n="chev" s={14} /></button>
+    <div class={cx('chip glass power', low && 'alarm')} data-tip={`Energia\nGerada: ${num(pw.supply, 1)} kW\nConsumida: ${num(pw.demand, 1)} kW\nBaterias: ${num(pw.stored)} de ${num(pw.cap)} kJ`}><Ic n="bolt" s={18} /><span><b>{num(pw.supply)}<em>/{num(pw.demand)} kW</em></b><Bar v={pw.cap ? pw.stored / pw.cap : 0} c={low ? '#ff6a55' : '#ffd166'} h={4} label="Carga das baterias" /></span></div>
+    <div class="chip glass time"><span class="sky" style={{ '--d': dl } as never}><Ic n={dl > 0.05 ? 'sun' : 'moon'} s={16} /></span><span><b>Dia {S.day}</b><small>{clock(S.hour)}</small></span>
+      <div class="speeds"><Btn small icon={game.paused ? 'play' : 'pause'} on={game.paused} tip={game.paused ? 'Continuar (Espaço)' : 'Pausar (Espaço)'} onClick={() => game.togglePause()} />{([1, 2, 3] as const).map((k) => <Btn small key={k} on={!game.paused && game.speed === k} tip={`Velocidade ${k}× (tecla ${k})`} onClick={() => game.setSpeed(k)}>{k}×</Btn>)}</div></div>
+    <Btn icon="gear" tip="Menu (Esc)" on={game.panel === 'menu'} onClick={() => game.toggle('menu')} />
+  </div>;
+}
+const NCOL: Record<NeedKey, string> = { food: '#e9b44c', water: '#5cc8f2', energy: '#ffe06b', rest: '#b39bff', temp: '#ff8f6b' };
+export function Crew() {
+  const S = game.sim; return <div class="crew">{S.s.colonists.map((c) => <button type="button" key={c.id} class={cx('card glass', c.id, game.colonists.has(c.id) && 'on', c.down > 0 && 'down')} onClick={(e) => game.selectColonist(c.id, e.shiftKey)} onDblClick={() => game.focus(c.pos, 26)} data-tip={`${c.name}: ${c.role}\nClique seleciona, duplo clique aproxima`}>
+    <Portrait who={c.id} s={46} helmet={!S.helmetsOff} /><span class="ci"><b>{c.name}{c.health < 60 && <em class="hp">{num(c.health)}%</em>}</b><small>{taskText(S, c)}</small><span class="needs">{(Object.keys(NCOL) as NeedKey[]).map((k) => <i key={k} class={c.needs[k] < 20 ? 'low' : ''} data-tip={`${NEED_NAMES[k]}: ${num(c.needs[k])}%`}><u style={{ width: `${c.needs[k]}%`, background: NCOL[k] }} /></i>)}</span></span>
+  </button>)}</div>;
+}
+export function Tracker() {
+  const S = game.sim, m = currentMission(S), [open, set] = useState(innerWidth > 760); if (!m || S.s.missionDone) return null; const done = S.s.goals.filter((g) => g >= 1).length;
+  return <div class="tracker glass"><button type="button" class="thead" onClick={() => set(!open)} aria-expanded={open}><small>Missão {S.s.mission + 1} de {S.def.missions.length}</small><b>{m.title}</b><em>{done}/{m.goals.length}</em><Ic n={open ? 'down' : 'chev'} s={14} /></button>
+    {open && <ul>{m.goals.map((g, i) => { const [v, n] = measure(S, g.o), k = S.s.goals[i], ok = k >= 1, simple = n <= 1 && g.o.k !== 'core'; return <li key={i} class={ok ? 'ok' : ''} onClick={() => goGoal(i)} data-tip={ok ? undefined : 'Clique para ver onde'}><Ic n={ok ? 'check' : 'target'} s={14} /><span>{g.text ?? goalText(S, g.o)}</span>{!ok && !simple && <em>{g.o.k === 'env' || g.o.k === 'core' ? `${num(k * 100)}%` : g.o.k === 'run' ? `${num(Math.min(v, n))}/${num(n)} s` : `${num(Math.min(v, n))}/${num(n)}`}</em>}{!ok && !simple && <Bar v={k} h={3} />}</li>; })}</ul>}
+    {open && m.tip && done < m.goals.length && <p class="tip"><Ic n="help" s={14} />{m.tip}</p>}</div>;
+}
+/** Leva direto ao que o objetivo pede. */
+export function goGoal(i: number) {
+  const S = game.sim, g = currentMission(S)?.goals[i]; if (!g || S.s.goals[i] >= 1) return; const o = g.o;
+  if (o.k === 'explore') { const p = S.planet.pois.find((x) => x.def.id === o.id)!; game.selectPoi(o.id); game.focus(p.dir, 60); }
+  else if (o.k === 'build' || o.k === 'level' || o.k === 'run') { const b = S.s.buildings.find((x) => x.type === o.id); if (b && (o.k !== 'build' || b.state === 'site')) { game.selectBuilding(b.id); game.focus(b.dir, 36); } else { game.focusBuild = o.id; game.panel = null; game.toggle('build'); } }
+  else if (o.k === 'tech') { game.focusTech = o.id; game.panel = null; game.toggle('tech'); } else if (o.k === 'env' || o.k === 'species') { game.panel = null; game.toggle('planet'); } else if (o.k === 'gather' || o.k === 'produce') { game.focusRes = o.res; game.panel = null; game.toggle('inventory'); } else if (o.k === 'total') game.toggle('build');
+  else if (o.k === 'core') { const b = S.s.buildings.find((x) => x.type === 'planetCore'); if (b) { game.selectBuilding(b.id); game.focus(b.dir, 60); } }
+}
+export function Indicators() {
+  const S = game.sim, rep = envReport(S); return <button type="button" class="inds glass" onClick={() => game.toggle('planet')} aria-label="Abrir saúde do planeta"><header><b>Planeta</b><em>{num(restoration(S) * 100)}%</em></header>{INDICATORS.map((d) => { const p = progress(S, d.key), v = S.s.env[d.key], t = rep[d.key].trend, up = d.key === 'temp' ? t * Math.sign(S.def.env.tIdeal - v) : d.low ? -t : t; return <div key={d.key} class="ind" data-tip={`${d.name}: ${stateName(p)}\n${d.desc}${rep[d.key].by && p < 0.98 ? `\nLimitado por: ${rep[d.key].by}` : ''}`}><span>{d.short}</span><Bar v={d.low ? p : v / d.max} c={hue(p)} h={5} label={d.name} /><em>{envVal(d.key, v)}</em><i class={Math.abs(t) < 0.05 ? 'st' : up > 0 ? 'up' : 'dn'}>{Math.abs(t) < 0.05 ? '' : up > 0 ? '▲' : '▼'}</i></div>; })}</button>;
+}
+const ACT: { p: Panel; icon: string; name: string; key: string }[] = [
+  { p: 'build', icon: 'build', name: 'Construção', key: 'B' }, { p: 'research', icon: 'lab', name: 'Pesquisa', key: 'P' }, { p: 'tech', icon: 'tree', name: 'Tecnologias', key: 'T' }, { p: 'missions', icon: 'flag', name: 'Missões', key: 'J' }, { p: 'map', icon: 'map', name: 'Mapa', key: 'M' }, { p: 'inventory', icon: 'box', name: 'Inventário', key: 'I' }, { p: 'work', icon: 'sliders', name: 'Trabalho', key: 'O' }, { p: 'log', icon: 'log', name: 'Diário', key: 'L' },
+];
+export function Actions() {
+  const S = game.sim, r = S.s.research, avail = !r && availableTechs(S).some((t) => S.has(TECHS[t].cost)); return <nav class="actions glass">{ACT.map((a) => <button type="button" key={a.p} class={cx(game.panel === a.p && 'on', a.p === 'build' && 'pri')} onClick={() => game.toggle(a.p)} data-tip={`${a.name} (${a.key})`}><Ic n={a.icon} s={23} /><span>{a.name}</span>{a.p === 'research' && r && <Bar v={r.done / TECHS[r.id].time} h={3} />}{a.p === 'research' && avail && <u class="dot" />}</button>)}</nav>;
+}
+export function Events() {
+  const S = game.sim, E = S.s.events.active; return <div class="events">{E.map((e, i) => { const d = EVENTS[e.id], w = e.warn > 0; return <div key={i} class={cx('event glass', w ? 'warn' : 'now')} data-tip={`${d.desc}\n${d.tip}`}><Ic n="warn" s={20} /><span><b>{d.name}</b><small>{w ? `chega em ${span(e.warn)}` : `termina em ${span(e.dur - e.t)}`}</small></span><Bar v={w ? 1 - e.warn / d.warn : 1 - e.t / e.dur} h={3} c={w ? '#ffb648' : '#ff6a55'} /><p>{d.tip}</p></div>; })}{S.s.core.on && !S.s.ended && <div class="event glass core"><Ic n="planet" s={20} /><span><b>Sincronizando o planeta</b><small>{num(S.s.core.wave * 100)}%</small></span><Bar v={S.s.core.wave} h={4} c="#6ff0d8" /></div>}</div>;
+}
+export function Toasts() { return <div class="toasts" role="status">{game.toasts.map((t) => <button type="button" key={t.id} class={cx('toast glass', t.kind)} onClick={() => { if (t.dir) game.focus(t.dir, 50); game.toasts = game.toasts.filter((x) => x !== t); game.ui(); }}><Ic n={t.kind === 'good' ? 'check' : t.kind === 'find' ? 'star' : t.kind === 'info' ? 'help' : 'warn'} s={16} />{t.text}{t.n > 1 && <em>×{t.n}</em>}</button>)}</div>; }
+const WHO = { alex: 'Alex', maya: 'Maya', iris: 'ÍRIS', log: 'Gravação' };
+export function Dialogue() {
+  const l = game.dialogue[0]; if (!l || (game.sim.s.scene)) return null; return <div class={cx('dlg glass', l.who)} onClick={() => game.nextLine()} role="button" tabIndex={0} aria-label="Avançar diálogo"><Portrait who={l.who} s={66} helmet={!game.sim.helmetsOff} /><div><b>{WHO[l.who]}</b><p>{l.text}</p></div><footer>{game.dialogue.length > 1 && <button type="button" onClick={(e) => { e.stopPropagation(); game.skipDialogue(); }}>Pular</button>}<Ic n="chev" s={18} /></footer></div>;
+}
+export function BannerV() { const b = game.banner; if (!b) return null; return <div class={cx('banner', b.kind)} key={b.title + b.sub}><small>{b.title}</small><h2>{b.sub}</h2>{b.bag && <div class="rew">Suprimentos recebidos <Cost bag={b.bag} s={20} /></div>}</div>; }
+export function ModeBar() {
+  const m = game.mode; if (!m) return null; const S = game.sim;
+  return <div class="modebar glass">{m.k === 'build' ? <><b>{game_name(m.type)}</b><Cost bag={cost(m.type)} stock={S.s.stock} s={18} /><span class={cx('why', m.why && 'no')}>{m.why ?? (m.dir ? 'Clique para posicionar. Shift mantém a peça.' : 'Aponte para o terreno')}</span><Btn small icon="rot" onClick={() => game.rotateGhost(Math.PI / 6)} tip="Girar (R)">Girar</Btn><Btn small kind="main" icon="check" disabled={!m.dir || !!m.why} onClick={() => { if (game.sim.place(m.type, m.dir!, m.rot)) game.cancelMode(); }}>Construir</Btn></> : m.k === 'link' ? <><b>{m.kind === 'belt' ? 'Esteira' : 'Tubulação'}</b><span class={cx('why', m.why && 'no')}>{m.why ?? (m.from === null ? 'Clique na origem' : m.len ? `Ligar: ${num(m.len)} m` : 'Clique no destino')}</span>{m.len > 0 && <Cost bag={m.cost} stock={S.s.stock} s={18} />}</> : <><b>Plantar muda</b><span class="why">Clique no terreno. Usa 2 sementes e 1 água.</span></>}<Btn small icon="x" onClick={() => game.cancelMode()}>Cancelar</Btn></div>;
+}
+import { BUILDINGS, type BId } from '../data/buildings';
+const game_name = (t: BId) => BUILDINGS[t].name, cost = (t: BId) => BUILDINGS[t].cost;
+export function Diag() { const p = game.perf, w = game.world, s = game.sim.s; return <pre class="diag glass">{`${num(p.fps)} fps   quadro ${num(w.frameMs, 1)} ms\nsimulação ${num(p.sim, 2)} ms   desenho ${num(p.render, 2)} ms\nchamadas ${p.calls}   triângulos ${num(p.tris / 1000)} mil\nresolução ${num(w.scaleK * 100)}%   câmera ${num(w.rig.dist)} m (máx ${num(w.rig.max)})\nconstruções ${s.buildings.length}   ligações ${s.links.length}   drones ${s.drones.length}\nredes ${game.sim.nets.length}   plantio ${s.plants.length}   tempo ${span(s.time)}`}</pre>; }
+export { IND, RES_IDS };

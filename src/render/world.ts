@@ -37,7 +37,7 @@ export class World {
   readonly sun = new THREE.DirectionalLight(0xffffff, 3);
   readonly hemi = new THREE.HemisphereLight(0xffffff, 0x886644, 1);
   readonly cells: CellTexture; readonly terrain: Terrain; readonly water: Water; readonly sky = new Sky(); readonly veg: Vegetation; readonly nodes: NodesView; readonly buildings: BuildingsView; readonly people: PeopleView; readonly pois: PoisView; readonly fauna: FaunaView; readonly fx: Effects; readonly ambient = new Ambient(); readonly clouds: Clouds;
-  private modelMat = modelMaterial(); private flash = 0; private off: (() => void)[] = []; quality = { shadows: true, effects: 1 };
+  veil = 0; private modelMat = modelMaterial(); private flash = 0; private off: (() => void)[] = []; quality = { shadows: true, effects: 1 };
   private skyDead = new THREE.Color(); private skyAlive = new THREE.Color(); private limbDead = new THREE.Color(); private limbAlive = new THREE.Color();
   private envKey = ''; private pmrem: THREE.PMREMGenerator; private envScene = new THREE.Scene(); private envMat: THREE.ShaderMaterial; private envRT: THREE.WebGLRenderTarget | null = null;
   scaleK = 1; private slow = 0; frameMs = 16;
@@ -82,7 +82,7 @@ export class World {
     for (const [v, k] of [[f.up, Math.sin(a) * 0.95], [f.east, Math.cos(a)], [f.north, 0.45]] as const) S.add(tmp.set(v.x, v.y, v.z).multiplyScalar(k)); S.normalize();
     if (o > 0) { const cam = this.rig, side = new THREE.Vector3().crossVectors(cam.heading, cam.target); tmp.copy(cam.target).multiplyScalar(0.8).addScaledVector(side, -0.62).addScaledVector(cam.heading, 0.42).normalize(); S.lerp(tmp, o).normalize(); }
     const el = S.dot(up), day = smoothstep(-0.1, 0.24, el), low = (1 - smoothstep(0.05, 0.42, el)) * day;
-    const air = clamp(progress(sim, 'air') * 0.75 + e.veg / 160), alive = restoration(sim), storm = clamp(sim.eventPower('sandstorm'));
+    const air = clamp(progress(sim, 'air') * 0.75 + e.veg / 160), alive = restoration(sim), storm = clamp(sim.eventPower('sandstorm')), over = clamp(sim.eventPower('lightning') + sim.eventPower('acid') * 0.7) * (1 - o);
     U.uNight.value = 1 - day; U.uAlive.value = alive; U.uAir.value = air; U.uFill.value = e.hydro / 100; U.uWaterQ.value = e.waterQ / 100; U.uWind.value = sim.wind; U.uStorm.value = storm * (1 - o);
     const sky = this.sky.u;
     c1.copy(this.skyDead).lerp(this.skyAlive, air); // horizonte
@@ -92,7 +92,7 @@ export class World {
     sky.uAurora.value = smoothstep(50, 85, e.mag) * smoothstep(0.02, 0.12, progress(sim, 'mag'));
     // Luz direcional única: sol de dia, lua à noite; as duas somem na troca.
     const L = this.sun, isSun = el > 0.03 || o > 0.4;
-    if (isSun) { tmp.copy(S); L.color.copy(U.uSunColor.value).lerp(c2.set('#ff9a55'), low * 0.6); L.intensity = lerp(3.5, 2.5, storm) * (o > 0.4 ? 1 : smoothstep(0.03, 0.3, el)) * (1 - storm * 0.45); }
+    if (isSun) { tmp.copy(S); L.color.copy(U.uSunColor.value).lerp(c2.set('#ff9a55'), low * 0.6); L.intensity = lerp(3.5, 2.5, storm) * (o > 0.4 ? 1 : smoothstep(0.03, 0.3, el)) * (1 - storm * 0.5) * (1 - over * 0.62); }
     else { tmp.copy(up).multiplyScalar(1.1).addScaledVector(this.rig.heading, 0.35).add(new THREE.Vector3(f.east.x, f.east.y, f.east.z).multiplyScalar(-0.6)).normalize(); L.color.set('#9db8ff'); L.intensity = 1.05 * smoothstep(0.03, -0.12, el); }
     const span = clamp(this.rig.dist * 0.95, 26, 170), tgt = tmp.clone();
     L.target.position.copy(up).multiplyScalar(R + this.rig.ground);
@@ -103,16 +103,16 @@ export class World {
     const sc = L.shadow.camera; sc.left = sc.bottom = -span; sc.right = sc.top = span; sc.near = 1; sc.far = 420; sc.updateProjectionMatrix();
     L.castShadow = o < 0.6; L.shadow.normalBias = 0.03 + span * 0.0011;
     this.hemi.position.copy(up);
-    this.hemi.color.copy(sky.uSkyHor.value).lerp(c2.set('#ffffff'), 0.35).multiplyScalar(lerp(0.26, 1.15, day)).lerp(c2.set('#33456e'), (1 - day) * 0.75);
-    this.hemi.groundColor.copy(U.uDirtA.value).lerp(U.uGrassA.value, alive).multiplyScalar(lerp(0.16, 0.6, day)).lerp(this.hemi.color, o * 0.9); this.hemi.intensity = lerp(1.25, 0.75, o);
+    this.hemi.color.copy(sky.uSkyHor.value).lerp(c2.set('#ffffff'), 0.35).multiplyScalar(lerp(0.36, 1.15, day)).lerp(c2.set('#33456e'), (1 - day) * 0.75);
+    this.hemi.groundColor.copy(U.uDirtA.value).lerp(U.uGrassA.value, alive).multiplyScalar(lerp(0.16, 0.6, day)).lerp(this.hemi.color, o * 0.9); this.hemi.intensity = lerp(1.25, 0.75, o) * (1 - over * 0.22); this.hemi.color.lerp(c2.set('#7f93b5').multiplyScalar(0.25 + 0.75 * day), over * 0.6);
     this.water.uAmb.value.copy(this.hemi.color).multiplyScalar(0.55);
     const fog = this.scene.fog as THREE.Fog, d = this.rig.dist;
     fog.color.copy(sky.uSkyHor.value).multiplyScalar(0.1 + 0.9 * day).lerp(c2.set('#0c1428'), (1 - day) * 0.6);
     const clear = lerp(0.72, 1.5, air) * (1 - storm * 0.72);
     fog.near = lerp(d * 1.05 + 14 * clear, 5000, o); fog.far = lerp(d * 1.6 + 150 * clear, 9000, o);
     (this.water.material.uniforms.fogColor.value as THREE.Color).copy(fog.color); this.water.material.uniforms.fogNear.value = fog.near; this.water.material.uniforms.fogFar.value = fog.far;
-    const pu = this.post.u; pu.uExp.value = lerp(1.32, 1, day) * lerp(1, 0.94, o); pu.uSat.value = lerp(0.98, 1.05, alive); pu.uTint.value.set(lerp(1.0, 1, alive), 1, lerp(0.95, 1.01, alive)); pu.uTime.value = this.time % 100; pu.uVig.value = lerp(0.34, 0.2, o);
-    pu.uHaze.value.set(U.uDust.value.r * 0.9 * (0.25 + 0.75 * day), U.uDust.value.g * 0.9 * (0.25 + 0.75 * day), U.uDust.value.b * 0.9 * (0.25 + 0.75 * day), storm * 0.34 * (1 - o)); pu.uHeat.value = clamp(sim.eventPower('heatwave') + smoothstep(44, 60, e.temp) * 0.35) * day * (1 - o);
+    const pu = this.post.u; pu.uExp.value = lerp(1.32, 1, day) * lerp(1, 0.94, o); pu.uSat.value = lerp(0.9, 1.05, alive); pu.uTint.value.set(lerp(1.0, 1, alive), 1, lerp(0.95, 1.01, alive)); pu.uTime.value = this.time % 100; pu.uVig.value = lerp(0.34, 0.2, o);
+    pu.uHaze.value.set(U.uDust.value.r * 0.9 * (0.25 + 0.75 * day), U.uDust.value.g * 0.9 * (0.25 + 0.75 * day), U.uDust.value.b * 0.9 * (0.25 + 0.75 * day), storm * 0.46 * (1 - o)); pu.uHeat.value = clamp(sim.eventPower('heatwave') + smoothstep(44, 60, e.temp) * 0.35) * day * (1 - o);
     // Reflexos dos metais: refeitos só quando o céu muda de verdade.
     const key = `${Math.round(air * 8)}|${Math.round(day * 5)}|${Math.round(low * 3)}`;
     if (key !== this.envKey) {
@@ -124,16 +124,17 @@ export class World {
     this.scene.environmentRotation.setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(tmp.copy(up), new THREE.Vector3(0, 1, 0)));
   }
 
-  frame(dt: number) {
-    this.time += dt; U.uTime.value = this.time % 1000;
+  /** `dt` move a câmera; `sdt` move o mundo (0 em pausa). */
+  frame(dt: number, sdt = dt) {
+    this.time += sdt; U.uTime.value = this.time % 1000;
     const t = this.rig.target;
     this.rig.update(dt, this.sim.planet.heightAt(t));
-    U.uDist.value = this.rig.dist; U.uTarget.value.copy(t);
-    this.cells.update(dt); this.terrain.refresh();
+    U.uDist.value = this.rig.dist; U.uFlat.value = lerp(1, 0.42, smoothstep(210, 430, this.rig.dist)); this.nodes.group.visible = this.rig.dist < 380; U.uTarget.value.copy(t);
+    this.cells.update(sdt); this.terrain.refresh();
     this.atmosphere();
     this.terrain.update(this.rig.cam.position, this.rig.dist); this.water.update(this.rig.cam.position, this.rig.dist);
-    this.veg.update(this.rig.cam.position, this.rig.dist); this.nodes.update(dt, t, this.rig.dist, this.time); this.buildings.update(dt, this.time);
-    this.people.update(dt); this.pois.update(); this.fauna.update(dt, t, this.rig.dist, this.time); this.fx.update(dt, this.rig.dist, this.rig.cam.position, t);
+    this.veg.update(this.rig.cam.position, this.rig.dist); this.nodes.update(sdt, t, this.rig.dist, this.time); this.buildings.update(sdt, this.time);
+    this.people.update(sdt); this.pois.update(); this.fauna.update(sdt, t, this.rig.dist, this.time); this.fx.update(sdt, this.rig.dist, this.rig.cam.position, t);
     this.people.list.forEach((p, i) => { U.uLamp.value[i]?.set(p.pos.x, p.pos.y, p.pos.z, p.root.visible ? 1 : 0); });
     const core = this.sim.s.core; if (core.on) { const b = this.sim.s.buildings.find((x) => x.type === 'planetCore'); if (b) U.uWaveDir.value.set(b.dir.x, b.dir.y, b.dir.z); U.uWave.value = core.wave; } else U.uWave.value = -1;
     this.weather(); this.flash *= Math.exp(-dt * 7); this.post.u.uFlash.value.w = this.flash < 0.01 ? 0 : this.flash;
@@ -149,7 +150,7 @@ export class World {
     this.clouds.update(clamp(e.hydro / 100 * 0.75 + (e.press - 40) / 400 + sim.eventPower('lightning') * 0.4 + acid * 0.4), d, amb, dirty);
     if (d >= 150) return;
     const rain = Math.max(acid, sim.eventPower('lightning') * 0.7);
-    if (sand > 0.05) A.set(1500 * sand * q, { box: [box, 18, box], vel: [26, 0.6, 7], c: c1.copy(U.uDust.value).multiplyScalar(1.5 * sun), size: 0.075 + d * 0.0009, len: 9, a: 0.5 });
+    if (sand > 0.05) A.set(1500 * sand * q, { box: [box, 18, box], vel: [26, 0.6, 7], c: c1.copy(U.uDust.value).lerp(c2.set('#ffe9c8'), 0.45).multiplyScalar(1.25 * sun), size: 0.07 + d * 0.0009, len: 14, a: 0.6 });
     else if (rain > 0.05) A.set(1300 * rain * q, { box: [box, 26, box], vel: [2.5, -30, 1], c: acid > 0 ? c1.set('#c6e86a').multiplyScalar(0.8 * sun) : c1.set('#a9c8e8').multiplyScalar(0.8 * sun), size: 0.022 + d * 0.0004, len: 17, a: 0.55 });
     else if (alive > 0.42 && U.uNight.value > 0.6) A.set(260 * alive * q, { box: [box, 5, box], vel: [0.35, 0.05, 0.2], c: '#d8ff6a', size: 0.075, a: 1, add: 1, tw: 1 });
     else if (alive > 0.3) A.set(220 * q, { box: [box, 11, box], vel: [1.1 * sim.wind, 0.12, 0.4], c: c1.set('#fff3c4').multiplyScalar(sun), size: 0.055, a: 0.6 * alive, tw: 0.6 });

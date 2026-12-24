@@ -4,6 +4,7 @@ import { TECHS } from '../../data/techs';
 import { IND } from '../../data/indicators';
 import type { Mission, Objective } from '../../data/campaigns/types';
 import type { Sim } from '../sim';
+import { startOf } from './environment';
 import { setPoi } from './exploration';
 
 /** Valor atual e meta de um objetivo. */
@@ -16,7 +17,7 @@ export function measure(sim: Sim, o: Objective): [number, number] {
     case 'total': return [s.buildings.filter((b) => b.state === 'active' && b.type !== 'capsule' && b.type !== 'pylon').length, o.n];
     case 'tech': return [sim.tech(o.id) ? 1 : 0, 1];
     case 'explore': return [s.pois[o.id] === 'done' ? 1 : 0, 1];
-    case 'env': { const d = IND[o.key], v = s.env[o.key]; if (!d.low) return [v, o.v]; const v0 = o.key === 'rad' ? sim.def.env.radBase : sim.def.env.init[o.key as 'temp']; return [Math.max(0, v0 - v), Math.max(0.1, v0 - o.v)]; }
+    case 'env': { const d = IND[o.key], v = s.env[o.key]; if (!d.low) return [v, o.v]; const v0 = startOf(sim.def, o.key); return [Math.max(0, v0 - v), Math.max(0.1, v0 - o.v)]; }
     case 'run': return [s.stats.run[o.id] ?? 0, o.secs];
     case 'links': return [s.links.length, o.n];
     case 'power': return [s.stats.maxKw, o.kw];

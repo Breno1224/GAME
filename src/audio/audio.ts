@@ -1,0 +1,81 @@
+/** Som inteiramente sintetizado: nenhuma amostra gravada. A trilha e o ambiente respondem ao estado do planeta. */
+interface Mood { alive: number; night: number; wind: number; storm: number; danger: boolean; orbit: number; water: number; machines: number; birds: number; insects: number; wave: number; paused: boolean }
+type Wave = OscillatorType;
+const mtof = (m: number) => 440 * 2 ** ((m - 69) / 12);
+// Do deserto (modos escuros, vazios) ao planeta vivo (acordes abertos e claros).
+const DEAD = [[38, 45, 50, 53], [36, 43, 51, 55], [34, 41, 50, 53], [33, 45, 48, 52]], LIFE = [[38, 45, 54, 57, 62], [43, 50, 55, 59, 66], [36, 43, 52, 59, 64], [45, 52, 57, 61, 66]];
+const S_DEAD = [62, 65, 67, 69, 72], S_LIFE = [62, 64, 66, 69, 71, 74, 76, 78];
+
+class AudioEngine {
+  private ctx: AudioContext | null = null; private out!: GainNode; private music!: GainNode; private sfx!: GainNode; private amb!: GainNode; private echo!: GainNode;
+  private noise!: AudioBuffer; private vm = 0.5; private vs = 0.7; private bar = 0; private next = 0; private mood: Mood | null = null; private beds: Record<string, { g: GainNode; f: BiquadFilterNode }> = {}; private hum: GainNode | null = null; private on = false; private chirp = 0; private last: Record<string, number> = {};
+
+  /** Só pode nascer a partir de um gesto do jogador. */
+  start() {
+    this.on = true; try { if (!this.ctx) this.build(); void this.ctx!.resume(); this.next = this.ctx!.currentTime + 0.4; } catch (e) { console.warn('Áudio indisponível', e); this.ctx = null; }
+  }
+  stop() { this.on = false; this.hush(); if (this.ctx) void this.ctx.suspend(); }
+  volumes(m: number, s: number) { this.vm = m; this.vs = s; if (!this.ctx) return; const t = this.ctx.currentTime; this.music.gain.setTargetAtTime(m * 0.55, t, 0.2); this.sfx.gain.setTargetAtTime(s, t, 0.1); this.amb.gain.setTargetAtTime(s * 0.75, t, 0.2); }
+  private build() {
+    const c = (this.ctx = new AudioContext()); const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; this.out = c.createGain(); this.out.gain.value = 0.85; this.out.connect(comp).connect(c.destination);
+    this.music = c.createGain(); this.sfx = c.createGain(); this.amb = c.createGain(); for (const g of [this.music, this.sfx, this.amb]) g.connect(this.out);
+    this.echo = c.createGain(); this.echo.gain.value = 0.5; const d1 = c.createDelay(1.5), d2 = c.createDelay(1.5), fb = c.createGain(), lp = c.createBiquadFilter(); d1.delayTime.value = 0.41; d2.delayTime.value = 0.63; fb.gain.value = 0.46; lp.type = 'lowpass'; lp.frequency.value = 2100; this.echo.connect(d1).connect(lp).connect(d2).connect(fb).connect(d1); lp.connect(this.music); d2.connect(this.music);
+    this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate); const n = this.noise.getChannelData(0); let b = 0; for (let i = 0; i < n.length; i++) { const w = Math.random() * 2 - 1; b = b * 0.97 + w * 0.03; n[i] = w * 0.5 + b * 3; }
+    this.bed('wind', 'bandpass', 380, 0.7); this.bed('storm', 'lowpass', 900, 0.5); this.bed('water', 'bandpass', 1500, 0.5); this.bed('leaves', 'highpass', 3600, 0.3);
+    this.hum = c.createGain(); this.hum.gain.value = 0; const hf = c.createBiquadFilter(); hf.type = 'lowpass'; hf.frequency.value = 260; for (const [f, a] of [[55, 0.5], [82.6, 0.3], [110.4, 0.22]]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = f; g.gain.value = a; o.connect(g).connect(hf); o.start(); } hf.connect(this.hum).connect(this.amb);
+    this.volumes(this.vm, this.vs);
+  }
+  private bed(k: string, type: BiquadFilterType, f: number, q: number) { const c = this.ctx!, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; s.playbackRate.value = 0.8 + Math.random() * 0.3; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; s.connect(fl).connect(g).connect(this.amb); s.start(0, Math.random() * 2); this.beds[k] = { g, f: fl }; }
+
+  private tone(f: number, t: number, o: { d: number; v: number; type?: Wave; a?: number; to?: number; bus?: GainNode; echo?: number; cut?: number; det?: number }) {
+    const c = this.ctx!, os = c.createOscillator(), g = c.createGain(); os.type = o.type ?? 'sine'; os.frequency.setValueAtTime(f, t); if (o.to) os.frequency.exponentialRampToValueAtTime(o.to, t + o.d); if (o.det) os.detune.value = o.det;
+    const a = o.a ?? 0.008; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(o.v, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(a + 0.02, o.d)); let last: AudioNode = os; if (o.cut) { const l = c.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = o.cut; os.connect(l); last = l; }
+    last.connect(g).connect(o.bus ?? this.sfx); if (o.echo) { const e = c.createGain(); e.gain.value = o.echo; g.connect(e).connect(this.echo); } os.start(t); os.stop(t + o.d + 0.05);
+  }
+  private burst(t: number, o: { d: number; v: number; f: number; to?: number; type?: BiquadFilterType; q?: number; a?: number }) {
+    const c = this.ctx!, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; f.type = o.type ?? 'bandpass'; f.frequency.setValueAtTime(o.f, t); if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t + o.d); f.Q.value = o.q ?? 1; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(o.v, t + (o.a ?? 0.004)); g.gain.exponentialRampToValueAtTime(0.0001, t + o.d); s.connect(f).connect(g).connect(this.sfx); s.start(t, Math.random() * 2, o.d + 0.1);
+  }
+  private seq(ns: number[], step: number, o: { d: number; v: number; type?: Wave; echo?: number }) { const t = this.ctx!.currentTime; ns.forEach((n, i) => this.tone(mtof(n), t + i * step, o)); }
+
+  play(k: string) { this.at(k, 1); }
+  at(k: string, v: number) {
+    const c = this.ctx; if (!c || !this.on || v < 0.04) return; const t = c.currentTime, gap = k.startsWith('hit') ? 0.07 : 0.05; if (t - (this.last[k] ?? -9) < gap) return; this.last[k] = t;
+    if (k.startsWith('hit:')) { const m = k.slice(4); if (m === 'tree') { this.burst(t, { d: 0.09, v: 0.3 * v, f: 700, q: 2 }); this.tone(170, t, { d: 0.08, v: 0.16 * v, type: 'triangle', to: 95 }); } else if (['sand', 'soil', 'bush', 'puddle'].includes(m)) this.burst(t, { d: 0.17, v: 0.14 * v, f: m === 'puddle' ? 900 : 2300, to: 900 }); else { this.burst(t, { d: 0.05, v: 0.2 * v, f: 3200, q: 3 }); this.tone(m === 'crystal' ? 1900 : 1150 + Math.random() * 260, t, { d: m === 'crystal' ? 0.5 : 0.13, v: 0.07 * v, type: 'triangle' }); } return; }
+    switch (k) {
+      case 'tick': this.tone(880, t, { d: 0.05, v: 0.05, type: 'triangle' }); break; case 'select': this.tone(620, t, { d: 0.07, v: 0.08, type: 'triangle', to: 900 }); break; case 'order': this.seq([74, 79], 0.05, { d: 0.09, v: 0.07, type: 'triangle' }); break;
+      case 'place': this.burst(t, { d: 0.22, v: 0.24, f: 260, to: 120, type: 'lowpass' }); this.tone(196, t, { d: 0.2, v: 0.12, type: 'triangle', to: 130 }); break;
+      case 'built': this.seq([62, 69, 74], 0.075, { d: 0.42, v: 0.11 * v, type: 'triangle', echo: 0.3 }); this.burst(t, { d: 0.2, v: 0.12 * v, f: 1400 }); break;
+      case 'good': this.seq([74, 78], 0.07, { d: 0.22, v: 0.06, echo: 0.3 }); break; case 'find': this.seq([69, 74, 76, 81], 0.09, { d: 0.5, v: 0.07, echo: 0.6 }); break; case 'warn': this.seq([67, 63], 0.11, { d: 0.17, v: 0.07, type: 'square' }); break; case 'bad': this.seq([58, 52], 0.15, { d: 0.32, v: 0.09, type: 'sawtooth' }); break;
+      case 'alert': for (let i = 0; i < 3; i++) this.tone(mtof(70), t + i * 0.34, { d: 0.24, v: 0.075, type: 'square', to: mtof(75), cut: 1600 }); break;
+      case 'tech': this.seq([62, 66, 69, 74, 78], 0.085, { d: 0.7, v: 0.075, echo: 0.6 }); break; case 'species': this.seq([78, 81, 85, 83, 90], 0.12, { d: 0.55, v: 0.06, echo: 0.8 }); break;
+      case 'mission': [[50, 57, 62], [55, 62, 67], [57, 64, 69, 73]].forEach((ch, i) => ch.forEach((n) => this.tone(mtof(n), t + i * 0.26, { d: i === 2 ? 1.9 : 0.42, v: 0.085, type: 'triangle', a: 0.02, echo: 0.5 }))); break;
+      case 'scene': [38, 45, 50].forEach((n) => this.tone(mtof(n), t, { d: 2.8, v: 0.11, a: 0.5, type: 'sawtooth', cut: 420, echo: 0.4 })); break;
+      case 'iris': this.seq([86, 81], 0.06, { d: 0.08, v: 0.035, echo: 0.3 }); break; case 'voice': this.tone(520, t, { d: 0.05, v: 0.03, type: 'triangle' }); break;
+      case 'thunder': this.burst(t, { d: 0.14, v: 0.6 * v, f: 3600, type: 'highpass' }); this.burst(t + 0.05, { d: 2.4, v: 0.75 * v, f: 420, to: 60, type: 'lowpass', a: 0.03 }); break; case 'impact': this.burst(t, { d: 1.3, v: 0.8 * v, f: 700, to: 50, type: 'lowpass' }); this.tone(88, t, { d: 0.9, v: 0.4 * v, to: 28 }); break;
+      case 'core': [26, 38, 45].forEach((n, i) => this.tone(mtof(n), t, { d: 7, v: 0.2, a: 3, type: i ? 'sawtooth' : 'sine', to: mtof(n + 12), cut: 900, echo: 0.5 })); break;
+      case 'ending': LIFE.forEach((ch, i) => ch.forEach((n) => this.tone(mtof(n), t + i * 2.6, { d: 4.4, v: 0.07, a: 0.7, type: 'triangle', echo: 0.7 }))); break;
+      default:
+    }
+  }
+  update(dt: number, m: Mood) {
+    this.mood = m; const c = this.ctx; if (!c || !this.on || c.state !== 'running') return; const t = c.currentTime, set = (k: string, v: number, f?: number) => { const b = this.beds[k]; b.g.gain.setTargetAtTime(v, t, 0.6); if (f) b.f.frequency.setTargetAtTime(f, t, 0.8); }, near = 1 - m.orbit, q = m.paused ? 0.3 : 1;
+    set('wind', (0.035 + 0.075 * m.wind * (1 - m.alive * 0.5)) * (0.4 + near * 0.6) * q, 260 + 340 * m.wind); set('storm', Math.min(0.42, m.storm * 0.34) * near * q, 500 + 700 * m.storm); set('water', Math.max(0, m.water - 0.25) * 0.045 * near * q); set('leaves', m.alive * 0.018 * m.wind * near * q);
+    this.hum?.gain.setTargetAtTime(m.machines * 0.055 * q, t, 0.5);
+    this.chirp -= dt; if (this.chirp <= 0 && !m.paused && near > 0.3) { this.chirp = 0.6 + Math.random() * 3.2; if (m.birds > 0.05 && m.night < 0.6 && Math.random() < 0.3 + m.birds) this.bird(t, m.birds * near); if (m.insects > 0.05 && m.night > 0.5) for (let i = 0; i < 5; i++) this.tone(4300 + Math.random() * 80, t + i * 0.055, { d: 0.035, v: 0.009 * near, bus: this.amb }); }
+    if (t > this.next - 0.6) this.compose(Math.max(this.next, t + 0.05));
+  }
+  private bird(t: number, v: number) { const b = 2300 + Math.random() * 1500, n = 2 + Math.floor(Math.random() * 4); for (let i = 0; i < n; i++) this.tone(b * (1 + Math.random() * 0.2), t + i * (0.09 + Math.random() * 0.07), { d: 0.09, v: 0.024 * (0.4 + v), to: b * (0.75 + Math.random() * 0.6), bus: this.amb, echo: 0.25 }); }
+  /** Um compasso: base sustentada e notas esparsas, mais densas conforme a vida volta. */
+  private compose(t: number) {
+    const m = this.mood!, a = m.alive, len = m.danger ? 5 : 7.4 - a * 1.4, i = this.bar++ % 4, ch = a > 0.3 + (i % 2) * 0.16 ? LIFE[i] : DEAD[i], v = (m.paused ? 0.4 : 1) * 0.052; this.next = t + len;
+    ch.forEach((n, k) => { for (const det of [-7, 6]) this.tone(mtof(n), t + k * 0.06, { d: len * 1.25, a: len * 0.36, v: v * (k ? 0.62 : 1), type: k > 2 ? 'triangle' : 'sawtooth', cut: 260 + a * 620 + m.orbit * 260, det, bus: this.music, echo: 0.25 }); });
+    const sc = a > 0.34 ? S_LIFE : S_DEAD, n = Math.round((m.night > 0.6 ? 2 : 3) + a * 6 + m.wave * 5); for (let k = 0; k < n; k++) if (Math.random() < 0.72) this.tone(mtof(sc[Math.floor(Math.random() * sc.length)] + (Math.random() < 0.22 + m.orbit * 0.3 ? 12 : 0)), t + (Math.floor(Math.random() * 16) / 16) * len, { d: 1.9, v: 0.034 + a * 0.012, type: a > 0.5 ? 'triangle' : 'sine', bus: this.music, echo: 0.9 });
+    if (m.danger) for (let k = 0; k < 8; k++) this.tone(mtof(ch[0] - (k % 4 === 3 ? 1 : 0)), t + (k / 8) * len, { d: 0.3, v: 0.13, type: 'sawtooth', cut: 280, bus: this.music });
+  }
+  /** Narração opcional com a voz do próprio sistema. */
+  speak(who: string, text: string, on: boolean) {
+    this.hush(); if (!on || typeof speechSynthesis === 'undefined') return; const u = new SpeechSynthesisUtterance(text.replace(/ÍRIS/g, 'Íris')); u.lang = 'pt-BR'; const vs = speechSynthesis.getVoices().filter((x) => x.lang.toLowerCase().startsWith('pt')); if (vs.length) u.voice = vs[({ iris: 0, maya: 1, alex: 2, log: 3 }[who] ?? 0) % vs.length]; u.pitch = { iris: 1.25, maya: 1.08, alex: 0.8, log: 0.7 }[who] ?? 1; u.rate = who === 'iris' ? 1.08 : 1; u.volume = Math.min(1, this.vs + 0.2); speechSynthesis.speak(u);
+  }
+  hush() { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); }
+}
+export const audio = new AudioEngine();

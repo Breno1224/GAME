@@ -164,8 +164,8 @@ export class Vegetation {
         (m.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.ceil(m.userData.n * fade * this.density);
       }
     });
-    // Longe, menos árvores e maiores: a mata continua legível da órbita.
-    const big = 1 + Math.max(0, Math.min(1, (dist - 180) / 260)) * 0.75;
+    // Na região, menos árvores e maiores; na órbita, baixas, para não virarem espinhos no horizonte.
+    const c01 = (x: number) => Math.max(0, Math.min(1, x)), big = (1 + 0.4 * c01((dist - 180) / 120)) * (1 - 0.62 * c01((dist - 320) / 150));
     this.kinds.leaf.value.z = 1.12 * big; this.kinds.pine.value.z = 1.18 * big;
   }
 }

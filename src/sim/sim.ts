@@ -14,7 +14,7 @@ import { DEFAULT_LIMIT, updateProduction } from './systems/production';
 import { updatePower, rebuildNets, type Net } from './systems/power';
 import { updateLogistics } from './systems/logistics';
 import { updateResearch } from './systems/research';
-import { updateEnvironment, regrow, LifeField } from './systems/environment';
+import { updateEnvironment, regrow, LifeField, startOf } from './systems/environment';
 import { updateEvents } from './systems/events';
 import { checkMissions, startMission } from './systems/missions';
 import { reveal, updateExploration } from './systems/exploration';
@@ -78,7 +78,7 @@ export class Sim {
       targets: {}, colonists: [], buildings: [], links: [], drones: [],
       nodes: this.planet.nodes.map((n) => ({ type: n.type, dir: n.dir, cell: n.cell, amount: n.amount, max: n.amount, marked: false, k: 0 })),
       flat: [], plants: [],
-      env: { ...i, rad: d.env.radBase, veg: 0, cool: 0 },
+      env: { ...i, rad: startOf(d, 'rad'), veg: 0, cool: 0 },
       techs: [], research: null, techQueue: [], finds: [],
       pois: Object.fromEntries(d.pois.map((p) => [p.id, p.known ? 'signal' : 'hidden'])),
       scene: null, logs: [], mission: -1, missionDone: false, goals: [], missionT: 0, species: {},

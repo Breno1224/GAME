@@ -12,6 +12,8 @@ export const U = {
   uNight: { value: 0 },
   uDist: { value: 40 },
   uAlive: { value: 0 },
+  /** Escala do relevo: diminui na órbita, onde montanhas de jogo pareceriam espinhos. */
+  uFlat: { value: 1 },
   /** Lanternas dos exploradores (xyz) e intensidade (w). */
   uLamp: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] },
   uAir: { value: 0 },
