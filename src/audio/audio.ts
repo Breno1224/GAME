@@ -51,6 +51,10 @@ class AudioEngine {
       case 'mission': [[50, 57, 62], [55, 62, 67], [57, 64, 69, 73]].forEach((ch, i) => ch.forEach((n) => this.tone(mtof(n), t + i * 0.26, { d: i === 2 ? 1.9 : 0.42, v: 0.085, type: 'triangle', a: 0.02, echo: 0.5 }))); break;
       case 'scene': [38, 45, 50].forEach((n) => this.tone(mtof(n), t, { d: 2.8, v: 0.11, a: 0.5, type: 'sawtooth', cut: 420, echo: 0.4 })); break;
       case 'iris': this.seq([86, 81], 0.06, { d: 0.08, v: 0.035, echo: 0.3 }); break; case 'voice': this.tone(520, t, { d: 0.05, v: 0.03, type: 'triangle' }); break;
+      case 'eruption': this.burst(t, { d: 5.5, v: 0.8 * v, f: 210, to: 45, type: 'lowpass', a: 0.25 }); this.burst(t + 0.1, { d: 2.2, v: 0.4 * v, f: 900, to: 120, type: 'lowpass' }); this.tone(46, t, { d: 5, v: 0.3 * v, a: 0.2, to: 27 }); break;
+      case 'season': this.seq([67, 71, 74, 79, 76], 0.2, { d: 1.3, v: 0.045, type: 'triangle', echo: 0.8 }); break;
+      case 'robot': this.seq([76, 81, 79, 88], 0.08, { d: 0.12, v: 0.05, type: 'triangle', echo: 0.25 }); break;
+      case 'photo': this.burst(t, { d: 0.05, v: 0.3, f: 3200, type: 'highpass' }); this.burst(t + 0.09, { d: 0.07, v: 0.22, f: 2200, type: 'highpass' }); break;
       case 'thunder': this.burst(t, { d: 0.14, v: 0.6 * v, f: 3600, type: 'highpass' }); this.burst(t + 0.05, { d: 2.4, v: 0.75 * v, f: 420, to: 60, type: 'lowpass', a: 0.03 }); break; case 'impact': this.burst(t, { d: 1.3, v: 0.8 * v, f: 700, to: 50, type: 'lowpass' }); this.tone(88, t, { d: 0.9, v: 0.4 * v, to: 28 }); break;
       case 'core': [26, 38, 45].forEach((n, i) => this.tone(mtof(n), t, { d: 7, v: 0.2, a: 3, type: i ? 'sawtooth' : 'sine', to: mtof(n + 12), cut: 900, echo: 0.5 })); break;
       case 'ending': LIFE.forEach((ch, i) => ch.forEach((n) => this.tone(mtof(n), t + i * 2.6, { d: 4.4, v: 0.07, a: 0.7, type: 'triangle', echo: 0.7 }))); break;

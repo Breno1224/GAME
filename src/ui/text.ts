@@ -9,7 +9,7 @@ import { DISEASE } from '../data/diseases';
 import { studyTarget } from '../sim/systems/health';
 import { ROBOT } from '../data/robots';
 import { VOLCANO } from '../data/volcano';
-import type { SeasonFx } from '../data/seasons';
+import type { SeasonDef } from '../data/seasons';
 import { game } from '../game/game';
 
 export const num = (n: number, d = 0) => n.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -46,9 +46,15 @@ export const envFx = (fx?: EnvFx, k = 1) => (Object.entries(fx ?? {}) as [keyof 
 /** Resumo do que uma construção faz, para o menu e o painel. */
 export function effects(type: Building['type']): string[] {
   const d = BUILDINGS[type], o: string[] = [];
-  if (d.gen) o.push(`Gera ${d.gen} kW`); if (d.storeKJ) o.push(`Guarda ${num(d.storeKJ)} kJ`); if (d.cap) o.push(`+${d.cap} de armazém`); if (d.capFluid) o.push(`+${d.capFluid} de líquidos`); if (d.shield) o.push(`Protege ${d.shield} m`); if (d.drones) o.push(`${d.drones} drones`); if (d.cooling) o.push(`Refresca ${d.cooling} m`); if (d.heal) o.push(`Recupera solo em ${d.heal} m`); if (d.beds) o.push(`${d.beds} camas`); if (d.research) o.push('Pesquisa');
+  if (d.gen) o.push(`Gera ${d.gen} kW`); if (d.storeKJ) o.push(`Guarda ${num(d.storeKJ)} kJ`); if (d.cap) o.push(`+${d.cap} de armazém`); if (d.capFluid) o.push(`+${d.capFluid} de líquidos`); if (d.shield) o.push(`Protege ${d.shield} m`); if (d.drones) o.push(`${d.drones} drones`); if (d.cooling) o.push(`${d.warm ? 'Aquece quem está a' : 'Refresca'} ${d.cooling} m`); if (d.heal) o.push(`Recupera solo em ${d.heal} m`); if (d.beds) o.push(`${d.beds} camas`); if (d.research) o.push('Pesquisa');
   if (d.warm) o.push(`${game.sim?.ice ? 'Derrete' : 'Aquece'} ${d.warm} m`); if (d.boats) o.push(`${d.boats} ${d.boats > 1 ? 'barcos' : 'barco'}, mais um por nível`); if (type === 'robotBay') o.push(`${ROBOT.cap} robôs, mais ${ROBOT.capLevel} por nível`); if (d.decor && type !== 'path') o.push(`+${num(d.decor)} de aconchego`); if (type === 'seismo') o.push(`Vigia ${VOLCANO.station} m`);
   const e = d.recipes?.find((r) => r.env)?.env; for (const x of envFx(e)) o.push(x.text); return o;
+}
+/** O que uma estação muda, em frases curtas. */
+export function seasonFx(sim: Sim, d: SeasonDef): { text: string; good: boolean }[] {
+  const f = d.fx, o: { text: string; good: boolean }[] = [], pc = (n: string, v?: number, inv = false) => { if (v !== undefined && Math.abs(v - 1) > 0.005) o.push({ text: `${n} ${v > 1 ? '+' : '−'}${num(Math.abs(v - 1) * 100)}%`, good: v > 1 !== inv }); };
+  pc('Plantação', f.crop); pc('Colheita', f.yield); pc('Sol', f.sun); pc('Vento', f.wind); pc('Reflorestamento', f.regen); if (f.temp) o.push({ text: `${f.temp > 0 ? '+' : '−'}${num(Math.abs(f.temp))} °C`, good: f.temp > 0 === sim.def.env.init.temp < sim.def.env.tIdeal }); pc('Sede', f.thirst, true); if (f.hydro) o.push({ text: `Rios +${num(f.hydro, 1)}/min`, good: true }); pc('Calmaria', f.calm);
+  return o;
 }
 export const envVal = (k: keyof typeof IND, v: number) => `${num(v, IND[k].dec)}${IND[k].unit === '%' ? '%' : ' °C'}`;
 export const recipeOf = (b: Building) => (b.recipe ? RECIPES[b.recipe] : null);

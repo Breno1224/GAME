@@ -17,7 +17,10 @@ export const storage = {
 };
 export function saveGame(sim: Sim, slot: string): boolean {
   const d = serialize(sim), info: SlotInfo = { slot, campaign: d.campaign, at: d.savedAt, day: sim.day, mission: Math.max(0, sim.s.mission), green: restoration(sim), time: sim.s.time };
-  const ok = storage.set(`save:${d.campaign}:${slot}`, JSON.stringify(d)); storage.set(`info:${d.campaign}:${slot}`, JSON.stringify(info)); return ok;
+  const key = `save:${d.campaign}:${slot}`; let ok = storage.set(key, JSON.stringify(d));
+  // Sem espaço: abre mão das fotos antes de perder a partida.
+  const ph = d.state.photos; if (!ok && ph?.length) for (const keep of [ph.length > 2 ? [ph[0], ph[ph.length - 1]] : [], []]) { storage.ok = true; if ((ok = storage.set(key, JSON.stringify({ ...d, state: { ...d.state, photos: keep } })))) break; }
+  storage.set(`info:${d.campaign}:${slot}`, JSON.stringify(info)); return ok;
 }
 export function loadGame(c: CampaignId, slot: string): SaveData | null { const t = storage.get(`save:${c}:${slot}`); if (!t) return null; try { return JSON.parse(t) as SaveData; } catch { return null; } }
 export function deleteGame(c: CampaignId, slot: string) { storage.del(`save:${c}:${slot}`); storage.del(`info:${c}:${slot}`); }

@@ -12,7 +12,8 @@ import { comfort, layPath, liftPath, pathAt } from '../src/sim/systems/decor';
 import { record, SNAP_MAX, unpackLife, packLife, MAP_W, MAP_H } from '../src/sim/systems/evolution';
 import { iceLock, thawPct } from '../src/sim/systems/ice';
 import { addRobot, setRobotRole } from '../src/sim/systems/robots';
-import { dockAt, orderPost, whyNoHarbor } from '../src/sim/systems/sea';
+import { dockAt, harborSpot, islesFrom, orderPost, whyNoHarbor } from '../src/sim/systems/sea';
+import { addPhoto, PHOTO_MAX } from '../src/game/photos';
 import { season, sfx } from '../src/sim/systems/seasons';
 import { ash, begin } from '../src/sim/systems/volcano';
 import { finishTech } from '../src/sim/systems/research';
@@ -157,5 +158,18 @@ describe('salvamentos antigos', () => {
   it('carregam sem nenhum dos campos novos', () => {
     const s = fresh('nexus'); run(s, 30); const d = JSON.parse(JSON.stringify(serialize(s))); for (const k of ['season', 'volcanoes', 'boats', 'isles', 'robots', 'paths', 'past', 'photos']) delete (d.state ?? d.s ?? d)[k];
     const b = deserialize(d); b.headless = true; run(b, 30); expect(b.s.volcanoes.length).toBe(2); expect(b.s.past.length).toBeGreaterThan(0); expect(b.s.isles.length).toBe(b.isles.length);
+  });
+});
+
+describe('margem do porto e fotos', () => {
+  it('Eden tem uma ilha alcançável no primeiro mar que enche perto da base', () => {
+    const s = fresh(); s.explored.fill(1); s.s.env.hydro = 10; const d = harborSpot(s); expect(d).not.toBeNull(); expect(angle(d!, s.planet.base) * R).toBeLessThan(90); expect(islesFrom(s, d!)).toBeGreaterThan(0);
+  });
+  it('com o mar congelado, a busca responde na hora que não há margem', () => {
+    const s = fresh('boreas'); s.explored.fill(1); harborSpot(s); const t = performance.now(); expect(harborSpot(s)).toBeNull(); expect(performance.now() - t).toBeLessThan(1500);
+  });
+  it('o álbum tem limite, mas nunca perde a primeira foto nem as que a pessoa tirou', () => {
+    const s = fresh(); addPhoto(s, { t: 1, label: 'Pouso', img: 'a', auto: true }); addPhoto(s, { t: 2, label: 'Minha', img: 'b' }); for (let i = 0; i < 20; i++) addPhoto(s, { t: 3 + i, label: `Missão ${i}`, img: 'c', auto: true });
+    const l = s.s.photos; expect(l.length).toBe(PHOTO_MAX); expect(l[0].label).toBe('Pouso'); expect(l.some((p) => p.label === 'Minha')).toBe(true); expect(l[l.length - 1].label).toBe('Missão 19'); expect(reload(s).s.photos.length).toBe(PHOTO_MAX);
   });
 });

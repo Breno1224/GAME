@@ -209,6 +209,15 @@ export class World {
     const p = surf(this.sim.planet, d, lift), c = this.rig.cam.position, toC = tmp.copy(c).sub(p).normalize(), up = c1v.copy(p).normalize(), on = toC.dot(up) > 0.02; p.project(this.rig.cam);
     return { x: (p.x * 0.5 + 0.5) * this.canvas.clientWidth, y: (-p.y * 0.5 + 0.5) * this.canvas.clientHeight, on: on && p.z < 1 };
   }
+  /** Fotografa a cena. Com `at`, do ângulo fixo sobre esse ponto, em 16:9; sem ele, o que está na tela. O próximo quadro volta ao normal. */
+  photo(at: V3 | null, width: number, q = 0.8): string {
+    const el = this.canvas, back = at ? this.rig.hold() : null, r = this.rig;
+    if (at) { r.lookAt(at, new THREE.Vector3(0.35, 1, 0.2)); r.dist = r.want = 64; r.ground = this.sim.planet.heightAt(at); }
+    this.buildings.select(null); this.buildings.range(null); this.frame(0, 0);
+    const sw = el.width, sh = el.height, k = at ? 16 / 9 : sw / sh, w = Math.min(sw, sh * k), h = w / k, cv = document.createElement('canvas'), big = Math.min(width, at ? width : Math.max(sw, sh));
+    cv.width = Math.round(k >= 1 ? big : big * k); cv.height = Math.round(k >= 1 ? big / k : big); const c = cv.getContext('2d')!; c.imageSmoothingQuality = 'high'; c.drawImage(el, (sw - w) / 2, (sh - h) / 2, w, h, 0, 0, cv.width, cv.height); back?.();
+    return cv.toDataURL('image/jpeg', q);
+  }
   private thumbCache = new Map<string, string>();
   /** Miniatura 3D de uma construção, renderizada com o mesmo modelo do jogo. */
   thumb(id: BId): string {

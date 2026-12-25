@@ -5,6 +5,7 @@ import { STATUS } from './text';
 import type { V3 } from '../core/math';
 import { DISEASE } from '../data/diseases';
 import { GROW } from '../data/people';
+import { ROBOT, ROBOT_ROLES } from '../data/robots';
 import { tutorTarget } from '../game/tutorial';
 
 /** Rótulos que seguem o mundo. DOM direto, reciclado, atualizado a cada quadro sem passar pela interface. */
@@ -17,15 +18,18 @@ export class Labels {
     e.style.transform = `translate3d(${p.x.toFixed(1)}px,${(p.y + dy).toFixed(1)}px,0)`; e.style.opacity = String(o); e.style.display = ''; this.used.add(key);
   }
   update() {
-    const g = this.g, s = g.sim.s, d = g.world.rig.dist, now = performance.now(); this.used.clear(); const cine = !!g.intro || (!!g.ending && !g.ending.closed);
+    const g = this.g, s = g.sim.s, d = g.world.rig.dist, now = performance.now(); this.used.clear(); const cine = !!g.intro || (!!g.ending && !g.ending.closed) || g.mode?.k === 'photo';
     if (!cine) {
-// Com muita gente, só aparecem os nomes de quem está perto do centro da vista; alertas aparecem sempre.
+      // Com muita gente, só aparecem os nomes de quem está perto do centro da vista; alertas aparecem sempre.
       const many = s.colonists.length > 8, t = g.world.rig.target, near = many && d < 60 ? new Set([...s.colonists].filter((c) => c.inside <= 0).sort((a, b) => b.pos.x * t.x + b.pos.y * t.y + b.pos.z * t.z - (a.pos.x * t.x + a.pos.y * t.y + a.pos.z * t.z)).slice(0, 9).map((c) => c.id)) : null;
       for (const c of s.colonists) {
         const sel = g.colonists.has(c.id), low = Math.min(...Object.values(c.needs)), alert = c.down > 0 ? '<i class="bad">inconsciente</i>' : c.sick ? `<i class="sick" style="background:${DISEASE[c.sick.id].color}">+</i>` : low < 16 ? '<i class="bad">!</i>' : '';
         const name = sel || (many ? near?.has(c.id) : d < 150); if (!name && !(alert && d < 150)) continue; const kid = c.grow < GROW;
         this.put('c' + c.id, `lb who ${sel ? 'sel' : ''} ${kid ? 'kid' : ''}`, `${name ? `<b style="--c:${c.look.trim}">${c.name}</b>` : ''}${alert}`, c.pos, 0.55 + 2.3 * (kid ? 0.35 + 0.65 * (c.grow / GROW) : 1), d > 110 ? 0.85 : 1);
       }
+      for (const r of s.robots) { const sel = g.thing?.k === 'robot' && g.thing.id === r.id; if (sel || d < 46) this.put('c' + r.id, `lb who bot ${sel ? 'sel' : ''}`, `<b style="--c:${ROBOT_ROLES[r.mode].color}">${r.name}</b>${r.bat < ROBOT.low ? '<i class="bad">⚡︎</i>' : ''}`, r.pos, 1.7, 0.92); }
+      for (const b of s.boats) { const sel = g.thing?.k === 'boat' && g.thing.id === b.id; if (sel || d < 90) this.put('o' + b.id, `lb who bot ${sel ? 'sel' : ''}`, `<b style="--c:#8fd3ff">${b.name}</b>`, b.pos, 3.4, 0.92); }
+      if (d < 330) { g.sim.isles.forEach((q, i) => { const o = s.isles[i]; if (o && g.sim.explored[g.sim.planet.grid.cellAt(q.shore)] && (d < 170 || (g.thing?.k === 'isle' && g.thing.id === i))) this.put('i' + i, `lb poi ${o.done ? 'done' : 'known'} ${g.thing?.k === 'isle' && g.thing.id === i ? 'sel' : ''}`, `<b>${o.done ? q.def.name : 'Ilha sem nome'}</b>`, q.center, 6); }); s.volcanoes.forEach((v, i) => { if (g.sim.explored[g.sim.planet.grid.cellAt(v.d)]) this.put('v' + i, `lb poi volc ${g.thing?.k === 'volcano' && g.thing.id === i ? 'sel' : ''}`, `<b>${v.name}</b>`, v.d, 7); }); }
       const hint = tutorTarget(g); if (hint) this.put('guide', 'lb hint', `<b>${hint.text}</b>`, hint.dir, 1.6);
       if (d < 135) for (const b of s.buildings) {
         const def = BUILDINGS[b.type], st = STATUS[b.status], need = b.state === 'site' ? b : b.up;

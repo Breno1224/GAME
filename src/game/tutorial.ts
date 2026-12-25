@@ -16,7 +16,10 @@ export interface Step {
   act?: { label: string; icon: string; run: (g: Game) => void; show?: (g: Game) => boolean };
   /** Botão da barra de ações que pisca. */
   glow?: string; next?: string;
+  /** Passo que só existe em alguns planetas. */
+  only?: (g: Game) => boolean;
 }
+export const stepsOf = (g: Game) => STEPS.filter((s) => !s.only || s.only(g));
 const has = (g: Game, id: BId, active = false) => g.sim.s.buildings.some((b) => b.type === id && (!active || b.state === 'active'));
 const cost = (...ids: BId[]) => { const o: Partial<Record<ResId, number>> = {}; for (const i of ids) for (const [r, n] of Object.entries(BUILDINGS[i].cost) as [ResId, number][]) o[r] = (o[r] ?? 0) + n; return o; };
 /** A jazida mais próxima da base que rende o recurso pedido. */
@@ -30,11 +33,14 @@ const NEED = cost('shelter');
 /** Metas que cobrem o abrigo e as primeiras obras. */
 const STOCK: [ResId, number][] = [['wood', 60], ['stone', 40], ['fiber', 24]];
 export const STEPS: Step[] = [
-  { id: 'hello', title: 'Primeiro, sobreviver', next: 'Começar', text: () => 'Três coisas mantêm a colônia viva: um abrigo contra o calor, água limpa e alimento. Este guia mostra a ordem e termina em poucos minutos.' },
+  { id: 'hello', title: 'Primeiro, sobreviver', next: 'Começar', text: (g) => `Três coisas mantêm a colônia viva: ${g.sim.ice ? 'calor, água limpa e alimento' : 'um abrigo contra o calor, água limpa e alimento'}. Este guia mostra a ordem e termina em poucos minutos.` },
   { id: 'camera', title: 'Olhe em volta', text: (_g, t) => (t ? 'Arraste com um dedo para andar pelo planeta. Afaste e aproxime com dois dedos.' : 'Segure o botão direito e arraste para andar pelo planeta. Gire a rolagem para aproximar e afastar.'), done: (g) => g.tut.pan > 7 && g.tut.zoom > 0.12,
     list: (g) => [{ t: 'Mover a câmera', v: Math.min(1, g.tut.pan / 7), n: 1 }, { t: 'Aproximar ou afastar', v: Math.min(1, g.tut.zoom / 0.12), n: 1 }] },
   { id: 'order', title: 'Dê a primeira ordem', text: (_g, t) => (t ? 'Toque em Alex. Depois segure o dedo sobre uma árvore seca até a ordem sair.' : 'Clique em Alex com o botão esquerdo. Depois clique com o botão direito em uma árvore seca.'), done: (g) => g.sim.s.colonists.some((c) => c.task?.order && c.task.kind === 'gather') || (g.sim.s.stats.gathered.wood ?? 0) >= 4,
     act: { label: 'Mostrar uma árvore', icon: 'eye', run: (g) => { const i = nearest(g, 'wood'); if (i !== null) { const d = g.sim.s.nodes[i].dir; g.focus(d, 28); g.ping(d, '#ffb648'); } } } },
+  { id: 'fire', title: 'Acenda o primeiro braseiro', glow: 'build', only: (g) => !!g.sim.ice, text: (g) => (has(g, 'brazier') ? 'A equipe leva pedra e madeira até a obra. Depois de aceso, abasteça: ele queima madeira ou carvão dia e noite.' : 'O chão está congelado e nada cresce nele. Um Braseiro de degelo abre um círculo de terra úmida e aquece quem trabalha perto.'), done: (g) => has(g, 'brazier', true),
+    list: (g) => { const b = g.sim.s.buildings.find((x) => x.type === 'brazier'); return b ? [{ t: 'Obra', v: Math.round(b.progress * 100), n: 100 }] : []; },
+    act: { label: 'Abrir Construção', icon: 'build', run: openBuild('brazier'), show: (g) => !has(g, 'brazier') } },
   { id: 'stock', title: 'Junte material para o abrigo', text: () => 'Com metas de estoque, a equipe sai sozinha para coletar o que falta, sem ordem para cada viagem.', done: (g) => has(g, 'shelter') || (Object.entries(NEED) as [ResId, number][]).every(([r, n]) => g.sim.s.stock[r] >= n),
     list: (g) => (Object.entries(NEED) as [ResId, number][]).map(([r, n]) => ({ t: RESOURCES[r].name, v: Math.floor(g.sim.s.stock[r]), n })),
     act: { label: 'Definir metas de estoque', icon: 'target', show: (g) => STOCK.some(([r, n]) => (g.sim.s.targets[r] ?? 0) < n), run: (g) => { for (const [r, n] of STOCK) g.sim.s.targets[r] = Math.max(g.sim.s.targets[r] ?? 0, n); g.sim.toast('info', 'Metas definidas: a equipe já saiu para coletar. Ajuste quando quiser em Trabalho.'); } } },
@@ -62,6 +68,7 @@ export class Tutor {
     const s = g.sim.s, st = STEPS[s.tutorial]; if (!st) return; const t = g.world.rig.target, w = Math.log(g.world.rig.want);
     if (this.last && st.id === 'camera') { const mv = angle(t, this.last) * R; if (mv < 30) this.pan += mv; this.zoom += Math.abs(w - this.last.d); }
     this.last = { x: t.x, y: t.y, z: t.z, d: w };
+    if (st.only && !st.only(g)) return this.go(g, s.tutorial + 1);
     if (st.done?.(g)) { this.hold += dt; if (this.hold > 0.9) this.go(g, s.tutorial + 1); } else this.hold = 0;
   }
   go(g: Game, n: number) {

@@ -20,6 +20,8 @@ export class CameraRig {
   /** Voo suave até um ponto. */
   flyTo(d: { x: number; y: number; z: number }, dist?: number) { this.goal = new THREE.Vector3(d.x, d.y, d.z).normalize(); if (dist) this.want = Math.min(dist, this.max); }
   get flying() { return !!this.goal; }
+  /** Guarda a posição da câmera e devolve a função que a restaura (usado para fotografar de outro ângulo). */
+  hold(): () => void { const t = this.target.clone(), h = this.heading.clone(), { dist, want, ground, goal, yaw, shakeT } = this, v = this.vel.clone(); this.vel.set(0, 0); this.yaw = 0; this.shakeT = 0; return () => { this.target.copy(t); this.heading.copy(h); this.dist = dist; this.want = want; this.ground = ground; this.goal = goal; this.yaw = yaw; this.shakeT = shakeT; this.vel.copy(v); }; }
   shake(k: number) { this.shakeT = Math.max(this.shakeT, k); }
   private ortho() { this.heading.addScaledVector(this.target, -this.heading.dot(this.target)); if (this.heading.lengthSq() < 1e-6) this.heading.set(this.target.y, -this.target.x, 0.01); this.heading.normalize(); }
   private move(dir: THREE.Vector3, ang: number) {

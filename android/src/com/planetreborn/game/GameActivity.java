@@ -2,10 +2,16 @@ package com.planetreborn.game;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.pm.PackageInfo;
 import android.media.AudioManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
 import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.RoundedCorner;
@@ -15,6 +21,7 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebResourceRequest;
@@ -24,7 +31,10 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.TextView;
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.util.Locale;
 
 /**
@@ -80,6 +90,7 @@ public class GameActivity extends Activity {
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
         web.setWebViewClient(new Client());
+        web.addJavascriptInterface(new Shell(), "PlanetShell"); // só o jogo local chega aqui: Client recusa qualquer outro endereço
         web.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets in) {
                 measure(in);
@@ -173,6 +184,41 @@ public class GameActivity extends Activity {
     @Override protected void onDestroy() {
         if (web != null) { web.destroy(); web = null; }
         super.onDestroy();
+    }
+
+    /** O que o jogo pode pedir ao aparelho: guardar uma foto na galeria. Devolve o lugar, ou vazio se não deu certo. */
+    private final class Shell {
+        @JavascriptInterface public String savePhoto(String base64, String name) {
+            if (base64 == null || name == null || base64.length() > 24000000) return "";
+            String file = name.replaceAll("[^A-Za-z0-9._-]", "-");
+            Uri made = null;
+            ContentResolver r = getContentResolver();
+            try {
+                byte[] jpg = Base64.decode(base64, Base64.DEFAULT);
+                if (jpg.length < 4 || (jpg[0] & 0xFF) != 0xFF || (jpg[1] & 0xFF) != 0xD8) return ""; // só JPEG
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.MediaColumns.DISPLAY_NAME, file);
+                    v.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Planet Reborn");
+                    made = r.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                    if (made == null) return "";
+                    OutputStream o = r.openOutputStream(made);
+                    if (o == null) throw new IOException("sem saída");
+                    try { o.write(jpg); } finally { o.close(); }
+                    return "Galeria, pasta Planet Reborn";
+                }
+                // Antes do Android 10 a galeria exigiria uma permissão: fica na pasta do próprio aplicativo.
+                File dir = getExternalFilesDir(Environment.DIRECTORY_PICTURES);
+                if (dir == null) return "";
+                FileOutputStream o = new FileOutputStream(new File(dir, file));
+                try { o.write(jpg); } finally { o.close(); }
+                return dir.getPath();
+            } catch (Exception e) {
+                if (made != null) try { r.delete(made, null, null); } catch (Exception x) { /* a entrada vazia some sozinha */ }
+                return "";
+            }
+        }
     }
 
     private final class Client extends WebViewClient {

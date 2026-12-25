@@ -2,7 +2,7 @@
 
 Jogo 3D de estratégia, sobrevivência, construção, automação e restauração planetária, para um jogador. Roda no navegador (WebGL2), em português.
 
-Alex (engenharia) e Maya (biologia) chegam a um planeta destruído. Você coleta recursos, constrói máquinas, automatiza a produção, pesquisa tecnologias e recupera o planeta. Lia (medicina) e Téo (mineração) podem se juntar à dupla, as famílias têm filhos e a colônia cresce até 50 pessoas. A câmera vai do chão até a órbita.
+Alex (engenharia) e Maya (biologia) chegam a um planeta destruído. Você coleta recursos, constrói máquinas, automatiza a produção, pesquisa tecnologias e recupera o planeta. Lia (medicina) e Téo (mineração) podem se juntar à dupla, as famílias têm filhos e a colônia cresce até 50 pessoas. Há estações do ano, vulcões, mar com barcos e ilhas, robôs ajudantes, enfeites para a vila e um comparador do planeta antes e depois. A câmera vai do chão até a órbita.
 
 ## Jogar
 
@@ -34,7 +34,7 @@ A tela se ajusta ao celular deitado (a partir de 640×360), ao celular em pé, a
 | Selecionar | clique, arrastar seleciona vários | toque |
 | Dar ordem | clique direito (Shift enfileira) | toque longo |
 | Construir, pesquisar, tecnologias | B, P, T | barra inferior |
-| População, saúde | N, V | barra inferior |
+| População, saúde, evolução | N, V, K | barra inferior |
 | Missões, mapa, inventário, planeta, diário, trabalho | J, M, I, G, L, O | barra inferior |
 | Pausa e velocidade | Espaço, 1, 2, 3 | barra superior |
 | Fechar o que está aberto | Esc | botão voltar (aplicativo) |
@@ -47,12 +47,23 @@ A tela se ajusta ao celular deitado (a partir de 640×360), ao celular em pé, a
 | EDEN-01 | Fácil | 10 | aquecimento extremo |
 | NEXUS-07 | Normal | 6 | contaminação e radiação de guerra |
 | HELIOS-09 | Difícil | 6 | campo magnético em colapso |
+| BOREAS-12 | Normal | 7 | tudo congelado: é preciso derreter o planeta e descobrir quem apagou o sol |
 
 Um robô termina cada campanha em cerca de 2 h de jogo só com a dupla, e em 70 a 85 min com a equipe de quatro.
 
+## Natureza e vila
+
+- **Estações:** viram a cada 12 min e dependem do clima e do estado do planeta. Em um mundo morto há seca, poeira e noite longa; com 30% de restauração elas suavizam e, com o planeta vivo, voltam primavera, verão, outono e inverno. Mudam plantio, sol, vento, sede e desastres.
+- **Vulcões:** a pressão sobe, a montanha treme e a erupção vem, leve (um rio de lava curto) ou forte (três rios, pedras longe e cinza cobrindo o sol). A Estação sismológica avisa antes, diz a força e alivia a pressão. Depois, o solo em volta fica mais fértil e surgem jazidas.
+- **Mar:** com água suficiente, o Porto lança barcos que pescam, limpam a água ou visitam ilhas. Cada ilha guarda uma história e aceita um posto que produz sozinho.
+- **Robôs ajudantes:** saem da Oficina de robôs e cada um recebe uma função: carregar, plantar, consertar, construir ou coletar.
+- **Decoração:** caminhos (anda-se mais rápido), canteiros, bancos, postes, mastro, estátua, fonte e parquinho. O aconchego da vila faz a equipe descansar melhor.
+- **Antes e depois:** um globo compara o planeta do pouso com qualquer momento da partida e passa a transformação inteira em segundos. O jogo fotografa a vila a cada missão, e o modo foto esconde a interface.
+- **Boreas-12:** o gelo derrete em volta de Braseiros e Torres de degelo e, aos poucos, no planeta inteiro. Ruínas presas no gelo contam o que aconteceu.
+
 ## Civilização
 
-- **Guia inicial:** oito passos curtos no começo da partida, conferidos pelo estado real do jogo. Dá para dispensar e refazer em Como jogar.
+- **Guia inicial:** oito passos curtos no começo da partida (nove em Boreas-12), conferidos pelo estado real do jogo. Dá para dispensar e refazer em Como jogar.
 - **Reforços:** Lia e Téo chegam em um módulo de descida. Cada pessoa precisa de uma cama, 10 de água e 10 de alimento.
 - **Famílias:** duas pessoas adultas sem parentesco formam uma família e podem ter filhos. O limite é de 50 pessoas.
 - **Crescimento:** bebê, criança (15 min), adolescente (45 min) e adulto (1 h 20 min), cada fase com seu próprio modelo. Bebês e crianças brincam e catam coisas pequenas; adolescentes fazem o que é leve; adultos fazem tudo.
@@ -74,7 +85,7 @@ O jogo salva sozinho a cada minuto, por campanha, no navegador. O menu também c
 | `src/audio` | música e efeitos gerados por código |
 | `src/ui` | interface em Preact |
 | `android` | casca do aplicativo Android, ícone e script que gera o APK |
-| `tests` | testes e um robô que joga as três campanhas até o fim |
+| `tests` | testes e um robô que joga as quatro campanhas até o fim |
 
 Para criar conteúdo novo, edite `src/data`. Uma construção, receita, tecnologia ou missão nova não exige mudar a simulação.
 

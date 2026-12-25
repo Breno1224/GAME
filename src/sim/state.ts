@@ -83,6 +83,8 @@ export interface VolcanoS {
   flows: Flow[]; count: number; last?: { t: number; strong: boolean };
 }
 /** Retrato do planeta em um instante, para comparar depois. */
+/** Foto da vila (JPEG pequeno). `auto` = tirada pelo jogo, sempre do mesmo ângulo. */
+export interface Photo { t: number; label: string; img: string; auto?: boolean }
 export interface Snap { t: number; env: Record<string, number>; green: number; rest: number; pop: number; blds: number; thaw?: number; life: string }
 
 export type BStatus = 'site' | 'ok' | 'idle' | 'paused' | 'noPower' | 'noInput' | 'full' | 'limit' | 'noDeposit' | 'noStaff' | 'cond' | 'broken' | 'done';
@@ -155,7 +157,7 @@ export interface GameState {
   paths: { c: number; d: V3 }[];
   past: Snap[];
   /** Fotos da base em momentos marcantes (imagem pequena, feita pela tela). */
-  photos: { t: number; label: string; img: string }[];
+  photos: Photo[];
   seen: string[];
   stats: {
     gathered: Bag; produced: Bag; built: Partial<Record<BId, number>>; run: Partial<Record<BId, number>>;

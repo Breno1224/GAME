@@ -3,6 +3,7 @@ import type { Sim } from '../sim/sim';
 import type { Boat, Robot } from '../sim/state';
 import { R } from '../sim/planet/planet';
 import { hash01 } from '../core/rng';
+import { angle, slerp, type V3 } from '../core/math';
 import { iceLock } from '../sim/systems/ice';
 import { face, stand, surf } from './geo';
 import { boatKits, postKit, robotKits } from './models/buildings2';
@@ -65,10 +66,17 @@ export class RobotsView {
 
 /** Lajes de pedra dos caminhos, todas em uma malha só. */
 export class PathsView {
-  readonly mesh: THREE.InstancedMesh; private off: () => void;
+  readonly mesh: THREE.InstancedMesh; readonly line: THREE.InstancedMesh; private off: () => void; private key = '';
   constructor(private sim: Sim, mat: ModelMat) {
     const k = new Kit(); k.cyl(0.6, 0.66, 0.16, 7, { x: -0.25, z: 0.18, y: -0.06, c: '#b9ada0', rough: 0.95 }); k.cyl(0.42, 0.47, 0.15, 6, { x: 0.52, z: -0.34, y: -0.06, ry: 0.6, c: '#a89c90', rough: 0.95 }); k.cyl(0.36, 0.4, 0.14, 6, { x: 0.42, z: 0.52, y: -0.06, ry: 1.3, c: '#c6bbae', rough: 0.95 }); k.cyl(0.33, 0.37, 0.15, 6, { x: -0.42, z: -0.6, y: -0.06, c: '#c0b4a6', rough: 0.95 });
     this.mesh = new THREE.InstancedMesh(k.geo(), mat, 600); this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.sync(); this.off = sim.bus.on('paths', () => this.sync());
+    this.line = new THREE.InstancedMesh(new THREE.CircleGeometry(0.62, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#8dffc0', transparent: true, opacity: 0.6, depthWrite: false }), 40); this.line.frustumCulled = false; this.line.visible = false; this.mesh.add(this.line);
+  }
+  /** Prévia das lajes entre dois pontos. */
+  ghost(a: V3 | null, b: V3 | null) {
+    const L = a && b ? angle(a, b) * R : 0; this.line.visible = L > 0.4 && L < 60; if (!this.line.visible) { this.key = ''; return; } const key = `${a!.x}${a!.y}${b!.x}${b!.y}`; if (key === this.key) return; this.key = key;
+    const n = Math.min(40, Math.max(1, Math.round(L / 1.75))); for (let i = 0; i < n; i++) { const p = slerp(a!, b!, (i + 1) / n); up.set(p.x, p.y, p.z); q.setFromUnitVectors(Y, up); m4.compose(A.copy(up).multiplyScalar(R + this.sim.planet.heightAt(p) + 0.16), q, sc.setScalar(1)); this.line.setMatrixAt(i, m4); }
+    this.line.count = n; this.line.instanceMatrix.needsUpdate = true;
   }
   sync() { const P = this.sim.planet; let n = 0; for (const p of this.sim.s.paths) { if (n >= 600) break; up.set(p.d.x, p.d.y, p.d.z); q.setFromUnitVectors(Y, up).multiply(q2.setFromAxisAngle(Y, hash01(p.c, 3) * 6.283)); m4.compose(A.copy(up).multiplyScalar(R + P.heightAt(p.d)), q, sc.setScalar(1)); this.mesh.setMatrixAt(n++, m4); } this.mesh.count = n; this.mesh.instanceMatrix.needsUpdate = true; }
   dispose() { this.off(); }

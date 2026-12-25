@@ -12,6 +12,8 @@ import { sfx } from './seasons';
 export interface Isle { i: number; def: IsleDef; shore: V3; center: V3; cells: number }
 /** Um lago precisa ter este tamanho (em células) para valer um porto. */
 const BODY = 90;
+/** Nível do mar em que a primeira ilha já precisa estar cercada de água. */
+const EARLY = 0.1;
 const fillOf = (sim: Sim) => Math.round(sim.s.env.hydro / 2) / 50;
 const verOf = (sim: Sim) => (sim.ice ? sim.ice.version : 0) * 64 + (sim.seaV % 64);
 export const seaRegion = (sim: Sim, c: number) => sim.seaNav.region(c, fillOf(sim), verOf(sim));
@@ -49,6 +51,15 @@ export function findIsles(sim: Sim): Isle[] {
     cand.sort((a, b) => a.s - b.s); let left = quota[si] - mine.length;
     for (const { c } of cand) { if (left <= 0) break; const d = g.dir(c); if (out.some((o) => angle(o.center, d) * R < 19)) continue; add(mound(P, d, 4.6 + ((c * 31) % 17) / 10), from); left--; }
   });
+  // O primeiro mar que enche perto da base também tem o que descobrir, mesmo com o oceano ainda baixo.
+  const early = new Int32Array(n), pools: { q: number[]; a: number; c: number }[] = [], low = (c: number) => zone[c] > 0 && P.depth(c, EARLY) >= 0.95;
+  for (let i = 0; i < n; i++) { if (early[i] || !low(i)) continue; const q = [i]; early[i] = 1; let a = 9, near = i; for (let h = 0; h < q.length; h++) { const x = angle(g.dir(q[h]), P.base); if (x < a) { a = x; near = q[h]; } for (let k = 0; k < 6; k++) { const m = nbr[q[h] * 6 + k]; if (m >= 0 && !early[m] && low(m)) { early[m] = 1; q.push(m); } } } if (q.length >= 260 && a * R < 130 && g.within(g.dir(near), 26 / R).some((m) => P.reach[m])) pools.push({ q, a, c: near }); }
+  const pool = pools.sort((a, b) => a.a - b.a)[0];
+  if (pool) {
+    const inside = new Set(pool.q), has = out.filter((o) => g.within(o.shore, 6 / R).some((c) => inside.has(c))).length, from = g.dir(pool.c), room = (c: number) => { const d = g.dir(c); let r = 15; for (const m of g.within(d, 14 / R)) if (!inside.has(m)) r = Math.min(r, angle(g.dir(m), d) * R); return r; };
+    const spots = pool.q.map((c) => ({ c, r: room(c) })).filter((x) => x.r >= 7.5).sort((a, b) => b.r - a.r || a.c - b.c); let left = (pool.q.length > 600 ? 2 : 1) - has;
+    for (const { c } of spots) { if (left <= 0) break; const d = g.dir(c); if (out.some((o) => angle(o.center, d) * R < 19)) continue; add(mound(P, d, 4.2), from); left--; }
+  }
   return out.sort((a, b) => a.dist - b.dist).slice(0, WANT).map((o, i) => ({ i, def: ISLES[i], shore: o.shore, center: o.center, cells: o.cells }));
 }
 /** Ergue um monte acima do nível do mar e devolve as células secas. */
@@ -95,6 +106,17 @@ function spot(sim: Sim, b: Boat, hub: Building): V3 | null {
 const isleIn = (sim: Sim, q: Isle, z: number) => z > 0 && sim.planet.grid.within(q.shore, 6 / R).some((c) => seaRegion(sim, c) === z);
 /** Ilhas do mar que banha este ponto da margem. */
 export function islesFrom(sim: Sim, d: V3): number { const at = dockAt(sim, d, 13), z = at ? seaRegion(sim, sim.planet.grid.cellAt(at)) : 0; return z ? sim.isles.filter((q) => isleIn(sim, q, z)).length : 0; }
+/** Melhor margem para um porto perto da base: a mais próxima em um mar com ilhas ou, sem isso, a mais próxima. */
+export function harborSpot(sim: Sim): V3 | null {
+  const P = sim.planet, g = P.grid; seaRegion(sim, 0); const big = sim.seaNav.sizes(), near = new Uint8Array(g.count); let ring: number[] = [];
+  // Só vale olhar terra a poucos passos de um mar de verdade.
+  for (let c = 0; c < g.count; c++) { const z = seaRegion(sim, c); if (z && big[z] >= BODY) { near[c] = 1; ring.push(c); } } if (!ring.length) return null;
+  for (let k = 0; k < 9; k++) { const nx: number[] = []; for (const c of ring) for (let i = 0; i < 6; i++) { const m = g.nbr[c * 6 + i]; if (m >= 0 && !near[m]) { near[m] = 1; nx.push(m); } } ring = nx; }
+  const cells = g.within(P.base, 1.5).filter((c) => near[c] && sim.explored[c] && P.finalDepth(c) <= 0.5 && P.finalDepth(c) > -5).map((c) => ({ c, a: angle(g.dir(c), P.base) })).sort((a, b) => a.a - b.a);
+  let first: V3 | null = null, tries = 0;
+  for (const { c } of cells) { const d = g.dir(c); if (whyNoHarbor(sim, d)) continue; if (tries++ > 700) break; if (sim.whyNot('harbor', d)) continue; first ??= d; if (islesFrom(sim, d) > 0) return d; }
+  return first;
+}
 /** Portos de onde dá para chegar a esta ilha agora. */
 export const harborFor = (sim: Sim, i: number) => sim.active('harbor').find((h) => h.dock && isleIn(sim, sim.isles[i], seaRegion(sim, sim.planet.grid.cellAt(h.dock))));
 /** Próxima ilha a visitar: posto a montar, ilha nova, ou posto cheio. */
