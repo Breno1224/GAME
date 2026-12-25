@@ -31,6 +31,6 @@ export const send = (s: Sim, id: CargoId, who?: string[]) => {
 };
 /** Sem lixo não há acidente: o resultado não depende da sorte. */
 export const clean = (s: Sim) => { s.s.orbit.junk = []; return s; };
-export const people = (s: Sim, n: number) => { while (s.s.colonists.length < n) { const a = s.s.colonists[0]; s.s.colonists.push({ ...a, id: 'x' + s.s.colonists.length, name: 'X' + s.s.colonists.length, needs: { ...a.needs }, xp: { ...a.xp }, prio: { ...a.prio }, inv: {}, task: null, queue: [] }); } };
+export const people = (s: Sim, n: number) => { while (s.s.colonists.length < n) { const a = s.s.colonists[0]; s.s.colonists.push({ ...a, id: 'x' + s.s.colonists.length, name: 'X' + s.s.colonists.length, needs: { ...a.needs }, xp: { ...a.xp }, prio: { ...a.prio }, inv: {}, task: null, queue: [], look: { ...a.look }, apt: { ...a.apt }, soul: undefined, did: undefined, bday: undefined, years: undefined }); } };
 /** A peça já está com a colônia? */
 export const has = (s: Sim, id: string) => s.s.relics.some((r) => r.id === id);

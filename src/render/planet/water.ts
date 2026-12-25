@@ -7,12 +7,12 @@ import { chunkLayout, facing, type Chunk } from './chunks';
 const VERT = /* glsl */ `
 attribute vec4 lev; attribute float ground; attribute float cell; varying float vIce;
 ${GLSL_CELLS}
-uniform float uFill, uFlat; varying vec3 vW; varying float vD; varying float vCam;
+uniform float uFill, uFlat, uPole; varying vec3 vW; varying float vD; varying float vCam;
 #include <common>
 #include <logdepthbuf_pars_vertex>
 void main() {
   float level = mix(lev.x, lev.y, smoothstep(lev.z, lev.w, uFill));
-  vD = level - ground; vIce = 1.0 - cellExtra(cell).r;
+  vD = level - ground; vIce = max(1.0 - cellExtra(cell).r, 0.7 * smoothstep(uPole - 0.02, uPole + 0.1, abs(position.y)));
   vec3 p = position * (${R.toFixed(1)} + level * uFlat);
   vW = p; vec4 mv = viewMatrix * vec4(p, 1.0); vCam = -mv.z;
   gl_Position = projectionMatrix * mv;
@@ -71,22 +71,33 @@ export class Water {
   private meshes: { ch: Chunk; mesh: THREE.Mesh }[] = [];
   private lod = 0;
   constructor(private sim: Sim) {
-    const P = sim.planet, { chunks, index } = chunkLayout(P.grid);
+    const P = sim.planet, { chunks } = chunkLayout(P.grid);
     this.material = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: true, fog: true, uniforms: { ...U, uAmb: this.uAmb, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 9999 } } as Record<string, { value: unknown }> as never });
-    for (const ch of chunks) {
-      if (!ch.cells.some((c) => P.wKind[c] > 0)) continue;
+    for (const ch of chunks) if (ch.cells.some((c) => P.wKind[c] > 0)) this.add(ch);
+  }
+  private add(ch: Chunk) {
+    const P = this.sim.planet, { index } = chunkLayout(P.grid);
       const g = new THREE.BufferGeometry(), n = ch.cells.length, pos = new Float32Array(n * 3), lev = new Float32Array(n * 4), gr = new Float32Array(n); g.setAttribute('cell', new THREE.BufferAttribute(Float32Array.from(ch.cells), 1));
       ch.cells.forEach((c, i) => { pos.set(P.grid.pos.subarray(c * 3, c * 3 + 3), i * 3); lev.set([P.wLow[c], P.wHigh[c], P.wT0[c], P.wT1[c]], i * 4); gr[i] = P.h[c]; });
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('lev', new THREE.BufferAttribute(lev, 4)); g.setAttribute('ground', new THREE.BufferAttribute(gr, 1));
       g.setIndex(index[0]); g.boundingSphere = new THREE.Sphere(ch.center, ch.radius);
       const mesh = new THREE.Mesh(g, this.material); mesh.renderOrder = 2; mesh.matrixAutoUpdate = false;
       this.group.add(mesh); this.meshes.push({ ch, mesh });
+  }
+  private rising: { a: THREE.BufferAttribute; to: Float32Array }[] = [];
+  /** Canais, lagoas e represas: a água nova sobe devagar até o nível que a simulação diz. */
+  rewet() {
+    const P = this.sim.planet; this.rising = []; for (const ch of chunkLayout(P.grid).chunks) {
+      if (!ch.cells.some((c) => P.wKind[c] > 0)) continue; const m = this.meshes.find((x) => x.ch === ch); if (!m) { this.add(ch); this.lod = -1; continue; }
+      const a = m.mesh.geometry.attributes.lev as THREE.BufferAttribute, v = a.array as Float32Array, to = new Float32Array(v.length); let ch1 = false; ch.cells.forEach((c, i) => { to.set([P.wLow[c], P.wHigh[c], P.wT0[c], P.wT1[c]], i * 4); if (Math.abs(to[i * 4 + 1] - v[i * 4 + 1]) > 0.002 || Math.abs(to[i * 4 + 2] - v[i * 4 + 2]) > 0.002) { ch1 = true; if (v[i * 4 + 1] < P.wLow[c]) v[i * 4 + 1] = P.wLow[c] + 0.3; v[i * 4] = to[i * 4]; v[i * 4 + 2] = to[i * 4 + 2]; v[i * 4 + 3] = to[i * 4 + 3]; } });
+      if (ch1) this.rising.push({ a, to });
     }
   }
+  rise(dt: number) { if (!this.rising.length || dt <= 0) return; const k = 1 - Math.exp(-dt * 0.55); this.rising = this.rising.filter(({ a, to }) => { const v = a.array as Float32Array; let far = 0; for (let i = 1; i < v.length; i += 4) { const d = to[i] - v[i]; if (d) { v[i] += Math.abs(d) < 0.004 ? d : d * k; far = Math.max(far, Math.abs(d)); } } a.needsUpdate = true; return far > 0.004; }); }
   /** O fundo mudou de forma (porto, ilha): acerta a margem. */
   reground() { const P = this.sim.planet; for (const m of this.meshes) { const a = m.mesh.geometry.attributes.ground; let ch = false; m.ch.cells.forEach((c, i) => { if (a.getX(i) !== Math.fround(P.h[c])) { a.setX(i, P.h[c]); ch = true; } }); if (ch) a.needsUpdate = true; } }
-  update(cam: THREE.Vector3, dist: number) {
-    const lod = dist < 150 ? 0 : dist < 330 ? 1 : 2, idx = chunkLayout(this.sim.planet.grid).index[lod];
+  update(cam: THREE.Vector3, dist: number, dt = 0) {
+    this.rise(dt); const lod = dist < 150 ? 0 : dist < 330 ? 1 : 2, idx = chunkLayout(this.sim.planet.grid).index[lod];
     for (const m of this.meshes) { m.mesh.visible = facing(m.ch, cam); if (lod !== this.lod) m.mesh.geometry.setIndex(idx); }
     this.lod = lod;
   }

@@ -31,6 +31,10 @@ import { WindView } from './windView';
 import { CometView, MoonView, StarsView } from './heavensView';
 import { FeastView, FreightView } from './feastView';
 import { DeepView, VaultsView } from './deepView';
+import { DigsView, PolesView, ShapesView, SpringsView } from './landView';
+import { CeremonyView, NestView } from './folkView';
+import { JeepView } from './jeepView';
+import { snowAt } from '../sim/systems/poles';
 import { moonDirAt, moonLit } from '../sim/systems/moon';
 import { flagMesh, paintFlag } from './flag';
 import { LEGEND, type LegendId } from '../data/legends';
@@ -53,7 +57,7 @@ export class World {
   readonly sun = new THREE.DirectionalLight(0xffffff, 3);
   readonly hemi = new THREE.HemisphereLight(0xffffff, 0x886644, 1);
   readonly cells: CellTexture; readonly terrain: Terrain; readonly water: Water; readonly sky = new Sky(); readonly veg: Vegetation; readonly nodes: NodesView; readonly buildings: BuildingsView; readonly people: PeopleView; readonly pois: PoisView; readonly fauna: FaunaView; readonly fx: Effects; readonly ambient = new Ambient(); readonly clouds: Clouds;
-  readonly sea: SeaView; readonly robots: RobotsView; readonly paths: PathsView; readonly caps: IceCaps; readonly volcano: VolcanoFx; readonly orbit: OrbitView; readonly falls: FallsView; readonly cable: CableView; readonly balloons: BalloonView; readonly legends: LegendsView; readonly wind: WindView; readonly moon: MoonView; readonly comet: CometView; readonly stars: StarsView; readonly feast: FeastView; readonly freight: FreightView; readonly deep: DeepView; readonly vaults: VaultsView; private seaV = 0; private seasonFirst = true;
+  readonly sea: SeaView; readonly robots: RobotsView; readonly paths: PathsView; readonly caps: IceCaps; readonly volcano: VolcanoFx; readonly orbit: OrbitView; readonly falls: FallsView; readonly cable: CableView; readonly balloons: BalloonView; readonly legends: LegendsView; readonly wind: WindView; readonly moon: MoonView; readonly comet: CometView; readonly stars: StarsView; readonly feast: FeastView; readonly freight: FreightView; readonly deep: DeepView; readonly vaults: VaultsView; readonly springs: SpringsView; readonly poles: PolesView; readonly digs: DigsView; readonly shapes: ShapesView; readonly party: CeremonyView; readonly nest: NestView; readonly jeep: JeepView; private seaV = 0; private seasonFirst = true;
   veil = 0; private modelMat = modelMaterial(); private flash = 0; private off: (() => void)[] = []; quality = { shadows: true, effects: 1 };
   private skyDead = new THREE.Color(); private skyAlive = new THREE.Color(); private limbDead = new THREE.Color(); private limbAlive = new THREE.Color();
   private envKey = ''; private pmrem: THREE.PMREMGenerator; private envScene = new THREE.Scene(); private envMat: THREE.ShaderMaterial; private envRT: THREE.WebGLRenderTarget | null = null;
@@ -71,10 +75,10 @@ export class World {
     this.cells = new CellTexture(sim); this.terrain = new Terrain(sim); this.water = new Water(sim); this.veg = new Vegetation(sim); this.nodes = new NodesView(sim); this.buildings = new BuildingsView(sim); this.people = new PeopleView(sim, this.modelMat); this.pois = new PoisView(sim, this.modelMat, U.uTime); this.fauna = new FaunaView(sim); this.fx = new Effects(sim, this.buildings); this.clouds = new Clouds(sim.def.gen.seed); this.sea = new SeaView(sim, this.modelMat); this.robots = new RobotsView(sim, this.modelMat); this.paths = new PathsView(sim, this.modelMat); this.caps = new IceCaps(sim); this.volcano = new VolcanoFx(sim, this.fx); this.orbit = new OrbitView(sim, this.modelMat, this.fx);
     paintFlag(sim.s.flag); this.off.push(sim.bus.on('flag', () => paintFlag(sim.s.flag)));
     this.falls = new FallsView(sim, this.modelMat, this.water.uAmb); this.cable = new CableView(sim, this.modelMat); this.balloons = new BalloonView(sim, this.modelMat); this.legends = new LegendsView(sim); this.wind = new WindView(sim);
-    this.moon = new MoonView(sim, this.modelMat); this.comet = new CometView(sim, this.modelMat); this.stars = new StarsView(sim); this.feast = new FeastView(sim, this.modelMat, this.fx); this.freight = new FreightView(sim, this.modelMat, this.fx); this.deep = new DeepView(sim, this.modelMat); this.vaults = new VaultsView(sim, this.modelMat);
+    this.moon = new MoonView(sim, this.modelMat); this.comet = new CometView(sim, this.modelMat); this.stars = new StarsView(sim); this.feast = new FeastView(sim, this.modelMat, this.fx); this.freight = new FreightView(sim, this.modelMat, this.fx); this.deep = new DeepView(sim, this.modelMat); this.vaults = new VaultsView(sim, this.modelMat); const mm = this.modelMat; this.springs = new SpringsView(sim, mm); this.poles = new PolesView(sim, mm); this.digs = new DigsView(sim, mm); this.shapes = new ShapesView(sim, mm); this.party = new CeremonyView(sim, mm); this.nest = new NestView(sim, mm, this.buildings); this.jeep = new JeepView(sim, mm); this.off.push(sim.bus.on('terrain', () => { this.seaV = 1; this.water.rewet(); this.cells.occupy(); this.nodes.reground(); this.veg.redo(); }));
     this.scene.fog = new THREE.Fog(0xffffff, 60, 400);
     const s = this.sun; s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.06; s.shadow.radius = 3;
-    this.scene.add(this.sky.dome, this.sky.shell, this.terrain.group, this.water.group, this.veg.group, this.nodes.group, this.buildings.group, this.people.group, this.pois.group, this.fauna.group, this.fx.group, this.ambient.mesh, this.clouds.mesh, this.sea.group, this.robots.group, this.paths.mesh, this.caps.group, this.orbit.group, this.falls.group, this.cable.group, this.balloons.group, this.legends.group, this.wind.mesh, this.moon.group, this.comet.group, this.stars.group, this.feast.group, this.freight.group, this.deep.group, this.vaults.group, s, s.target, this.hemi);
+    this.scene.add(this.sky.dome, this.sky.shell, this.terrain.group, this.water.group, this.veg.group, this.nodes.group, this.buildings.group, this.people.group, this.pois.group, this.fauna.group, this.fx.group, this.ambient.mesh, this.clouds.mesh, this.sea.group, this.robots.group, this.paths.mesh, this.caps.group, this.orbit.group, this.falls.group, this.cable.group, this.balloons.group, this.legends.group, this.wind.mesh, this.moon.group, this.comet.group, this.stars.group, this.feast.group, this.freight.group, this.deep.group, this.vaults.group, this.springs.group, this.poles.group, this.digs.group, this.shapes.group, this.party.group, this.jeep.group, s, s.target, this.hemi);
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envMat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: new THREE.Color() }, b: { value: new THREE.Color() }, c: { value: new THREE.Color() }, k: { value: 1 } },
       vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -160,12 +164,12 @@ export class World {
     U.uDist.value = this.rig.view; U.uFlat.value = lerp(1, 0.42, smoothstep(210, 430, this.rig.view)); this.nodes.group.visible = this.rig.view < 380; U.uTarget.value.copy(t);
     this.seasons(dt); this.cells.update(sdt); if (this.sim.planet.dirtyCells.size) this.seaV = 1; this.terrain.refresh(); if (this.seaV) { this.seaV = 0; this.water.reground(); }
     this.atmosphere(); const inAir = (1 - smoothstep(26, 210, this.rig.cam.position.length() - R)) * (1 - this.rig.space); this.stars.update(1 - inAir * (1 - U.uNight.value * 0.8), this.renderer.getPixelRatio());
-    this.feast.update(sdt, this.time, this.rig.view); this.freight.update(sdt); this.deep.update(sdt, this.time, this.rig.view, t, this.fx.pt); this.vaults.update(sdt, this.rig.view, this.fx.pt);
-    this.terrain.update(this.rig.cam.position, this.rig.view); this.water.update(this.rig.cam.position, this.rig.view);
+    this.feast.update(sdt, this.time, this.rig.view); this.freight.update(sdt); this.deep.update(sdt, this.time, this.rig.view, t, this.fx.pt); this.vaults.update(sdt, this.rig.view, this.fx.pt); const vw = this.rig.view, pt = this.fx.pt; this.springs.update(sdt, vw, pt, this.quality.effects); this.poles.update(this.time, vw, t); this.digs.update(vw); this.shapes.update(sdt, vw, pt); this.party.update(sdt, vw, pt); this.nest.update(sdt, this.time, vw, pt); this.jeep.update(sdt, this.time, vw, pt);
+    this.terrain.update(this.rig.cam.position, this.rig.view); this.water.update(this.rig.cam.position, this.rig.view, sdt);
     this.veg.update(this.rig.cam.position, this.rig.view); this.nodes.update(sdt, t, this.rig.view, this.time); this.buildings.near = this.rig.view < 150 && this.quality.effects > 0.3; this.buildings.update(sdt, this.time);
     this.people.update(sdt); this.pois.update(); this.fauna.update(sdt, t, this.rig.view, this.time, this.rig.cam.position); this.sea.update(sdt, this.time, this.rig.view, this.fx.pt); this.robots.update(sdt, this.fx.pt); this.caps.update(sdt); this.falls.update(sdt, this.rig.view, this.rig.cam.position, this.fx.pt, this.quality.effects); this.cable.update(sdt); this.wind.update(sdt, t, this.rig.view); this.volcano.update(sdt, this.rig.view); this.fx.update(sdt, this.rig.view, this.rig.cam.position, t);
     // Só há duas lanternas no terreno: ficam com quem está mais perto do centro da vista.
-    const tg = this.rig.target, lit = this.people.list.filter((p) => p.root.visible).map((p) => ({ p, d: p.pos.x * tg.x + p.pos.y * tg.y + p.pos.z * tg.z })).sort((a, b) => b.d - a.d); for (let i = 0; i < 2; i++) { const p = lit[i]?.p; U.uLamp.value[i].set(p?.pos.x ?? 0, p?.pos.y ?? 0, p?.pos.z ?? 0, p ? 1 : 0); } const party = this.feast.glow; if (party) U.uLamp.value[0].copy(party);
+    const tg = this.rig.target, lit = this.people.list.filter((p) => p.root.visible).map((p) => ({ p, d: p.pos.x * tg.x + p.pos.y * tg.y + p.pos.z * tg.z })).sort((a, b) => b.d - a.d); for (let i = 0; i < 2; i++) { const p = lit[i]?.p; U.uLamp.value[i].set(p?.pos.x ?? 0, p?.pos.y ?? 0, p?.pos.z ?? 0, p ? 1 : 0); } const party = this.feast.glow; if (party) U.uLamp.value[0].copy(party); const beam = this.jeep.glow; if (beam && beam.x * tg.x + beam.y * tg.y + beam.z * tg.z > (R + this.rig.ground) * 0.96) U.uLamp.value[1].copy(beam);
     const core = this.sim.s.core; if (core.on) { const b = this.sim.s.buildings.find((x) => x.type === 'planetCore'); if (b) U.uWaveDir.value.set(b.dir.x, b.dir.y, b.dir.z); U.uWave.value = core.wave; } else U.uWave.value = -1;
     this.weather(); this.flash *= Math.exp(-dt * 7); this.post.u.uFlash.value.w = this.flash < 0.01 ? 0 : this.flash;
     this.buildings.overlay.visible = this.rig.space < 0.2; this.sky.shell.visible = this.sky.u.uShell.value > 0.01;
@@ -187,11 +191,12 @@ export class World {
     this.clouds.update(clamp(e.hydro / 100 * 0.75 + (e.press - 40) / 400 + sim.eventPower('lightning') * 0.4 + acid * 0.4), d, amb, dirty);
     if (d >= 150) return;
     const rain = Math.max(acid, sim.eventPower('lightning') * 0.7);
-    const ash = sim.ash, bliz = sim.eventPower('blizzard'), fall = season(sim).look.fall, sk = this.seasonK, W = sim.wind;
+    const pole = snowAt(sim, up); const ash = sim.ash, bliz = sim.eventPower('blizzard'), fall = season(sim).look.fall, sk = this.seasonK, W = sim.wind;
     if (bliz > 0.05) A.set(1500 * bliz * q, { box: [box, 18, box], vel: [21, -5, 6], c: c1.set('#f4f9ff').multiplyScalar(1.1 * sun), size: 0.07 + d * 0.0009, len: 4, a: 0.85 });
     else if (ash > 0.05) A.set(1100 * ash * q, { box: [box, 20, box], vel: [1.6, -1.7, 0.7], c: c1.set('#8b827c').multiplyScalar(0.8 * sun), size: 0.07 + d * 0.0006, len: 1.2, a: 0.75, tw: 0.4 });
     else if (sand > 0.05) A.set(1500 * sand * q, { box: [box, 18, box], vel: [26, 0.6, 7], c: c1.copy(U.uDust.value).lerp(c2.set('#ffe9c8'), 0.45).multiplyScalar(1.25 * sun), size: 0.07 + d * 0.0009, len: 14, a: 0.6 });
     else if (rain > 0.05) A.set(1300 * rain * q, { box: [box, 26, box], vel: [2.5, -30, 1], c: acid > 0 ? c1.set('#c6e86a').multiplyScalar(0.8 * sun) : c1.set('#a9c8e8').multiplyScalar(0.8 * sun), size: 0.022 + d * 0.0004, len: 17, a: 0.55 });
+    else if (pole > 0.35) A.set(420 * pole * q, { box: [box, 16, box], vel: [3.2 * W, -1.3, 1.1], c: c1.set('#f7fbff').multiplyScalar(1.05 * sun), size: 0.055 + d * 0.0006, len: 1.2, a: 0.8, tw: 0.35 });
     else if (fall === 'snow') A.set(620 * sk * q, { box: [box, 18, box], vel: [1.6 * W, -2.1, 0.7], c: c1.set('#f7fbff').multiplyScalar(1.05 * sun), size: 0.06 + d * 0.0006, len: 1, a: 0.85, tw: 0.35 });
     else if (fall === 'rain') A.set(620 * sk * q, { box: [box, 24, box], vel: [2, -24, 0.8], c: c1.set('#b4d2ea').multiplyScalar(0.75 * sun), size: 0.02 + d * 0.0004, len: 15, a: 0.45 });
     else if (fall === 'leaves' && alive > 0.3) A.set(150 * sk * q, { box: [box, 13, box], vel: [2.4 * W, -1.1, 0.9], c: c1.set('#d9772a').multiplyScalar(1.1 * sun), size: 0.1 + d * 0.0006, len: 1.7, a: 0.95, tw: 0.7 });
@@ -214,7 +219,7 @@ export class World {
     at(b); p.normalize(); return { x: p.x, y: p.y, z: p.z };
   }
   /** O que está sob o cursor: pessoa, construção, local histórico ou recurso. */
-  pick(x: number, y: number): { colonist?: string; building?: number; poi?: string; node?: number; robot?: string; boat?: number; sub?: boolean; deep?: string; vault?: string; moon?: string; comet?: boolean; ship?: number; volcano?: number; isle?: number; orb?: OrbRef; legend?: LegendId; balloon?: number; fall?: number; cable?: number } | null {
+  pick(x: number, y: number): { colonist?: string; building?: number; poi?: string; node?: number; robot?: string; boat?: number; sub?: boolean; deep?: string; vault?: string; moon?: string; comet?: boolean; ship?: number; volcano?: number; isle?: number; orb?: OrbRef; legend?: LegendId; balloon?: number; fall?: number; cable?: number; spring?: number; dig?: number; jeep?: boolean } | null {
     const r = this.aim(x, y), px = this.rig.unitsPerPx(this.canvas.clientHeight), v = new THREE.Vector3(); let best = 1e9, out: ReturnType<World['pick']> = null;
     const near = (p: THREE.Vector3, rad: number) => { const t = r.direction.dot(tmp.copy(p).sub(r.origin)); return t > 0 && r.distanceSqToPoint(p) < rad * rad ? t : -1; };
     if (this.rig.body) { for (const q of this.moon.targets()) { if (tmp.copy(q.p).sub(this.moon.pos).dot(c1v.copy(r.origin).sub(q.p)) < 0) continue; const t = near(q.p, Math.max(q.r, px * 20)); if (t > 0 && t < best) { best = t - (q.what[0] === 'm' ? 8 : 0); out = { moon: q.what }; } } return out; }
@@ -227,6 +232,9 @@ export class World {
     for (const p of this.robots.list) { v.copy(p.pos).addScaledVector(tmp.copy(p.pos).normalize(), 0.7); const t = near(v, Math.max(0.9, px * 16)); if (t > 0 && t - 3 < best) { best = t - 3; out = { robot: p.r.id }; } }
     for (const p of this.sea.boats.values()) { const t = near(p.pos, Math.max(2, px * 20)); if (t > 0 && t - 3 < best) { best = t - 3; out = { boat: p.b.id }; } }
     { const p = this.deep.subPos, t = p ? near(p, Math.max(2.2, px * 20)) : -1; if (t > 0 && t - 4 < best) { best = t - 4; out = { sub: true }; } }
+    if (this.jeep.shown) { const t = near(v.copy(this.jeep.pos).addScaledVector(tmp.copy(this.jeep.pos).normalize(), 1), Math.max(2.2, px * 20)); if (t > 0 && t - 3 < best) { best = t - 3; out = { jeep: true }; } }
+    for (const q of this.digs.targets()) { const t = near(q.p, Math.max(q.r, px * 18)); if (t > 0 && t < best) { best = t; out = { dig: q.id }; } }
+    for (const q of this.springs.targets()) { const t = near(q.p, Math.max(q.r, px * 18)); if (t > 0 && t < best) { best = t; out = { spring: q.id }; } }
     for (const q of this.freight.list.values()) { const t = near(q.o.position, Math.max(3, px * 18)); if (t > 0 && t < best) { best = t; out = { ship: q.x.id }; } }
     for (const q of this.vaults.targets()) { const t = near(q.p, Math.max(q.r, px * 18)); if (t > 0 && t < best) { best = t; out = { vault: q.id }; } }
     for (const w of this.buildings.views.values()) { const b = BUILDINGS[w.b.type]; v.copy(surf(this.sim.planet, w.b.dir, b.height * 0.35)); if (near(v, Math.max(b.radius, b.height * 0.55) + 0.5) < 0) continue; const h = this.ray.intersectObject(w.body, false)[0]; const t = h ? h.distance : near(surf(this.sim.planet, w.b.dir, 0.3), b.radius); if (t > 0 && t < best) { best = t; out = { building: w.b.id }; } }
@@ -249,13 +257,18 @@ export class World {
   /** Posição na tela de um ponto qualquer do espaço. */
   projectAt(at: THREE.Vector3): { x: number; y: number; on: boolean } { const hid = this.eclipsed(at), p = c1v.copy(at).project(this.rig.cam); return { x: (p.x * 0.5 + 0.5) * this.canvas.clientWidth, y: (-p.y * 0.5 + 0.5) * this.canvas.clientHeight, on: !hid && p.z < 1 && p.z > -1 }; }
   /** Fotografa a cena. Com `at`, do ângulo fixo sobre esse ponto, em 16:9; sem ele, o que está na tela. O próximo quadro volta ao normal. */
-  photo(at: V3 | null, width: number, q = 0.8): string {
+  photo(at: V3 | null, width: number, q = 0.8, view?: { dist: number; side: THREE.Vector3 }): string {
     const el = this.canvas, back = at ? this.rig.hold() : null, r = this.rig;
-    if (at) { r.lookAt(at, new THREE.Vector3(0.35, 1, 0.2)); r.dist = r.want = 64; r.ground = this.sim.planet.heightAt(at); }
+    if (at) { r.lookAt(at, view?.side ?? new THREE.Vector3(0.35, 1, 0.2)); r.dist = r.want = view?.dist ?? 64; r.ground = this.sim.planet.heightAt(at); }
     this.buildings.select(null); this.buildings.range(null); this.frame(0, 0);
     const sw = el.width, sh = el.height, k = at ? 16 / 9 : sw / sh, w = Math.min(sw, sh * k), h = w / k, cv = document.createElement('canvas'), big = Math.min(width, at ? width : Math.max(sw, sh));
     cv.width = Math.round(k >= 1 ? big : big * k); cv.height = Math.round(k >= 1 ? big / k : big); const c = cv.getContext('2d')!; c.imageSmoothingQuality = 'high'; c.drawImage(el, (sw - w) / 2, (sh - h) / 2, w, h, 0, 0, cv.width, cv.height); back?.();
     return cv.toDataURL('image/jpeg', q);
+  }
+  /** Recortes do que está na tela em volta de cada ponto, para as páginas do guia. `s` é o lado, em pixels da tela. */
+  crops(l: { x: number; y: number; s: number }[], size: number, q: number): string[] {
+    this.buildings.select(null); this.buildings.range(null); this.frame(0, 0); const el = this.canvas, k = el.width / el.clientWidth;
+    return l.map((p) => { const s = Math.min(el.width, el.height, Math.max(p.s, 72) * k), x = clamp(p.x * k - s / 2, 0, el.width - s), y = clamp(p.y * k - s / 2, 0, el.height - s), cv = document.createElement('canvas'); cv.width = cv.height = size; const c = cv.getContext('2d')!; c.imageSmoothingQuality = 'high'; c.drawImage(el, x, y, s, s, 0, 0, size, size); return cv.toDataURL('image/jpeg', q); });
   }
   private thumbCache = new Map<string, string>();
   /** Fotografa uma cena avulsa com a mesma luz e os mesmos materiais do jogo e devolve a imagem com fundo transparente. */

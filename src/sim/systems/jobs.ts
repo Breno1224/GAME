@@ -10,6 +10,10 @@ import { labFor } from './research';
 import { studyTarget } from './health';
 import { stage } from './population';
 import { autoKeep } from './auto';
+import { sewing } from './clothes';
+import { toStudy } from './fossils';
+import { shapeSpot } from './shape';
+import { traitCarry } from './social';
 
 export const NODE_YIELD: Record<NodeType, ResId[]> = {
   tree: ['wood'], bush: ['fiber', 'fiber', 'fiber', 'seeds'], rock: ['stone'], sand: ['sand'], soil: ['soil'],
@@ -27,7 +31,7 @@ export const NODE_TIME: Record<NodeType, number> = {
 
 export const bagKg = (b: Bag) => (Object.entries(b) as [ResId, number][]).reduce((s, [r, n]) => s + n * RESOURCES[r].kg, 0);
 export const bagN = (b: Bag) => Object.values(b).reduce((s, n) => s + (n ?? 0), 0);
-export const carryKg = (sim: Sim, c?: Colonist) => 26 * sim.mult('carry') * (c && stage(c) !== 'adult' ? 0.6 : 1);
+export const carryKg = (sim: Sim, c?: Colonist) => 26 * sim.mult('carry') * (c && stage(c) !== 'adult' ? 0.6 : 1) * (c ? traitCarry(c) : 1);
 
 /** O que já está a caminho de uma construção, para ninguém levar em dobro. */
 export function incoming(sim: Sim, id: number, except?: object): Bag {
@@ -103,7 +107,7 @@ export function demand(sim: Sim): Bag {
 /** O que um adolescente já ajuda a fazer. */
 const LIGHT = new Set<JobCat>(['haul', 'gather', 'farm']);
 /** Gente demais na mesma obra só atrapalha. */
-const CREW = 5;
+const CREW = 5, DIGGERS = 3;
 interface Cand { task: Task; cat: JobCat; score: number }
 
 /** Escolhe a próxima tarefa automática de um colono, por prioridade e distância. */
@@ -158,8 +162,13 @@ export function pickJob(sim: Sim, c: Colonist): Task | null {
       else if ((canCycle(sim, b) || b.busy) && !overLimit(sim, b)) offer(b.type === 'medlab' ? 'health' : 'craft', b.dir, () => T('operate', { b: b.id }));
     }
     if (b.type === 'medlab' && !b.paused && b.hp > 0 && !taken('study', b.id) && studyTarget(sim)) offer('health', b.dir, () => T('study', { b: b.id }), 25);
+    if (b.type === 'atelier' && !b.paused && b.hp > 0 && !taken('sew', b.id) && sewing(sim)) offer('craft', b.dir, () => T('sew', { b: b.id }), 35);
+    if (b.type === 'viveiro' && !b.paused && b.hp > 0 && !taken('fossil', b.id) && toStudy(sim)) offer('research', b.dir, () => T('fossil', { b: b.id }), 20);
     if (def.research && !taken('research', b.id) && labFor(sim, b)) offer('research', b.dir, () => T('research', { b: b.id }), def.id === 'lab' ? 10 : 0);
   }
+  // Obras de terra pedidas e sítios de fósseis já encontrados, quando alguém entende do assunto.
+  for (const o of s.shapes) if (!o.done && (busy.get('shape' + o.id) ?? 0) < DIGGERS) offer('build', shapeSpot(sim, o), () => T('shape', { node: o.id }), 15);
+  if (sim.tech('paleo')) for (const q of s.fossils.sites) if (q.known && q.left > 0 && !taken('excavate', q.id) && angle(q.d, sim.planet.base) * R < 95) offer('research', q.d, () => T('excavate', { node: q.id }), 5);
   // Coleta marcada e metas de estoque
   if (c.prio.gather) {
     const need = new Set<ResId>(), goal = demand(sim); let urge = 0;

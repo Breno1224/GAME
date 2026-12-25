@@ -33,4 +33,12 @@ describe.each(CAMPAIGN_IDS)('planeta %s', (id) => {
   it('liga a base a todos os locais, com o planeta seco e com o mar cheio', () => {
     for (const p of P.pois) for (const fill of [0.1, 0.97]) expect(nav.find(P.base, p.dir, (p.def.radius ?? 5) + 1.6, fill), `${p.def.id} @${fill}`).toBeTruthy();
   });
+  it('chega a pontos com folga menor que uma célula, mesmo sem linha reta', () => {
+    const P = new Planet(CAMPAIGNS.eden), nav = new Nav(P), r = new Rng(9), z = nav.region(P.grid.cellAt(P.base), 0.4); let n = 0;
+    for (let i = 0; i < 160; i++) {
+      const c = P.grid.within(P.base, 60 / R)[Math.floor(r.next() * P.grid.within(P.base, 60 / R).length)], d = P.grid.dir(c), b = norm({ x: d.x + (r.next() - 0.5) * 0.005, y: d.y + (r.next() - 0.5) * 0.005, z: d.z + (r.next() - 0.5) * 0.005 }); if (nav.region(P.grid.cellAt(b), 0.4) !== z) continue; n++;
+      const way = nav.find(P.base, b, 0.4, 0.4); expect(way, `ponto ${i}`).toBeTruthy(); if (way!.length) expect(angle(way![way!.length - 1], b) * R).toBeLessThan(1.3);
+    }
+    expect(n).toBeGreaterThan(60);
+  });
 });

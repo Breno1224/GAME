@@ -83,6 +83,12 @@ class AudioEngine {
       case 'comet': [93, 90, 86, 85, 81, 78, 74].forEach((n, i) => this.tone(mtof(n), t + i * 0.13, { d: 3 - i * 0.2, v: 0.034, a: 0.04, echo: 0.95 })); this.burst(t, { d: 3.4, v: 0.05, f: 5200, to: 900, q: 0.6, a: 0.5 }); break;
       case 'moon': [50, 57, 64, 69, 73, 80].forEach((n, i) => this.tone(mtof(n), t + i * 0.34, { d: 5, v: 0.055, a: 0.7, type: i < 2 ? 'triangle' : 'sine', echo: 0.95 })); this.burst(t, { d: 1.6, v: 0.18, f: 300, to: 90, type: 'lowpass', a: 0.2 }); break;
       case 'shot': this.tone(90, t, { d: 0.7, v: 0.16, type: 'sawtooth', to: 620, cut: 900 }); this.burst(t + 0.62, { d: 0.5, v: 0.22, f: 500, to: 120, type: 'lowpass' }); break;
+      case 'wed': [62, 66, 69, 74, 73, 69, 74, 78].forEach((n, i) => this.tone(mtof(n), t + i * 0.42, { d: 1.6, v: 0.055, a: 0.02, type: 'triangle', echo: 0.7 })); [50, 57, 55, 50].forEach((n, i) => this.tone(mtof(n), t + i * 0.84, { d: 1.9, v: 0.07, a: 0.2, type: 'triangle', echo: 0.5 })); break;
+      case 'bell': for (let i = 0; i < 3; i++) for (const [k, g] of [[1, 1], [2.01, 0.5], [2.98, 0.3], [4.2, 0.16]]) this.tone(440 * k, t + i * 0.62, { d: 2.2 / Math.sqrt(k), v: 0.05 * g, a: 0.003, echo: 0.6 }); break;
+      case 'cheer': for (let i = 0; i < 16; i++) this.burst(t + Math.random() * 1.5, { d: 0.05, v: 0.05 + Math.random() * 0.05, f: 1300 + Math.random() * 1400, q: 1.4 }); this.seq([74, 78, 81, 86], 0.1, { d: 0.8, v: 0.05, type: 'triangle', echo: 0.6 }); break;
+      case 'bday': [[67, 0], [67, 0.28], [69, 0.42], [67, 0.84], [72, 1.26], [71, 1.68]].forEach(([n, at]) => this.tone(mtof(n), t + at, { d: 0.5, v: 0.06, a: 0.01, type: 'triangle', echo: 0.4 })); break;
+      case 'horn': for (const [n, at, d] of [[57, 0, 0.16], [57, 0.24, 0.42]]) for (const k of [0, 4]) this.tone(mtof(n + k), t + at, { d, v: 0.05, a: 0.02, type: 'sawtooth', cut: 1100, echo: 0.25 }); break;
+      case 'jet': this.burst(t, { d: 3.6, v: 0.34 * v, f: 1500, to: 500, a: 0.35, q: 0.5 }); this.burst(t, { d: 3.2, v: 0.3 * v, f: 240, to: 90, type: 'lowpass', a: 0.2 }); break;
       case 'signal': for (let i = 0; i < 3; i++) this.seq2(t + i * 0.52, [81, 88], 0.09); this.seq2(t + 1.7, [74, 78, 81, 86], 0.16); break;
       case 'coin': this.seq([88, 93], 0.07, { d: 0.5, v: 0.05, type: 'triangle', echo: 0.35 }); break;
       case 'freight': this.burst(t, { d: 3.4, v: 0.24, f: 700, to: 150, type: 'lowpass', a: 1.1 }); this.tone(64, t, { d: 3.2, v: 0.11, a: 1.2, to: 44, type: 'triangle' }); break;

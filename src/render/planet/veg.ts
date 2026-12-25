@@ -66,7 +66,7 @@ function bush(): G { const g = new G(), c = new THREE.Vector3(0, 0.1, 0); [[0, 0
 
 const VERT = /* glsl */ `
 attribute vec3 iPos; attribute vec3 iData; attribute vec2 tint; varying vec3 vTint;
-uniform float uTime, uWind, uDist, uWave, uBloom, uSnow, uLeaf, uPetal; uniform vec3 uGrassA, uGrassB, uForest, uWaveDir; uniform vec3 uFlower[4]; uniform vec4 uKind;
+uniform float uTime, uWind, uDist, uWave, uBloom, uSnow, uPole, uLeaf, uPetal; uniform vec3 uGrassA, uGrassB, uForest, uWaveDir; uniform vec3 uFlower[4]; uniform vec4 uKind;
 ${GLSL_CELLS}
 float vh(float n) { return fract(sin(n * 91.345) * 47453.5453); }
 vec3 vegPos(vec3 p, out vec3 nn, vec3 nIn) {
@@ -92,7 +92,7 @@ const COLOR = /* glsl */ `
     lf = mix(lf, mix(vec3(0.9, 0.5, 0.62), vec3(0.95, 0.86, 0.9), k), uPetal * tree * (1.0 - pine) * step(0.62, vh(s + 0.91)) * 0.85);
     vec3 tr = vec3(0.115, 0.062, 0.035);
     vTint = (tint.x < 0.5 ? lf : tint.x < 1.5 ? tr : uFlower[int(floor(iData.z * 3.99))] * 0.92) * tint.y;
-    vTint = mix(vTint, vec3(0.82, 0.9, 0.98), uSnow * smoothstep(0.55, 1.1, tint.y + (vh(s + 0.5) - 0.5) * 0.3) * 0.86); }`;
+    vTint = mix(vTint, vec3(0.82, 0.9, 0.98), max(uSnow, smoothstep(uPole, uPole + 0.05, abs(normalize(iPos).y))) * smoothstep(0.55, 1.1, tint.y + (vh(s + 0.5) - 0.5) * 0.3) * 0.86); }`;
 
 interface Batch { ch: Chunk; made: boolean; mesh: Partial<Record<Kind, THREE.Mesh>>; count: Partial<Record<Kind, number>>; order: number }
 
@@ -100,13 +100,14 @@ interface Batch { ch: Chunk; made: boolean; mesh: Partial<Record<Kind, THREE.Mes
 export class Vegetation {
   readonly group = new THREE.Group();
   density = 1;
+  /** Células com árvore ou arbusto alto: servem para saber se algo está atrás de uma copa. */ readonly woods = new Set<number>();
   private batches: Batch[]; private hi: Partial<Record<Kind, G>> = {}; private lo: Partial<Record<Kind, G>> = {};
   private mats = {} as Record<Kind, THREE.Material>; private depth = {} as Record<Kind, THREE.Material>;
   private kinds = {} as Record<Kind, { value: THREE.Vector4 }>;
   private lodHi = true; private lifeMax: Float32Array; private ver = -1; private bloom = { value: 0 };
   private base: Record<string, THREE.InstancedBufferGeometry> = {};
   constructor(private sim: Sim) {
-    const { chunks } = chunkLayout(sim.planet.grid);
+    const { chunks } = chunkLayout(sim.planet.grid); this.was = Float32Array.from(sim.planet.h); this.wet = Uint8Array.from(sim.planet.h, (_, c) => +(sim.planet.finalDepth(c) > -0.2));
     this.batches = chunks.map((ch) => ({ ch, made: false, mesh: {}, count: {}, order: 0 })); this.lifeMax = new Float32Array(chunks.length);
     this.hi = { grass: tuft(9, 0.52, 0.55, 0.045), flower: tuft(6, 0.4, 0.4, 0.035, 5), field: tuft(6, 0.44, 0.52, 0.03, 6, 0.11), shrub: bush(), leaf: broadleaf(true), pine: conifer(true), reed: tuft(8, 1.15, 0.34, 0.04) };
     this.lo = { ...this.hi, leaf: broadleaf(false), pine: conifer(false) };
@@ -122,6 +123,10 @@ export class Vegetation {
       this.depth[k] = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), { uniforms: { uKind, uBloom }, vPars: VERT, vMain: 'vec3 vegN; transformed = vegPos(position, vegN, vec3(0.0, 1.0, 0.0));', key: 'vegDepth' });
     }
   }
+  private was: Float32Array;
+  /** Obras de terra: as plantas dos pedaços que mudaram são refeitas no chão novo. */
+  redo() { const P = this.sim.planet; for (const b of this.batches) { let ch = false; for (const c of b.ch.own) if (Math.abs(this.was[c] - P.h[c]) > 0.03 || (P.finalDepth(c) > -0.2) !== !!this.wet[c]) { ch = true; this.was[c] = P.h[c]; this.wet[c] = +(P.finalDepth(c) > -0.2); } if (!ch || !b.made) continue; for (const m of Object.values(b.mesh)) { this.group.remove(m); m.geometry.dispose(); } b.mesh = {}; b.made = false; } }
+  private wet: Uint8Array;
   private make(b: Batch) {
     b.made = true; const P = this.sim.planet, g = P.grid, id = this.batches.indexOf(b);
     const lists: Record<Kind, number[]> = { grass: [], flower: [], field: [], shrub: [], leaf: [], pine: [], reed: [] };
@@ -142,7 +147,7 @@ export class Vegetation {
           const fx = y * ez - z * ey, fy = z * ex - x * ez, fz = x * ey - y * ex;
           let dx = x + (ex * u + fx * v) / R, dy = y + (ey * u + fy * v) / R, dz = z + (ez * u + fz * v) / R; const q = Math.hypot(dx, dy, dz); dx /= q; dy /= q; dz /= q;
           const r = R + P.heightAt({ x: dx, y: dy, z: dz }) - 0.03;
-          const h1 = hash01(c, i * 23 + 11); lists[k].push(dx * r, dy * r, dz * r, c, h1, k === 'field' && hash01(c, i * 29 + 3) < 0.8 ? mc : hash01(c, i * 37 + 9));
+          if (k === 'leaf' || k === 'pine') this.woods.add(c); const h1 = hash01(c, i * 23 + 11); lists[k].push(dx * r, dy * r, dz * r, c, h1, k === 'field' && hash01(c, i * 29 + 3) < 0.8 ? mc : hash01(c, i * 37 + 9));
         }
       }
     }

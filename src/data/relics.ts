@@ -1,10 +1,10 @@
 import type { CampaignId } from './campaigns/types';
 import type { MultKey } from './techs';
 
-export type SetId = 'ruins' | 'isles' | 'fire' | 'sea' | 'kids' | 'orbit' | 'ours' | 'myth' | 'heaven' | 'deep' | 'vault' | 'worlds';
+export type SetId = 'ruins' | 'isles' | 'fire' | 'sea' | 'kids' | 'orbit' | 'ours' | 'myth' | 'heaven' | 'deep' | 'vault' | 'worlds' | 'bones' | 'road' | 'kin';
 /** Desenho da peça no museu. */
 export type RelicArt = 'boots' | 'jar' | 'lamp' | 'paper' | 'disc' | 'eye' | 'model' | 'medal' | 'cup' | 'radio' | 'cards' | 'key' | 'plant' | 'bubble' | 'ticket' | 'drawing' | 'tape' | 'lever' | 'coil' | 'toy' | 'pot' | 'net' | 'book' | 'wheel' | 'bench' | 'stone' | 'glass' | 'bottle' | 'compass' | 'shell' | 'marble' | 'button' | 'feather' | 'glove' | 'camera' | 'flask' | 'plate' | 'cloth' | 'wheat' | 'shoe' | 'flower' | 'pin' | 'helmet'
-  | 'moonrock' | 'comet' | 'chart' | 'bell' | 'clock' | 'die' | 'prism' | 'flute' | 'lens' | 'scarf';
+  | 'moonrock' | 'comet' | 'chart' | 'bell' | 'clock' | 'die' | 'prism' | 'flute' | 'lens' | 'scarf' | 'dodo' | 'trike' | 'mammoth' | 'glypto' | 'crest' | 'trilo' | 'ring' | 'needle' | 'gavel' | 'candle' | 'stake' | 'plaque';
 export interface SetDef { id: SetId; name: string; icon: string; color: string; from: string; bonus: { k: MultKey; v: number; text: string } }
 
 /** Coleções. Completar uma, com o museu aberto, dá o bônus para sempre. */
@@ -20,6 +20,9 @@ export const SETS: SetDef[] = [
   { id: 'heaven', name: 'Lua, cometa e estrelas', icon: 'moon', color: '#cfe0ff', from: 'Vá à lua, alcance o cometa e complete a carta do céu', bonus: { k: 'research', v: 1.15, text: 'Pesquisas mais 15% rápidas' } },
   { id: 'deep', name: 'A cidade do fundo', icon: 'sub', color: '#4fc3d9', from: 'Mergulhe com o submarino', bonus: { k: 'carry', v: 1.2, text: 'Cada pessoa carrega 20% mais' } },
   { id: 'vault', name: 'Salas seladas', icon: 'lock', color: '#d9b36a', from: 'Resolva os enigmas das portas antigas', bonus: { k: 'speed', v: 1.12, text: 'Máquinas 12% mais rápidas' } },
+  { id: 'bones', name: 'Antes de todo mundo', icon: 'bone', color: '#e6d3ac', from: 'Complete esqueletos de fósseis', bonus: { k: 'crop', v: 1.12, text: 'Colheitas mais 12% maiores' } },
+  { id: 'road', name: 'Fim da estrada', icon: 'jeep', color: '#ffab5e', from: 'Explore o mundo com o jipe e pise nos polos', bonus: { k: 'gather', v: 1.12, text: 'Coleta mais 12% rápida' } },
+  { id: 'kin', name: 'Gente da vila', icon: 'heart', color: '#ffb3c8', from: 'Festeje, ensine, vote e vista-se', bonus: { k: 'rest', v: 1.12, text: 'Descanso mais 12% rápido' } },
   { id: 'worlds', name: 'Cartas de longe', icon: 'dish', color: '#ff9d8a', from: 'Vire aliada das outras colônias', bonus: { k: 'build', v: 1.1, text: 'Obras mais 10% rápidas' } },
 ];
 export const SET = Object.fromEntries(SETS.map((s) => [s.id, s])) as Record<SetId, SetDef>;
@@ -132,6 +135,28 @@ export const RELICS: RelicDef[] = [
   { id: 'v_prism', set: 'vault', name: 'Prisma do corredor', art: 'prism', c: '#bfe6ff', text: 'Às quatro da tarde, joga um arco-íris no teto do museu. Os horários de visita mudaram por causa dele.', how: 'Abra por inteiro a terceira sala selada.' },
   { id: 'v_flute', set: 'vault', name: 'Flauta de pedra', art: 'flute', c: '#a9b8a0', text: 'Toca as cinco notas da porta e mais uma, que nenhuma porta usava. É a mais bonita.', how: 'Abra por inteiro a sala selada mais distante.' },
   // Presentes das outras colônias
+  // Fósseis
+  { id: 'b_dodo', set: 'bones', name: 'Esqueleto de Dodô-da-campina', art: 'dodo', c: '#e6d3ac', text: 'Foi montado com a pose errada por três dias. Ninguém teve coragem de avisar, porque ele parecia feliz.', how: 'Junte os três ossos de dodô.' },
+  { id: 'b_trike', set: 'bones', name: 'Esqueleto de Tricórnio-anão', art: 'trike', c: '#d9c79a', text: 'Três chifres, dois afiados. O do meio está lascado, e a pedra lascada foi encontrada ao lado.', how: 'Junte os três ossos de tricórnio.' },
+  { id: 'b_mammoth', set: 'bones', name: 'Esqueleto de Mamute-anão', art: 'mammoth', c: '#efe2c4', text: 'As presas têm anéis, como árvore. O último é o mais largo: morreu num ano bom.', how: 'Junte os três ossos de mamute.' },
+  { id: 'b_glypto', set: 'bones', name: 'Esqueleto de Gliptodonte', art: 'glypto', c: '#d8bd90', text: 'Mil e doze pecinhas de carapaça, montadas em uma tarde pelas crianças, que não quiseram ver o manual.', how: 'Junte os três ossos de gliptodonte.' },
+  { id: 'b_crest', set: 'bones', name: 'Esqueleto de Planador-de-crista', art: 'crest', c: '#e8cfa2', text: 'Está pendurado no teto, de asas abertas. Quando venta, ele tenta.', how: 'Junte os três ossos de planador.' },
+  { id: 'b_trilo', set: 'bones', name: 'Trilobita-azul em pedra', art: 'trilo', c: '#8fb6e8', text: 'Os olhos ainda são de cristal. A impressão de estar sendo observado é geral e, segundo a equipe, correta.', how: 'Junte as três partes da trilobita.' },
+  // Fim da estrada
+  { id: 't_north', set: 'road', name: 'Lasca da estaca do norte', art: 'stake', c: '#ff8a7a', text: 'Todos os caminhos partindo dela vão para o sul. É a única peça do museu que não dá para expor virada para o norte.', how: 'Chegue ao Polo Norte.' },
+  { id: 't_south', set: 'road', name: 'Lasca da estaca do sul', art: 'stake', c: '#7fc8ff', text: 'Fica na mesma vitrine da outra. São os dois objetos mais distantes do mundo, a um palmo um do outro.', how: 'Chegue ao Polo Sul.' },
+  { id: 't_horse', set: 'road', name: 'Cavalinho de carrossel', art: 'toy', c: '#ff9cc2', text: 'Perdeu a cor de um lado só, o lado da rua. Do outro ainda é azul.', how: 'Achado em expedições do jipe.' },
+  { id: 't_plate', set: 'road', name: 'Placa das três cidades', art: 'plaque', c: '#8fc27a', text: 'Aponta para três lugares que não existem mais. Alguém pendurou uma quarta plaquinha: “aqui”.', how: 'Achado em expedições do jipe.' },
+  { id: 't_case', set: 'road', name: 'Maleta com alça de couro', art: 'camera', c: '#b98a5e', text: 'Tinha uma muda de roupa, uma escova e um bilhete de trem para o dia seguinte ao fim do mundo.', how: 'Achado em expedições do jipe.' },
+  { id: 't_chair', set: 'road', name: 'Cadeira que esperava', art: 'bench', c: '#c9b28a', text: 'Estava virada para a porta. No museu, também está.', how: 'Achado em expedições do jipe.' },
+  // Gente da vila
+  { id: 'k_ring', set: 'kin', name: 'Aliança de arame', art: 'ring', c: '#ffd57a', text: 'Do primeiro casamento da colônia. A de verdade ficou pronta depois; esta foi a que valeu.', how: 'Celebre um casamento.' },
+  { id: 'k_candle', set: 'kin', name: 'Vela do primeiro bolo', art: 'candle', c: '#ff9cc2', text: 'Apagada na terceira tentativa. O pedido continua em segredo, apesar de muita insistência.', how: 'Comemore um aniversário com bolo.' },
+  { id: 'k_needle', set: 'kin', name: 'Agulha número um', art: 'needle', c: '#cfd6e2', text: 'Costurou a primeira roupa que ninguém precisava, só queria.', how: 'Faça uma roupa no Ateliê.' },
+  { id: 'k_apron', set: 'kin', name: 'Diploma de papelão', art: 'paper', c: '#c9a06a', text: '“Sabe tudo o que eu sei, e mais o que descobriu sem me contar.” Assinado por mestre e aprendiz.', how: 'Forme alguém: mestre e aprendiz.' },
+  { id: 'k_gavel', set: 'kin', name: 'Colher de pau do Conselho', art: 'gavel', c: '#b98a5e', text: 'Na falta de martelo, a primeira assembleia foi aberta com ela. A sopa atrasou.', how: 'Decida uma assembleia.' },
+  { id: 'y_baby', set: 'kin', name: 'Sapatinho lunar', art: 'shoe', c: '#dfe8ff', text: 'Tem sola de chumbo, para o primeiro passo não virar um voo.', how: 'Receba um bebê nascido na lua.' },
+  { id: 'k_guide', set: 'kin', name: 'Guia encadernado', art: 'book', c: '#7cc95a', text: 'Todas as páginas, todas as fotos, nenhuma espécie faltando. A capa ficou para a última que voltou.', how: 'Complete os quatro capítulos do guia.' },
   { id: 'w_eden', set: 'worlds', not: 'eden', name: 'Vaso embrulhado em jornal', art: 'pot', c: '#c0694a', text: 'O jornal é de EDEN-01 e traz a manchete "Choveu". A equipe não sabe se expõe o vaso ou o jornal. Expôs os dois.', how: 'Vire aliada de EDEN-01.' },
   { id: 'w_nexus', set: 'worlds', not: 'nexus', name: 'Botão que não se deve apertar', art: 'button', c: '#b79bff', text: 'Alguém apertou. Toca uma valsa de onze segundos. O recado era para guardar a surpresa.', how: 'Vire aliada de NEXUS-07.' },
   { id: 'w_helios', set: 'worlds', not: 'helios', name: 'Primeiro litro de ar', art: 'bottle', c: '#ffd57a', text: 'Garrafa lacrada, conteúdo invisível. O rótulo traz data, hora e a assinatura de todos que respiraram naquele dia.', how: 'Vire aliada de HELIOS-09.' },

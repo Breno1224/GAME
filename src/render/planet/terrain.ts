@@ -7,7 +7,7 @@ import { chunkLayout, facing, type Chunk } from './chunks';
 const FRAG_PARS = /* glsl */ `
 ${GLSL_NOISE}
 varying vec3 vW; varying vec3 vWN; varying vec4 vC; varying vec3 vG; varying vec4 vE;
-uniform float uSnow, uLeaf, uTime, uDist, uAlive, uContam, uWave, uStorm, uNight; uniform vec4 uLamp[2];
+uniform float uPole, uSnow, uLeaf, uTime, uDist, uAlive, uContam, uWave, uStorm, uNight; uniform vec4 uLamp[2];
 uniform vec3 uDirtA, uDirtB, uRock, uSand, uSeabed, uGrassA, uGrassB, uForest, uContamColor, uWaveDir, uDust, uTarget;
 uniform vec3 uFlower[4];
 vec3 gN; float gGrass, gCrack; vec3 gGlow;
@@ -65,6 +65,7 @@ const FRAG_COLOR = /* glsl */ `
   col *= 1.0 - 0.4 * smoothstep(0.02, 0.35, frz);
   float line = uSnow * 1.7 - 0.62 + abs(up.y) * 0.3 + smoothstep(0.5, 9.0, h) * 0.45 + (nB.r - 0.5) * 0.7 + (nC.b - 0.5) * 0.25;
   float snow = max(smoothstep(0.36, 0.6, frz + (nC.b - 0.5) * 0.3 + (nB.r - 0.5) * 0.2), smoothstep(0.3, 0.62, line) * smoothstep(0.0, 0.12, uSnow) * (1.0 - wet * 0.8));
+  float pole = smoothstep(uPole - 0.012, uPole + 0.05, abs(up.y) + (nB.r - 0.5) * 0.075 + (nC.b - 0.5) * 0.03 + smoothstep(1.0, 9.0, h) * 0.02); snow = max(snow, pole * (1.0 - wet * 0.7 * (1.0 - pole)));
   snow *= 1.0 - smoothstep(0.35, 0.95, vE.b + (nB.r - 0.5) * 0.5) * 0.85;
   snow *= (1.0 - smoothstep(0.17, 0.36, slope + (nC.r - 0.5) * 0.12)) * (1.0 - smoothstep(0.02, 0.25, heat)) * (1.0 - smoothstep(0.45, 0.95, used) * 0.55);
   vec3 snowC = mix(vec3(0.60, 0.74, 0.88), vec3(0.90, 0.95, 1.0), smoothstep(0.25, 0.75, nB.r * 0.6 + nC.b * 0.5)) * (0.94 + 0.12 * nA.r);

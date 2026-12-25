@@ -26,6 +26,8 @@ import { ShipP } from './trade';
 import { MoonP } from './moon';
 import { DeepP, SubP, SubYard } from './dive';
 import { VaultP } from './vault';
+import { DigP, SpringP } from './wild';
+import { JeepP } from './roam';
 import { CometInfo } from './sky';
 import { cometName } from '../sim/systems/heavens';
 
@@ -44,6 +46,9 @@ export function ThingP({ t }: { t: Thing }) {
   if (t.k === 'sub') return <SubP />;
   if (t.k === 'deep') return <DeepP id={t.id} />;
   if (t.k === 'vault') return <VaultP id={t.id} />;
+  if (t.k === 'spring') return <SpringP id={t.id} />;
+  if (t.k === 'dig') return <DigP id={t.id} />;
+  if (t.k === 'jeep') return <JeepP />;
   if (t.k === 'comet') return <><Head pic={<Pic n="comet" c="#c9e6ff" />} title={cometName(S)} sub="Gelo e poeira mais velhos que o planeta" /><CometInfo /></>;
   return t.k === 'fall' ? <FallP i={t.id} /> : t.k === 'isle' ? <IsleP i={t.id} /> : <VolcanoP i={t.id} />;
 }

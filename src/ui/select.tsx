@@ -18,7 +18,7 @@ import { CHILD, STAGE } from '../data/people';
 import { DISEASE, DISEASES } from '../data/diseases';
 import { beds, expecting, haveChild, headcount, isAdult, isKid, person, stage, whyNoChild } from '../sim/systems/population';
 import { studyTarget } from '../sim/systems/health';
-import { STATUS, describe, effects, envFx, num, recipeOf, span, taskText } from './text';
+import { STATUS, describe, effects, envFx, listed, num, recipeOf, span, taskText } from './text';
 import { hue } from './hud';
 import { BayP, DecorP, HarborP, ThingP } from './things';
 import { PadP } from './orbit';
@@ -31,6 +31,12 @@ import { CARGO } from '../data/orbit';
 import { RelayP } from './trade';
 import { iceLock } from '../sim/systems/ice';
 import { isDecor } from '../sim/systems/decor';
+import { useState } from 'preact/hooks';
+import { away } from '../sim/systems/orbit';
+import { isBday } from '../sim/systems/family';
+import { AtelierP, BdayP, HallP, HurtBox, SoulP, WedP, anyone } from './folk';
+import { NurseryP, SourceP } from './wild';
+import { GarageP } from './roam';
 
 /** As pessoas adultas mais próximas e livres, até cinco: mais gente só se atrapalha. */
 const team = (at: { x: number; y: number; z: number }) => game.sim.adults.filter((c) => c.down <= 0 && !c.sick).sort((a, b) => +!!a.task?.order - +!!b.task?.order || angle(a.pos, at) - angle(b.pos, at)).slice(0, 5);
@@ -57,9 +63,14 @@ function restAll(cs: Colonist[]) { const S = game.sim, homes = S.s.buildings.fil
 const Hints = ({ both }: { both?: boolean }) => <p class="hints">Botão direito no terreno {both ? 'move o grupo' : 'move'}; sobre um recurso, coleta; sobre uma construção, trabalha nela. Shift enfileira.</p>;
 const Kin = ({ c, t }: { c: Colonist; t?: string }) => <button type="button" class="kin" onClick={() => { game.selectColonist(c.id); game.focus(c.pos, 24); }} data-tip={`Ver ${c.name}`}><Portrait c={c} s={32} /><small>{t ?? c.name}</small></button>;
 const Kins = ({ t, l }: { t: string; l: Colonist[] }) => (l.length ? <div class="kins"><span>{t}</span><div class="kinrow">{l.map((c) => <Kin key={c.id} c={c} />)}</div></div> : null);
+type Tab = 'now' | 'soul' | 'kin';
+const TABS: [Tab, string, string][] = [['now', 'Agora', 'target'], ['soul', 'Quem é', 'smile'], ['kin', 'Família', 'heart']];
 function One({ c }: { c: Colonist }) {
-  const S = game.sim, kg = bagKg(c.inv), max = carryKg(S, c), ef = efficiency(c), worst = (Object.keys(c.needs) as NeedKey[]).reduce((a, k) => (c.needs[k] < c.needs[a] ? k : a), 'food' as NeedKey), kid = isKid(c), adult = isAdult(c), mate = person(S, c.partner), par = (c.parents ?? []).map((p) => person(S, p)).filter((x): x is Colonist => !!x), kids = S.s.colonists.filter((x) => x.parents?.includes(c.id)), wait = expecting(S, c), no = whyNoChild(S, c), imm = DISEASES.filter((d) => c.immune[d.id]), sick = c.sick && DISEASE[c.sick.id];
-  return <><Head pic={<Portrait c={c} s={58} helmet={!S.helmetsOff} />} title={c.name} sub={adult ? c.role : STAGE[stage(c)].name} dir={c.pos} />
+  const S = game.sim, [tab, setTab] = useState<Tab>('now'), today = isBday(S, c), kg = bagKg(c.inv), max = carryKg(S, c), ef = efficiency(c), worst = (Object.keys(c.needs) as NeedKey[]).reduce((a, k) => (c.needs[k] < c.needs[a] ? k : a), 'food' as NeedKey), kid = isKid(c), adult = isAdult(c), imm = DISEASES.filter((d) => c.immune[d.id]), sick = c.sick && DISEASE[c.sick.id];
+  return <><Head pic={<Portrait c={c} s={58} helmet={!S.helmetsOff} />} title={c.name} sub={<>{adult ? c.role : STAGE[stage(c)].name}{today && <i class="bd"><Ic n="cake" s={13} /> faz aniversário hoje</i>}</>} dir={c.pos} />
+    <div class="tabs" role="tablist">{TABS.map(([k, n, ic]) => <button type="button" role="tab" aria-selected={tab === k} key={k} class={cx(tab === k && 'on')} onClick={() => setTab(k)}><Ic n={ic} s={15} />{n}</button>)}</div>
+    {tab === 'soul' && <SoulP c={c} />}{tab === 'kin' && <KinP c={c} />}{tab !== 'now' ? null : <>
+    <HurtBox c={c} rest={() => restAll([c])} />
     {!adult && <><GrowBar c={c} /><p class="desc">{STAGE[stage(c)].desc}</p></>}
     {sick && <div class="sickbox" style={{ '--c': sick.color } as never}><b><Ic n="virus" s={16} />{sick.name}</b><p>{sick.desc}</p><div class="kv"><span>Recuperação</span><Bar v={c.sick!.t / c.sick!.dur} c={sick.color} label="Recuperação" /><em>{num((c.sick!.t / c.sick!.dur) * 100)}%</em></div><Btn small kind="main" icon="cross" onClick={() => restAll([c])}>Mandar se tratar</Btn></div>}
     <div class="kv"><span>Saúde</span><Bar v={c.health / 100} c={hue(c.health / 100)} label="Saúde" /><em>{num(c.health)}%</em>{!kid && <><span data-tip={sick ? `Reduzida por: ${sick.name}` : ef < 0.98 ? `Reduzida por: ${NEED_NAMES[worst].toLowerCase()} baixa` : 'Trabalhando em ritmo pleno'}>Eficiência</span><Bar v={ef} c="#6ff0d8" label="Eficiência" /><em>{num(ef * 100)}%</em></>}</div>
@@ -67,11 +78,18 @@ function One({ c }: { c: Colonist }) {
     <h4>Atividade</h4><div class="task now"><Ic n="play" s={13} fill />{taskText(S, c)}{c.task && !kid && <Btn small icon="x" kind="ghost" tip="Interromper tarefa" onClick={() => { S.drop(c); game.ui(); }} />}</div>
     {c.queue.map((t, i) => <div class="task" key={i}><em>{i + 1}</em>{describe(S, t)}<Btn small icon="up" kind="ghost" disabled={!i} tip="Fazer antes" onClick={() => { c.queue.splice(i - 1, 0, c.queue.splice(i, 1)[0]); game.ui(); }} /><Btn small icon="x" kind="ghost" tip="Remover da fila" onClick={() => { c.queue.splice(i, 1); game.ui(); }} /></div>)}
     <div class="row"><Btn small icon="moon" onClick={() => restAll([c])}>Descansar</Btn>{!kid && <Btn small icon="leaf" tip="Planta uma muda onde você clicar" onClick={() => { game.mode = { k: 'plant' }; game.ui(); }}>Plantar</Btn>}{!kid && <Btn small icon="sliders" onClick={() => game.toggle('work')}>Prioridades</Btn>}</div>
-    <h4>Família</h4>{mate || par.length || kids.length ? <><Kins t="Par" l={mate ? [mate] : []} /><Kins t="Nasceu de" l={par} /><Kins t={kids.length > 1 ? 'Filhos' : 'Filho'} l={kids} /></> : <Empty>{adult ? 'Ainda sem família aqui' : ''}</Empty>}
-    {adult && (wait ? <><p class="line"><span><Ic n="baby" s={15} /> Bebê a caminho</span><b>{span(CHILD.wait - wait.t)}</b></p><Bar v={wait.t / CHILD.wait} c="#ff9cc2" label="Espera" /></> : mate ? <div class="row"><Btn small kind={no ? undefined : 'main'} icon="baby" disabled={!!no} tip={no} onClick={() => { haveChild(S, c); game.ui(); }}>Ter um filho <Cost bag={CHILD.cost} stock={S.s.stock} s={14} /></Btn>{no && <small class="lim">{no}</small>}</div> : <div class="row"><Btn small icon="heart" onClick={() => game.toggle('people')}>Formar família</Btn></div>)}
     <h4>Imunidade</h4>{imm.length ? <p class="tags">{imm.map((d) => <i key={d.id}>{d.name}: {c.immune[d.id] === 'born' ? 'de nascença' : 'vacina'}</i>)}</p> : <Empty>Nenhuma ainda</Empty>}
     {(!kid || bagN(c.inv) > 0) && <><h4>Inventário <em>{num(kg, 1)} / {num(max)} kg</em></h4>{bagN(c.inv) ? <div class="slots">{E<ResId>(c.inv).filter(([, n]) => n > 0).map(([r, n]) => <span key={r} class="slot" data-tip={`${RESOURCES[r].name}\n${num(n * RESOURCES[r].kg, 1)} kg`}><Res id={r} s={26} /><b>{num(n)}</b></span>)}</div> : <Empty>Mãos livres</Empty>}</>}
-    {!kid && <><h4>Habilidades</h4><div class="skills">{(Object.keys(SKILL_NAMES) as SkillKey[]).map((k) => { const l = S.skillLevel(c, k); return <span key={k} data-tip={`Velocidade ${num(S.skill(c, k) * 100)}%`}>{SKILL_NAMES[k]}<i>{[1, 2, 3, 4, 5].map((n) => <u key={n} class={n <= l ? 'on' : ''} />)}</i></span>; })}</div><Hints /></>}</>;
+    {!kid && <><h4>Habilidades</h4><div class="skills">{(Object.keys(SKILL_NAMES) as SkillKey[]).map((k) => { const l = S.skillLevel(c, k); return <span key={k} data-tip={`Velocidade ${num(S.skill(c, k) * 100)}%`}>{SKILL_NAMES[k]}<i>{[1, 2, 3, 4, 5].map((n) => <u key={n} class={n <= l ? 'on' : ''} />)}</i></span>; })}</div><Hints /></>}</>}</>;
+}
+/** Aniversário, par, filhos e casamento. */
+function KinP({ c }: { c: Colonist }) {
+  const S = game.sim, adult = isAdult(c), mate = anyone(c.partner), par = (c.parents ?? []).map((p) => anyone(p)).filter((x): x is Colonist => !!x), kids = [...S.s.colonists, ...away(S)].filter((x) => x.parents?.includes(c.id)), wait = expecting(S, c), no = whyNoChild(S, c);
+  return <><BdayP c={c} />
+    <h4>Família</h4>{mate || par.length || kids.length ? <><Kins t="Par" l={mate ? [mate] : []} /><Kins t="Nasceu de" l={par} /><Kins t={kids.length > 1 ? 'Filhos' : 'Filho'} l={kids} /></> : <Empty>{adult ? 'Ainda sem família aqui' : ''}</Empty>}
+    {adult && (wait ? <><p class="line"><span><Ic n="baby" s={15} /> Bebê a caminho</span><b>{span(CHILD.wait - wait.t)}</b></p><Bar v={wait.t / CHILD.wait} c="#ff9cc2" label="Espera" /></> : mate ? <div class="row"><Btn small kind={no ? undefined : 'main'} icon="baby" disabled={!!no} tip={no} onClick={() => { haveChild(S, c); game.ui(); }}>Ter um filho <Cost bag={CHILD.cost} stock={S.s.stock} s={14} /></Btn>{no && <small class="lim">{no}</small>}</div> : <div class="row"><Btn small icon="heart" onClick={() => game.toggle('people')}>Formar família</Btn></div>)}
+    {mate && adult && <WedP c={c} />}{c.moonborn && <p class="tags"><i><Ic n="moon" s={13} /> Nasceu na lua</i></p>}
+    <div class="row"><Btn small icon="cake" onClick={() => game.toggle('family')}>Álbum da família</Btn>{stage(c) !== 'baby' && <Btn small icon="shirt" onClick={() => { game.focusWho = c.id; game.toggle('wear'); }}>Roupas</Btn>}</div></>;
 }
 /** Quem mora aqui e o que ainda cabe. */
 function HomeP({ b }: { b: Building }) {
@@ -80,7 +98,7 @@ function HomeP({ b }: { b: Building }) {
 }
 function MedP({ b }: { b: Building }) {
   const S = game.sim, id = studyTarget(S), H = S.s.health, who = S.s.colonists.filter((c) => c.task?.kind === 'study' && c.task.b === b.id), inn = S.s.colonists.filter((c) => c.inside > 0 && c.task?.b === b.id && c.task.kind === 'care');
-  return <>{id ? <><h4>Estudo</h4><div class="kv"><span>{DISEASE[id].name}</span><Bar v={H.dis[id].study} c="#8f7bff" label="Estudo" /><em>{num(H.dis[id].study * 100)}%</em></div><p class="mut">{who.length ? `${who.map((c) => c.name).join(' e ')} na bancada` : 'Ninguém na bancada agora'}</p><div class="row"><Btn small icon="lab" onClick={() => { for (const c of game.workers(b.dir)) S.order(c, { kind: 'study', b: b.id }); game.ui(); }}>Mandar estudar</Btn></div></> : <p class="mut">{DISEASES.some((d) => H.dis[d.id].seen) ? 'Todas as doenças conhecidas já foram estudadas.' : 'Nenhuma doença registrada. Quando alguém adoecer, o estudo começa aqui.'}</p>}
+  return <>{id ? <><h4>Estudo</h4><div class="kv"><span>{DISEASE[id].name}</span><Bar v={H.dis[id].study} c="#8f7bff" label="Estudo" /><em>{num(H.dis[id].study * 100)}%</em></div><p class="mut">{who.length ? `${listed(who.map((c) => c.name))} na bancada` : 'Ninguém na bancada agora'}</p><div class="row"><Btn small icon="lab" onClick={() => { for (const c of game.workers(b.dir)) S.order(c, { kind: 'study', b: b.id }); game.ui(); }}>Mandar estudar</Btn></div></> : <p class="mut">{DISEASES.some((d) => H.dis[d.id].seen) ? 'Todas as doenças conhecidas já foram estudadas.' : 'Nenhuma doença registrada. Quando alguém adoecer, o estudo começa aqui.'}</p>}
     {inn.length > 0 && <><h4>Em tratamento</h4><div class="kinrow">{inn.map((c) => <Kin key={c.id} c={c} t={c.sick ? `${num((c.sick.t / c.sick.dur) * 100)}%` : 'Repouso'} />)}</div></>}<div class="row"><Btn small icon="cross" onClick={() => game.toggle('health')}>Doenças e vacinas</Btn></div></>;
 }
 
@@ -100,7 +118,7 @@ function BuildingP({ b }: { b: Building }) {
       <div class="kv"><span>Estrutura</span><Bar v={b.hp / 100} c={hue(b.hp / 100)} label="Estrutura" /><em>{num(b.hp)}%</em>{d.storeKJ && net ? <><span>Carga da rede</span><Bar v={net.stored / Math.max(1, net.cap)} c="#ffd166" label="Carga" /><em>{num(net.stored)} kJ</em></> : null}</div>
       {(d.use || d.gen) && <div class="stats">{d.gen ? <span><Ic n="bolt" s={15} />Gera <b>{num(gen, 1)} kW</b></span> : <span><Ic n="bolt" s={15} />Consome <b>{num(use, 1)} kW</b><small>máx. {num((d.use ?? 0) * levelPower(b.level), 1)}</small></span>}{net ? <span>Rede <b>{num(net.supply)} / {num(net.demand)} kW</b></span> : <span class="bad">Fora da rede</span>}</div>}
       {d.fuel && <p class="line"><span>Combustível</span><IO bag={b.in} /></p>}
-      {d.beds && <HomeP b={b} />}{b.type === 'medlab' && <MedP b={b} />}{b.type === 'harbor' && <HarborP b={b} />}{b.type === 'robotBay' && <BayP />}{isDecor(b.type) && <DecorP />}{b.type === 'launchPad' && <PadP />}{b.type === 'museum' && <MuseumP />}{isTurbine(b.type) && <WindP b={b} />}{(b.type === 'hydro' || b.type === 'waterWheel') && <WaterP b={b} />}{b.type === 'hive' && <HiveP b={b} />}{b.type === 'balloonPad' && <FieldP b={b} />}{b.type === 'cableStation' && <StationP b={b} />}{b.type === 'antenna' && <AntennaP />}{b.type === 'banner' && <FlagP />}{b.type === 'relay' && <RelayP />}{b.type === 'observatory' && <div class="row"><Btn small kind="main" icon="telescope" onClick={() => game.toggle('sky')}>Olhar o céu</Btn></div>}
+      {d.beds && <HomeP b={b} />}{b.type === 'medlab' && <MedP b={b} />}{b.type === 'harbor' && <HarborP b={b} />}{b.type === 'robotBay' && <BayP />}{isDecor(b.type) && <DecorP />}{b.type === 'launchPad' && <PadP />}{b.type === 'museum' && <MuseumP />}{isTurbine(b.type) && <WindP b={b} />}{(b.type === 'hydro' || b.type === 'waterWheel') && <WaterP b={b} />}{b.type === 'hive' && <HiveP b={b} />}{b.type === 'balloonPad' && <FieldP b={b} />}{b.type === 'cableStation' && <StationP b={b} />}{b.type === 'antenna' && <AntennaP />}{b.type === 'banner' && <FlagP />}{b.type === 'relay' && <RelayP />}{b.type === 'atelier' && <AtelierP />}{b.type === 'viveiro' && <NurseryP />}{b.type === 'garage' && <GarageP />}{b.type === 'hall' && <HallP />}{(b.type === 'geyserPlant' || b.type === 'bath') && <SourceP b={b} />}{b.type === 'observatory' && <div class="row"><Btn small kind="main" icon="telescope" onClick={() => game.toggle('sky')}>Olhar o céu</Btn></div>}
       {b.type === 'planetCore' && <CoreP />}
       {recs.length > 0 && b.type !== 'planetCore' && <><h4>{b.type === 'medlab' ? 'Vacinas' : recs.length > 1 ? 'Produção' : 'Processo'}</h4><div class="recipes">{recs.map((r) => <RecipeRow key={r.id} b={b} r={r} />)}{locked.map((r) => <div key={r.id} class="recipe lock"><b>{r.name}</b><em><Ic n="lock" s={12} />{r.tech ? TECHS[r.tech].name : ''}</em></div>)}</div>
         {rc && b.type !== 'field' && <div class="kv"><span>Ciclo</span><Bar v={b.busy ? b.cycle : 0} c="#6ff0d8" label="Ciclo" /><em>{num(b.run * 100)}%</em></div>}
@@ -144,5 +162,5 @@ function Poi({ id }: { id: string }) {
   const S = game.sim, p = S.planet.pois.find((q) => q.def.id === id)!, st = S.s.pois[id], ice = st === 'done' ? null : iceLock(S, id), fire = S.s.buildings.find((b) => b.type === 'brazier' && angle(b.dir, p.dir) * R < 20), going = S.s.colonists.filter((c) => c.task?.poi === id || c.queue.some((t) => t.poi === id));
   return <><Head pic={<span class="npic"><Ic n={st === 'done' ? 'check' : 'target'} s={34} /></span>} title={st === 'signal' ? 'Sinal desconhecido' : p.def.name} sub={st === 'done' ? 'Explorado' : st === 'known' ? 'Localizado, ainda não explorado' : 'Origem não identificada'} dir={p.dir} />
     {st === 'done' ? <>{S.s.logs.filter((l) => l.poi === id).map((l) => <blockquote key={l.title}><b>{l.title}</b><small>{l.author}</small><p>{l.text}</p></blockquote>)}</> : <><p class="desc">{st === 'signal' ? 'Uma transmissão fraca se repete neste ponto. Alguém precisa ir até lá.' : 'Pode conter registros, peças e projetos de tecnologia.'}</p>{ice && <><p class="why warn">{ice}</p>{fire ? <p class="why">{fire.state === 'site' ? 'Braseiro em obra ao lado do local.' : (fire.warm ?? 0) > 0.05 ? 'O braseiro ao lado está derretendo o gelo. Falta pouco.' : 'Há um braseiro ao lado: falta abastecer com madeira ou carvão.'}</p> : <div class="row"><Btn small kind="main" icon="fire" onClick={() => { game.startBuild('brazier'); game.focus(p.dir, 46); }}>Acender um braseiro aqui</Btn></div>}</>}{p.def.hazard ? <p class="why warn">Área perigosa: quem entra perde saúde enquanto investiga.</p> : null}<p class="line"><span>Tempo no local</span><b>{span(p.def.time)}</b></p>
-      {ice ? null : going.length ? <p class="why">{going.map((c) => c.name).join(' e ')} a caminho</p> : <div class="row">{(game.colonists.size ? game.workers() : team(p.dir)).slice(0, 4).map((c) => <Btn small key={c.id} kind="main" icon="flag" disabled={c.down > 0} onClick={() => game.explore(id, [c])}>Enviar {c.name}</Btn>)}</div>}</>}</>;
+      {ice ? null : going.length ? <p class="why">{listed(going.map((c) => c.name))} a caminho</p> : <div class="row">{(game.colonists.size ? game.workers() : team(p.dir)).slice(0, 4).map((c) => <Btn small key={c.id} kind="main" icon="flag" disabled={c.down > 0} onClick={() => game.explore(id, [c])}>Enviar {c.name}</Btn>)}</div>}</>}</>;
 }

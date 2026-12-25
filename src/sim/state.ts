@@ -14,12 +14,20 @@ import type { LivingSeason } from '../data/seasons';
 import type { MenuId, ShowId } from '../data/feasts';
 import type { MoonMod } from '../data/moon';
 import type { PuzzleS } from './puzzles';
+import type { DreamId, LikeId, TraitId } from '../data/traits';
+import type { Fit } from '../data/clothes';
+import type { PlaceId } from '../data/family';
+import type { NestKey, SpId } from '../data/fossils';
+import type { KitId, RegionId } from '../data/jeep';
+import type { DomeId } from '../data/mooncity';
+import type { ShapeKind } from '../data/shape';
+import type { MultKey } from '../data/techs';
 
 export type JobCat = 'build' | 'haul' | 'craft' | 'research' | 'farm' | 'gather' | 'repair' | 'health';
 export const JOB_NAMES: Record<JobCat, string> = {
   build: 'Construir', haul: 'Transportar', craft: 'Operar oficina', research: 'Pesquisar', farm: 'Cultivar', gather: 'Coletar', repair: 'Reparar', health: 'Cuidar da saúde',
 };
-export type TaskKind = 'move' | 'gather' | 'build' | 'haul' | 'collect' | 'operate' | 'research' | 'repair' | 'explore' | 'plant' | 'care' | 'deposit' | 'study' | 'vaccine' | 'play' | 'pickup' | 'stroll' | 'charge' | 'fly' | 'greet' | 'party' | 'dive' | 'enter';
+export type TaskKind = 'move' | 'gather' | 'build' | 'haul' | 'collect' | 'operate' | 'research' | 'repair' | 'explore' | 'plant' | 'care' | 'deposit' | 'study' | 'vaccine' | 'play' | 'pickup' | 'stroll' | 'charge' | 'fly' | 'greet' | 'party' | 'dive' | 'enter' | 'chat' | 'lesson' | 'attend' | 'sew' | 'dress' | 'excavate' | 'fossil' | 'shape' | 'trip' | 'soak';
 
 export interface Task {
   kind: TaskKind;
@@ -28,6 +36,8 @@ export interface Task {
   bag?: Bag;
   /** Duração e jeito de brincar. */
   dur?: number; how?: Colonist['anim'];
+  /** Com quem é a conversa ou a aula, e o assunto. */
+  who?: string; topic?: string;
   phase: number; t: number;
   /** Ordem direta do jogador: tem precedência e repete até o fim. */
   order?: boolean;
@@ -59,7 +69,7 @@ export interface Colonist {
   prio: Record<JobCat, number>;
   xp: Record<SkillKey, number>;
   /** Animação corrente, lida pelo visual. */
-  anim: 'idle' | 'walk' | 'chop' | 'mine' | 'dig' | 'build' | 'work' | 'plant' | 'carry' | 'rest' | 'down' | 'inspect' | 'jump' | 'ball' | 'sit' | 'crawl' | 'pick' | 'wave' | 'dance';
+  anim: 'idle' | 'walk' | 'chop' | 'mine' | 'dig' | 'build' | 'work' | 'plant' | 'carry' | 'rest' | 'down' | 'inspect' | 'jump' | 'ball' | 'sit' | 'crawl' | 'pick' | 'wave' | 'dance' | 'talk' | 'clap' | 'soak';
   inside: number;
   down: number;
   idle: number;
@@ -75,6 +85,22 @@ export interface Colonist {
   sweet?: number;
   /** Quantas vezes já voltou do espaço. */
   flights?: number;
+  /** Jeito de ser, gostos e sonho; o que já fez na vida (para os sonhos) e a hora da última conversa. */
+  soul?: Soul; did?: Partial<Record<DreamId, number>>; talk?: number;
+  /** Quanto rende agora por estar perto de quem gosta. */
+  pal?: number;
+  /** Aprendiz: com quem aprende, o quê e quando foi a última aula. `near` diz se o mestre está por perto. */
+  mentor?: { id: string; k: SkillKey; t: number; near?: boolean };
+  /** Aprendizes que já formou. */
+  taught?: number;
+  /** Idade em anos e dia do próximo aniversário; até quando dura a alegria de uma comemoração. */
+  years?: number; bday?: number; joy?: number;
+  /** Dia do último presente e hora em que aceita outro banho nas termas. */
+  gift?: number; bath?: number;
+  /** Casou com festa; nasceu na lua. */
+  wed?: boolean; moonborn?: boolean;
+  /** Machucado de viagem: atrapalha até sarar. */
+  hurt?: { id: string; t: number; dur: number } | null;
   // transitório
   path?: V3[] | null; pathKey?: string; navV?: number; retry?: number;
 }
@@ -142,12 +168,14 @@ export interface FeastS {
 export interface HeavenS { stars: Record<number, string>; found: string[]; own: { id: number; name: string; lines: [number, number][] }[]; moon: string; comet: string; pet: number }
 export interface CometS { n: number; at: number; got: number; told: number; probe: { t: number; q: number } | null }
 /** Alguém andando na lua: direção no referencial dela, lugar escolhido e o que leva na mochila. */
-export interface MoonMan { id: string; d: V3; fwd: V3; ph: 'idle' | 'go' | 'work' | 'back'; site: string | null; t: number; bag: Bag }
+export interface MoonMan { id: string; d: V3; fwd: V3; ph: 'idle' | 'go' | 'work' | 'back'; site: string | null; t: number; bag: Bag; /** Passeio e obra na cidade lunar. */ walk?: boolean; act?: 'build'; wait?: number; to?: V3 }
+/** Cidade na lua: kits de cúpula à espera e o que há em cada terreno (`p` de 0 a 1). */
+export interface CityS { kits: number; slots: ({ k: DomeId; p: number } | null)[]; t: number; lit: number; babies: number; rank: number }
 export interface MoonS {
   crew: Colonist[]; men: MoonMan[]; mods: MoonMod[]; air: number; hold: Bag;
   /** Selenita que resta em cada veio e lugares já visitados. */
   left: Record<string, number>; done: string[];
-  ship: { t: number; crew: Colonist[]; mod?: MoonMod } | null; landed: boolean; low?: boolean; td: number; tg: number;
+  ship: { t: number; crew: Colonist[]; mod?: MoonMod | 'moonkit' } | null; city: CityS; landed: boolean; low?: boolean; td: number; tg: number;
 }
 /** O que sabemos de outra colônia: amizade, variação de preço, vendas do dia e o pedido em aberto. */
 export interface ContactS { known: boolean; rep: number; drift: Bag; sold: Bag; ask: { res: ResId; n: number; until: number; cr: number; line: number } | null; next: number; helped: number; gift: boolean }
@@ -216,6 +244,39 @@ export interface EnvState { temp: number; air: number; o2: number; press: number
 export interface ActiveEvent { id: EventId; t: number; dur: number; warn: number; dir?: V3; hit?: number; warn0?: number; vol?: number; strong?: boolean; known?: boolean }
 export interface DiseaseS { seen: boolean; study: number; doses: number; cases: number }
 export interface Scene { poi: string; step: number; who: string; result?: { text: string; gain?: Bag; hurt?: number } }
+export interface Soul { traits: TraitId[]; like: LikeId; not: LikeId; dream: DreamId; /** Quando o sonho se realizou. */ done?: number }
+/** Pequena história de uma ou mais pessoas. */
+export interface Tale { t: number; who: string[]; text: string; icon: string }
+/** Amizades por par ("a|b", de 0 a 100), histórias e se os jovens procuram mestre sozinhos. */
+export interface SocialS { bonds: Record<string, number>; tales: Tale[]; auto: boolean }
+/** Cerimônia em curso: `at` é o altar ou a mesa do bolo, `to` o começo do corredor. */
+export interface Ceremony { k: 'wed' | 'bday' | 'council'; t: number; at: V3; to: V3; who: string[]; seats: V3[]; a: string; b?: string; n?: number; rich: boolean; /** Segundos esperando quem ainda está a caminho. */ wait?: number }
+export interface AlbumPage { t: number; k: 'wed' | 'bday' | 'born' | 'grad' | 'dream' | 'moon'; who: string[]; text: string; img?: string }
+export interface FamilyS { auto: boolean; on: Ceremony | null; plan: { a: string; b: string; place: PlaceId; rich: boolean; t: number } | null; album: AlbumPage[]; day: number }
+/** Encomendas do ateliê: `t` vai de 0 a 1; pronta, a peça espera o dono. */
+export interface WearS { orders: { id: string; fit: Fit; t: number; by?: string; bag: Bag }[]; made: number }
+/** Conselho: próxima assembleia, a que está aberta, leis em vigor, confiança e promessa de obra. */
+export interface CouncilS {
+  next: number; n: number; open: { id: string; by: string; t: number; votes: Record<string, number> } | null;
+  laws: { name: string; fx: Partial<Record<MultKey, number>>; until: number }[]; trust: number;
+  quest: { id: string; by: string; until: number; n0: number } | null; log: { t: number; text: string }[]; used: string[];
+}
+/** Fósseis: sítios, ossos por espécie, estudo (0 a 1), ovo, filhotes, população solta e tentativas de ninho. */
+export interface FossilS {
+  sites: { id: number; d: V3; sp: SpId; left: number; known: boolean }[]; bones: Partial<Record<SpId, number>>; study: Partial<Record<SpId, number>>; focus?: SpId;
+  egg: { sp: SpId; t: number; nest: Record<NestKey, number> } | null; pups: { sp: SpId; t: number }[]; live: Partial<Record<SpId, number>>;
+  tries: Partial<Record<SpId, { nest: Record<NestKey, number>; n: number }[]>>; knows: Record<string, number>;
+}
+export interface SpringS { id: number; k: 'geyser' | 'pool'; d: V3; name: string; known: boolean }
+/** Obra de terra. `pts` e `bed` são o traçado do canal ou a área alagada; `at` diz depois de quantos aplainamentos ela aconteceu. */
+export interface ShapeOp { id: number; k: ShapeKind; d: V3; to?: V3; r: number; h: number; p: number; work: number; done: boolean; fill: number; at: number; pts?: number[]; bed?: number[]; src?: number; lv?: number; cost?: Bag; gain?: Bag; /** Refeito ao carregar: células com água nova e o nível cheio de cada uma. */ wet?: number[]; full?: Record<number, number>; /** Comprimento do muro da represa para cada lado (m). */ span?: [number, number] }
+/** Jipe: `left` são os segundos que faltam de viagem; `k`, a fração do caminho até o destino. */
+export interface JeepS {
+  hub: number; name: string; ph: 'build' | 'dock' | 'board' | 'go' | 'camp' | 'ask'; prog: number; t: number; pos: V3; fwd: V3; home?: V3; k?: number; cut?: boolean;
+  crew: Colonist[]; want: string[]; region: RegionId | null; days: number; left: number; kits: KitId[]; evs: string[]; hold: Bag; ill: { id: string; d: string }[]; trips: number; seen: Record<string, number>;
+  ask: { ev: string; who: string } | null; log: TripLog[]; report: { region: RegionId; who: string[]; days: number; bag: Bag; hurt: { id: string; h: string }[]; ill: { id: string; d: string }[]; log: TripLog[] } | null;
+}
+export interface TripLog { day: number; text: string; who?: string; gain?: Bag; hurt?: string; sick?: string; bone?: string; relic?: string; at?: boolean; alone?: boolean }
 export type PoiState = 'hidden' | 'signal' | 'known' | 'done';
 export interface LogEntry { poi: string; place: string; title: string; author: string; text: string; t: number }
 
@@ -266,6 +327,10 @@ export interface GameState {
   feast: FeastS; sky: HeavenS; comet: CometS; moon: MoonS; trade: TradeS; sub: SubS | null;
   /** Fundo do mar: salas já vistas e coral crescido (0 a 1) em cada lugar. */
   deep: Record<string, { rooms: number; coral: number; d: V3; rot: number }>;
+  social: SocialS; family: FamilyS; wear: WearS; council: CouncilS;
+  fossils: FossilS; springs: SpringS[]; shapes: ShapeOp[]; jeep: JeepS | null;
+  /** Quando cada polo foi alcançado, e as páginas do guia de espécies. */
+  poles: { n?: number; s?: number }; guide: Record<string, { t: number; n: number; img?: string }>;
   vaults: VaultS[]; /** Porta em que alguém está agora: o tempo espera. */ vaultAt: { id: string; who: string; hints: number } | null;
   /** Desenho da bandeira, uma cor por quadradinho; vazio = a de fábrica. */
   flag: string;
@@ -318,7 +383,10 @@ export interface SimEvents {
   flag: object;
   feast: { phase: 'set' | 'open' | 'show' | 'close' };
   sky: { what: 'comet' | 'name' | 'figure' };
-  moon: { what: 'ship' | 'land' | 'home' | 'shot' | 'mod' | 'tale' | 'dig'; id?: string };
+  moon: { what: 'ship' | 'land' | 'home' | 'shot' | 'mod' | 'tale' | 'dig' | 'dome'; id?: string };
+  family: { what: 'wed' | 'vows' | 'petals' | 'close' | 'bday' | 'cake'; at: V3; page?: AlbumPage };
+  wear: { id: string }; council: { what: 'open' | 'done' }; fossil: { what: 'bone' | 'egg' | 'born' | 'fail' | 'free'; sp: SpId };
+  jeep: { what: 'built' | 'out' | 'ask' | 'answer' | 'home' }; pole: { k: 'n' | 's' }; guide: { id: string };
   trade: { what: 'contact' | 'deal' | 'ask' | 'help' | 'land' | 'leave'; id: CampaignId };
   sub: { what: 'built' | 'out' | 'deep' | 'room' | 'coral' | 'home' };
   vault: { id: string; what: 'known' | 'open' | 'door' | 'leave' };
@@ -329,6 +397,8 @@ export interface SimEvents {
   /** Cápsula de reforço a caminho do solo: o visual anima a descida. */
   landing: { id: string; dir: V3; secs: number };
   person: { id: string; how: 'arrived' | 'born' | 'grown' | 'left' | 'home' };
+  /** Amizade que mudou de nome, sonho realizado ou formatura. */
+  social: { what: 'bond' | 'dream' | 'grad'; who: string[] };
   /** Foguete: montado, pronto, contagem, partida, suspenso, em órbita ou perdido. */
   launch: { cargo: CargoId; phase: 'built' | 'ready' | 'count' | 'hold' | 'go' | 'up' | 'lost' };
   orbit: { what: 'sat' | 'junk' | 'station' | 'hit' | 'far'; id?: number };

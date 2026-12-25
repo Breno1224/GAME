@@ -6,6 +6,10 @@ import { Rng, hash01 } from '../core/rng';
 import { MOON, MOON_SITES, type MoonMod } from '../data/moon';
 import { COMET } from '../data/sky';
 import { HOME, hasMoonMod, moonAxes, moonDirAt, siteDir } from '../sim/systems/moon';
+import { grown, slotDir } from '../sim/systems/mooncity';
+import { CITY } from '../data/mooncity';
+import { GROW } from '../data/people';
+import { DOME_KITS, domeSite, kitCrate } from './models/village';
 import { cometNow, heaven } from '../sim/systems/heavens';
 import { padOf } from '../sim/systems/orbit';
 import { GLSL_NOISE, patch, U } from './shared';
@@ -50,17 +54,18 @@ export class MoonView {
       fEnd: '{ float h = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (h >= uFade) discard; }', key: 'moon' });
     this.ball = new THREE.Mesh(sph, m); this.ball.receiveShadow = this.ball.castShadow = true; this.root.add(this.ball, this.base); this.group.add(this.root);
     for (const s of MOON_SITES) { const o = this.mesh(s.kind, () => moonKits[s.kind]()); this.put(o, siteDir(s), hash01(s.lat + 90, 4) * 6.28, s.kind === 'ore' ? 1.25 : 1.1); this.base.add(o); this.things.set('site:' + s.id, o); }
+    this.glass = new THREE.MeshStandardMaterial({ color: '#cfe9ff', transparent: true, opacity: 0.17, roughness: 0.04, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false, fog: false });
     this.ship = this.mesh('lander', moonKits.lander); this.probe = this.mesh('probe', probeKit); this.ship.visible = this.probe.visible = false; this.group.add(this.ship, this.probe);
     sim.bus.on('moon', (e) => { if (e.what === 'dig' && e.id) { const q = this.men.get(e.id); if (q) this.spark = q; } });
   }
-  private spark: { o: THREE.Group } | null = null;
+  private spark: { o: THREE.Group } | null = null; private glass: THREE.MeshStandardMaterial; private domesNow: { o: THREE.Group; key: string; body: THREE.Object3D; site?: THREE.Object3D }[] = []; private crates: THREE.Mesh[] = []; private blink = 0;
   private g(key: string, make: () => Kit) { let g = this.geo.get(key); if (!g) this.geo.set(key, (g = make().geo())); return g; }
   private mesh(key: string, make: () => Kit) { const m = new THREE.Mesh(this.g(key, make), this.mat); m.castShadow = m.receiveShadow = true; return m; }
   /** Relevo em unidades acima do raio. O terreno da base é plano. */
   height(d: V3): number {
     let h = (n3(d.x * 3.2, d.y * 3.2, d.z * 3.2, 1) - 0.5) * 1.5 + (n3(d.x * 9, d.y * 9, d.z * 9, 2) - 0.5) * 0.5;
     for (const q of this.craters) { const cs = d.x * q.d.x + d.y * q.d.y + d.z * q.d.z; if (cs < 0.86) continue; const w = Math.acos(Math.min(1, cs)) / q.r; if (w > 1.8) continue; const dp = q.r * MOON.R * 0.3 * q.k; h += w < 1 ? -dp * (1 - w * w * 1.3) : dp * 0.3 * Math.exp(-(w - 1) * 5); }
-    const f = Math.acos(clamp(d.x * HOME.x + d.y * HOME.y + d.z * HOME.z, -1, 1)) * MOON.R, k = smoothstep(8.5, 13, f); return h * k + 0.1 * (1 - k);
+    const f = Math.acos(clamp(d.x * HOME.x + d.y * HOME.y + d.z * HOME.z, -1, 1)) * MOON.R, k = smoothstep(15.6, 20.5, f); return h * k + 0.1 * (1 - k);
   }
   /** Coloca um objeto no chão da lua, no referencial dela. */
   private put(o: THREE.Object3D, d: V3, rot: number, s = 1, lift = 0) { UP.set(d.x, d.y, d.z); o.position.copy(UP).multiplyScalar(MOON.R + this.height(d) + lift - 0.04); o.quaternion.setFromUnitVectors(Y, UP).multiply(Q.setFromAxisAngle(Y, rot)); o.scale.setScalar(s); }
@@ -75,7 +80,25 @@ export class MoonView {
     // Some quando fica entre a câmera e a vila, para não tapar a vista.
     const L = A.copy(this.pos).sub(cam), far = L.length(), t = L.dot(look), off = Math.sqrt(Math.max(0, far * far - t * t)), front = t > 0 && t < cam.length() ? 1 - smoothstep(cam.length() * 0.16, cam.length() * 0.24 + 20, off) : 0, high = smoothstep(1010, 1120, cam.length());
     const want = Math.max(bodyK, clamp(smoothstep(70, 130, far) * (1 - front * (1 - high)))); this.fade += (want - this.fade) * Math.min(1, dt * 5 + (bodyK > 0.4 ? 0.3 : 0)); this.u.uFade.value = this.fade; this.root.visible = this.fade > 0.02; this.base.visible = this.fade > 0.6 && (far < 260 || bodyK > 0);
-    if (this.base.visible) this.colony(dt, pt); this.fly(dt, pt);
+    if (this.base.visible) { this.colony(dt, pt); this.city(dt, pt); } this.beacon(dt, far, pt); this.fly(dt, pt);
+  }
+  /** Cúpulas da cidade: obra, vidro e o que vive dentro de cada uma. */
+  private city(dt: number, pt: Particles) {
+    const Cy = this.sim.s.moon.city; Cy.slots.forEach((s, i) => {
+      const v = this.domesNow[i], key = s ? `${s.k}${s.p >= 1 ? 'on' : 'site'}` : ''; if ((v?.key ?? '') !== key) {
+        if (v) { this.base.remove(v.o); delete this.domesNow[i]; } if (s) {
+          const o = new THREE.Group(), body = new THREE.Group(), d = slotDir(i), t = tangentTo(d, HOME); body.add(this.mesh('dome:' + s.k, DOME_KITS[s.k])); if (s.k !== 'lbeacon') { const g = new THREE.Mesh((this.geo.get('bubble') ?? this.geo.set('bubble', new THREE.SphereGeometry(1.72, 30, 14, 0, Math.PI * 2, 0, Math.PI / 2)).get('bubble'))!, this.glass); g.position.y = 0.26; g.renderOrder = 4; body.add(g, this.mesh('ribs', () => { const k = new Kit(); for (let j = 0; j < 3; j++) k.torus(1.73, 0.032, { y: 0.26, rx: 0, ry: (j * Math.PI) / 3, seg: 40, c: '#eef0ea', metal: 0.3 }); return k.cyl(0.22, 0.3, 0.08, 12, { y: 1.95, c: '#eef0ea' }); })); }
+          o.add(body); let site: THREE.Object3D | undefined; if (s.p < 1) { site = this.mesh('dome:site', domeSite); o.add(site); } UP.set(d.x, d.y, d.z); o.position.copy(UP).multiplyScalar(MOON.R + this.height(d) - 0.04); face(o, UP, B.set(t.x, t.y, t.z)); o.scale.setScalar(1.12); this.base.add(o); this.domesNow[i] = { o, key, body, site };
+        }
+      }
+      const w = this.domesNow[i]; if (!w || !s) return; if (s.p < 1) { const k = clamp((s.p - 0.35) / 0.65); w.body.visible = k > 0; w.body.scale.set(1, Math.max(0.05, k), 1); }
+      else if (s.k === 'lgarden' && Math.random() < dt * 3) pt.emit({ p: this.world(moveAlong(slotDir(i), tangentTo(slotDir(i), HOME), ((Math.random() - 0.5) * 1.6) / MOON.R), 0.7 + Math.random() * 0.8), c: Math.random() < 0.5 ? '#ffd45e' : '#ff9cc2', add: 0, a: 0.95, n: 1, j: 0.1, size: 0.055, life: 2.6, swirl: 1.6 }); else if (s.k === 'lforge' && Math.random() < dt * 6) pt.emit({ p: this.world(slotDir(i), 1), c: '#ffb35c', n: 1, r: 0.2, j: 0.4, size: 0.06, life: 0.9 });
+    });
+    for (let i = 0; i < Math.max(Cy.kits, this.crates.length); i++) { let m = this.crates[i]; if (!m) { m = this.mesh('crate', kitCrate); this.put(m, bearing(HOME, 2.75 + i * 0.17, 6.6 + (i % 2) * 0.5), i * 0.7, 1); this.base.add(m); this.crates[i] = m; } m.visible = i < Cy.kits; }
+  }
+  /** O farol pisca duas vezes por volta e dá para ver da vila, à noite. */
+  private beacon(dt: number, far: number, pt: Particles) {
+    const i = this.sim.s.moon.city.slots.findIndex((s) => s?.k === 'lbeacon' && s.p >= 1); if (i < 0) return; const was = this.blink; this.blink = (was + dt) % 7; for (const t of [0.5, 1.4]) if (was < t && this.blink >= t) { const p = this.world(slotDir(i), 4.6); pt.emit({ p, c: '#fff2b0', n: 2, a: 1, size: far > 200 ? 9 : 3.2, life: 0.9, grow: 0.6 }); pt.emit({ p, c: '#ffffff', n: 1, a: 1, size: far > 200 ? 3.5 : 1.2, life: 0.7 }); }
   }
   private colony(dt: number, pt: Particles) {
     const M = this.sim.s.moon, want = new Map<string, () => Kit>(), add = (k: MoonMod | 'camp' | 'lander') => want.set(k, moonKits[k]); if (M.landed) { add(hasMoonMod(this.sim, 'moonhab') ? 'moonhab' : 'camp'); if (M.crew.length) add('lander'); } for (const m of M.mods) add(m);
@@ -85,9 +108,9 @@ export class MoonView {
     const live = new Set<string>(); for (const m of M.men) {
       live.add(m.id); let v = this.men.get(m.id); if (!v) { const o = new THREE.Group(); o.add(this.mesh('man', moonKits.man)); o.scale.setScalar(1.05); this.base.add(o); v = { o, d: { ...m.d }, fwd: { ...m.fwd }, t: hash01(m.id.length, 7) * 5, sp: 0 }; this.men.set(m.id, v); }
       const gap = Math.acos(clamp(v.d.x * m.d.x + v.d.y * m.d.y + v.d.z * m.d.z, -1, 1)); if (gap > 0.2) v.d = { ...m.d }; else if (gap > 1e-5) { const k = 1 - Math.exp(-dt * 8), x = v.d.x + (m.d.x - v.d.x) * k, y = v.d.y + (m.d.y - v.d.y) * k, z = v.d.z + (m.d.z - v.d.z) * k, q = Math.hypot(x, y, z); v.d = { x: x / q, y: y / q, z: z / q }; }
-      const move = m.ph === 'go' || m.ph === 'back'; v.sp += ((move ? 1 : 0) - v.sp) * Math.min(1, dt * 4); v.t += dt * (1 + v.sp * 0.4); const k = Math.min(1, dt * 6); v.fwd = { x: v.fwd.x + (m.fwd.x - v.fwd.x) * k, y: v.fwd.y + (m.fwd.y - v.fwd.y) * k, z: v.fwd.z + (m.fwd.z - v.fwd.z) * k };
+      const move = m.ph === 'go' || m.ph === 'back' || !!m.walk, who = M.crew.find((c) => c.id === m.id), kid = !!who && !grown(who), busy = m.ph === 'work' || (m.act === 'build' && !m.walk); v.o.scale.setScalar(kid ? 0.62 + 0.36 * Math.min(1, who!.grow / GROW) : 1.05); v.sp += ((move ? 1 : 0) - v.sp) * Math.min(1, dt * 4); v.t += dt * (1 + v.sp * 0.4); const k = Math.min(1, dt * 6); v.fwd = { x: v.fwd.x + (m.fwd.x - v.fwd.x) * k, y: v.fwd.y + (m.fwd.y - v.fwd.y) * k, z: v.fwd.z + (m.fwd.z - v.fwd.z) * k };
       // Pulos longos e lentos: um sexto do peso.
-      const hop = Math.abs(Math.sin(v.t * 1.5)) * 1.15 * v.sp, work = m.ph === 'work' ? Math.sin(v.t * 5) * 0.16 : 0; UP.set(v.d.x, v.d.y, v.d.z); v.o.position.copy(UP).multiplyScalar(MOON.R + this.height(v.d) + hop); face(v.o, UP, B.set(v.fwd.x, v.fwd.y, v.fwd.z)); v.o.rotateX(0.1 * v.sp + 0.22 * +(m.ph === 'work') + work);
+      const hop = Math.abs(Math.sin(v.t * (kid ? 2 : 1.5))) * (m.walk ? 0.75 : 1.15) * v.sp + (kid && v.sp < 0.2 ? Math.max(0, Math.sin(v.t * 1.4)) * 0.5 : 0), work = busy ? Math.sin(v.t * 5) * 0.16 : 0; UP.set(v.d.x, v.d.y, v.d.z); v.o.position.copy(UP).multiplyScalar(MOON.R + this.height(v.d) + hop); face(v.o, UP, B.set(v.fwd.x, v.fwd.y, v.fwd.z)); v.o.rotateX(0.1 * v.sp + 0.22 * +busy + work); if (busy && m.act && Math.random() < dt * 5) pt.emit({ p: this.world(moveAlong(v.d, m.fwd, 0.9 / MOON.R), 0.9), c: '#ffd57a', n: 3, r: 0.1, j: 1, size: 0.06, life: 0.6 });
       if (v.sp > 0.6 && hop < 0.16 && Math.random() < dt * 16) pt.emit({ p: this.world(v.d, 0.1), c: '#b9b5ad', add: 0, a: 0.4, n: 3, r: 0.2, j: 0.5, size: 0.2, grow: 1.6, life: 1.5 });
     }
     for (const [id, v] of this.men) if (!live.has(id)) { this.base.remove(v.o); this.men.delete(id); }
@@ -110,7 +133,7 @@ export class MoonView {
   at(k: 'ship' | 'probe'): { d: V3; alt: number } | null { const o = k === 'ship' ? this.ship : this.probe; if (!o.visible) return null; const l = o.position.length(); return l < 1 ? null : { d: { x: o.position.x / l, y: o.position.y / l, z: o.position.z / l }, alt: l - R }; }
   /** Pessoas e lugares que podem ser tocados na lua. */
   *targets(): Generator<{ what: string; p: THREE.Vector3; r: number }> {
-    const M = this.sim.s.moon; for (const m of M.men) { const v = this.men.get(m.id); if (v) yield { what: 'man:' + m.id, p: v.o.getWorldPosition(new THREE.Vector3()), r: 1.4 }; } for (const s of MOON_SITES) yield { what: 'site:' + s.id, p: this.world(siteDir(s), 0.8), r: 2.6 }; if (M.landed) yield { what: 'home', p: this.world(HOME, 1), r: 4.5 };
+    const M = this.sim.s.moon; for (const m of M.men) { const v = this.men.get(m.id); if (v) yield { what: 'man:' + m.id, p: v.o.getWorldPosition(new THREE.Vector3()), r: 1.4 }; } for (const s of MOON_SITES) yield { what: 'site:' + s.id, p: this.world(siteDir(s), 0.8), r: 2.6 }; if (M.landed) { yield { what: 'home', p: this.world(HOME, 1), r: 4.5 }; if (this.sim.tech('mooncity')) for (let i = 0; i < CITY.slots; i++) yield { what: 'slot:' + i, p: this.world(slotDir(i), 1), r: 2.2 }; }
   }
   dispose() { for (const g of this.geo.values()) g.dispose(); this.ball.geometry.dispose(); }
 }

@@ -10,12 +10,12 @@ import { EVENTS } from '../sim/systems/events';
 import { siteMissing } from '../sim/systems/jobs';
 import { saveSettings, settings } from '../game/saves';
 import { Bar, Btn, Empty, Modal, cx, useStable } from './kit';
-import { MOON } from '../data/moon';
+import { moonSeats } from '../sim/systems/mooncity';
 import { CometInfo } from './sky';
 import { Cost, Ic, Portrait } from './icons';
 import { hue } from './hud';
 import { Head, IO } from './select';
-import { num, span } from './text';
+import { listed, num, span } from './text';
 
 const E = <K extends string>(b: Partial<Record<K, number>>) => Object.entries(b) as [K, number][];
 const shut = () => { game.panel = null; game.ui(); };
@@ -61,14 +61,14 @@ function RocketTab() {
 const Weather = ({ sky0, risk }: { sky0: string | null; risk: number }) => <span class="wx"><em class={sky0 ? 'lim' : 'good'}><Ic n={sky0 ? 'storm' : 'sun'} s={15} />{sky0 ? 'Céu fechado' : 'Céu aberto'}</em><em class={riskTone(risk)} data-tip="Chance de a carga bater em lixo espacial na subida"><Ic n="magnet" s={15} />Risco {num(risk * 100)}%</em></span>;
 /** O foguete da vez: fases, o que falta e o botão que importa. */
 export function RocketNow({ small }: { small?: boolean }) {
-  const S = game.sim, O = S.s.orbit, r = O.rocket!, pad = padOf(S)!, c = CARGO[r.cargo], up = pad.up?.cargo ? pad.up : undefined, [who, setWho] = useState<string[]>([]), moon = r.cargo === 'lander', ferry = r.cargo === 'ferry' || moon, seats = moon ? MOON.seats : ORBIT.crew.seats;
+  const S = game.sim, O = S.s.orbit, r = O.rocket!, pad = padOf(S)!, c = CARGO[r.cargo], up = pad.up?.cargo ? pad.up : undefined, [who, setWho] = useState<string[]>([]), moon = r.cargo === 'lander', ferry = r.cargo === 'ferry' || moon, seats = moon ? moonSeats(S) : ORBIT.crew.seats;
   const flies = S.adults.filter(fitToFly), ids = who.filter((i) => flies.some((p) => p.id === i)), no = whyNoLaunch(S, ids), miss = up ? E<ResId>(siteMissing(S, pad)).filter(([k, n]) => S.s.stock[k] < n) : [], total = up ? E<ResId>(up.cost).reduce((a, [, n]) => a + n, 0) : 1, got = up ? E<ResId>(up.got).reduce((a, [, n]) => a + n, 0) : 1, build = r.phase !== 'build' ? 1 : (got / total) * 0.5 + (up?.progress ?? 0) * 0.5, order = ['build', 'fuel', 'ready', 'fly'], at = r.phase === 'board' || r.phase === 'count' ? 2 : order.indexOf(r.phase), busy = r.phase === 'board' || r.phase === 'count' || r.phase === 'fly', risk = launchRisk(S);
   return <div class={cx('rkt', small && 'small')} style={{ '--c': c.color } as never}>{!small && <Rocket c={c.color} build={build} fuel={r.phase === 'fuel' ? r.fuel : at >= 2 ? 1 : 0} />}<div><h3>{c.name}</h3><ol class="phases">{order.map((p, i) => <li key={p} class={cx(i < at && 'ok', i === at && 'now')}>{PHASE[i === at ? r.phase : (p as 'build')]}</li>)}</ol>
     {r.phase === 'build' && <><div class="kv"><span>Peças entregues</span><Bar v={got / total} c="#ffb648" label="Peças" /><em>{num(got)}/{num(total)}</em><span>Montagem</span><Bar v={up?.progress ?? 0} c={c.color} label="Montagem" /><em>{num((up?.progress ?? 0) * 100)}%</em></div>{miss.length > 0 && <p class="why warn">Faltam no estoque: {miss.map(([k, n]) => `${num(Math.ceil(n - S.s.stock[k]))} ${RESOURCES[k].name.toLowerCase()}`).join(', ')}</p>}</>}
     {r.phase === 'fuel' && <><div class="kv"><span>Combustível</span><Bar v={r.fuel} c="#59c8ff" label="Combustível" /><em>{num(r.fuel * 100)}%</em></div>{pad.run < 0.1 ? <p class="why bad">A plataforma está sem energia: o tanque não enche.</p> : <p class="why">A água vira combustível com a energia da rede.</p>}</>}
     {r.phase === 'ready' && ferry && <><p class="desc">{moon ? 'Quem vai à lua?' : 'Quem vai?'} Até {seats} pessoas.</p><div class="minis crewpick">{flies.map((p) => { const on = ids.includes(p.id); return <button type="button" key={p.id} class={cx('mini', on && 'on')} aria-pressed={on} onClick={() => setWho(on ? ids.filter((x) => x !== p.id) : [...ids, p.id].slice(-seats))}><Portrait c={p} s={34} helmet /><span><b>{p.name}</b><small>{p.flights ? `${p.flights} ${p.flights > 1 ? 'voos' : 'voo'}` : p.role}</small></span></button>; })}</div></>}
     {r.cargo === 'probe' && r.phase !== 'fly' && !small && <CometInfo act={false} />}
-    {r.phase === 'board' && <p class="why">{(r.aboard?.length ?? 0) > 0 ? `${r.aboard!.map((p) => p.name).join(' e ')} a bordo. ` : ''}Esperando a tripulação chegar à plataforma.</p>}
+    {r.phase === 'board' && <p class="why">{(r.aboard?.length ?? 0) > 0 ? `${listed(r.aboard!.map((p) => p.name))} a bordo. ` : ''}Esperando a tripulação chegar à plataforma.</p>}
     {r.phase === 'count' && <p class="count">{Math.max(1, Math.ceil(r.t))}</p>}{r.phase === 'fly' && <div class="kv"><span>Subida</span><Bar v={r.t / ORBIT.flight} c={c.color} label="Subida" /><em>{num((r.t / ORBIT.flight) * 100)}%</em></div>}
     {r.phase === 'ready' && no && !(ferry && !ids.length) && !no.startsWith('Esperando o cometa') && <p class="why warn">{no}</p>}{!busy && !small && <Weather sky0={badSky(S)} risk={c.kind === 'sat' ? risk : 0} />}
     <div class="row">{r.phase === 'ready' && <Btn kind="main" icon="rocket" disabled={!!no} tip={no} onClick={() => { game.panel = null; if (launch(S, ids) && !ferry && !settings.launchCam) game.focus(pad.dir, 46); game.ui(); }}>{ferry ? 'Embarcar e lançar' : 'Lançar'}</Btn>}{r.phase === 'build' && <Btn small icon="users" onClick={() => { game.orderBuilding(pad, game.workers(pad.dir)); game.ui(); }}>Chamar equipe</Btn>}{r.phase === 'build' && miss.length > 0 && <Btn small icon="target" onClick={() => { for (const [k, n] of miss) S.s.targets[k] = Math.max(S.s.targets[k] ?? 0, Math.ceil(n)); game.note('Metas de estoque ajustadas para este foguete'); }}>Pedir o que falta</Btn>}{!busy && <Btn small kind="danger" icon="trash" onClick={() => { game.confirm = { text: `Desmontar o foguete? ${r.phase === 'build' ? 'O que já foi entregue volta ao estoque.' : 'Voltam 80% dos materiais.'}`, yes: 'Desmontar', act: () => scrapRocket(S) }; game.ui(); }}>Desmontar</Btn>}{(r.phase === 'fly' || r.phase === 'count') && !small && <Btn small icon="eye" onClick={() => { game.panel = null; if (r.phase === 'fly') game.chase(); else game.focus(pad.dir, 40); game.ui(); }}>Assistir</Btn>}</div></div></div>;

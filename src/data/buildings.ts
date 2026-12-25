@@ -41,6 +41,7 @@ export type BId =
   | 'windBig' | 'waterWheel' | 'hydro' | 'hive' | 'balloonPad' | 'cableStation' | 'antenna'
   | 'harbor' | 'robotBay' | 'seismo' | 'brazier' | 'heatTower' | 'sunMirror'
   | 'observatory' | 'relay' | 'moonLamp' | 'starGarden' | 'pergola' | 'teapot' | 'chime' | 'sauna'
+  | 'atelier' | 'viveiro' | 'garage' | 'hall' | 'geyserPlant' | 'bath'
   | 'path' | 'garden' | 'bench' | 'lamp' | 'banner' | 'statue' | 'fountain' | 'playground';
 
 export interface BDef {
@@ -109,6 +110,14 @@ const list: BDef[] = [
   { id: 'medlab', name: 'Laboratório médico', cat: 'basicas', desc: 'Estuda as doenças que aparecem, produz vacinas e trata doentes três vezes mais rápido.',
     cost: { planks: 14, bricks: 10, glass: 6, fiber: 8 }, time: 34, radius: 3.3, height: 4.2, use: 4, staff: 1, rest: 1.2, maxLevel: 3, hint: 'Uma doença só pode ser estudada depois do primeiro caso.',
     recipes: DISEASES.map((d) => R('vx_' + d.id, `Vacina: ${d.name}`, 16, { water: 2, food: 1, glass: 1 }, {}, { manual: true, vaccine: d.id, doses: 3 })) },
+  { id: 'atelier', name: 'Ateliê', cat: 'basicas', tech: 'tailoring', maxLevel: 2, desc: 'Agulha, fita métrica e um espelho de corpo inteiro. Escolha a roupa, as cores e o chapéu de cada pessoa; alguém costura e o dono vem buscar.',
+    cost: { planks: 12, fiber: 12, parts: 3 }, time: 26, radius: 2.4, height: 3.2, use: 2 },
+  { id: 'hall', name: 'Casa do Conselho', cat: 'basicas', unique: true, maxLevel: 1, desc: 'Bancos em roda e uma mesa que ninguém preside. As leis duram o dobro, e três podem valer ao mesmo tempo.',
+    cost: { planks: 18, bricks: 12, fiber: 6 }, time: 34, radius: 3.2, height: 4, decor: 12 },
+  { id: 'garage', name: 'Garagem', cat: 'basicas', tech: 'offroad', unique: true, maxLevel: 1, desc: 'Aqui se monta o jipe anfíbio. Escolha um destino, a equipe e quantos dias; eles voltam com histórias, achados e, às vezes, arranhões.',
+    cost: { plates: 12, bricks: 10, parts: 6 }, time: 34, radius: 3, height: 3.4, use: 3 },
+  { id: 'bath', name: 'Casa de banho', cat: 'basicas', tech: 'hotsprings', maxLevel: 2, desc: 'Deque de madeira, toalhas e silêncio, na beira de uma fonte termal. Descansa quem está cansado e cura machucados três vezes mais rápido.',
+    cost: { planks: 14, bricks: 8, pipes: 4 }, time: 28, radius: 2.3, height: 3, rest: 2.2, decor: 12 },
   { id: 'museum', name: 'Museu', cat: 'basicas', unique: true, maxLevel: 1, desc: 'Expõe o que a equipe acha em ruínas, ilhas, vulcões e na órbita. Cada coleção completa ensina algo à colônia para sempre.',
     cost: { planks: 20, bricks: 18, glass: 10 }, time: 34, radius: 3.4, height: 4.7, decor: 5, hint: 'O que já foi encontrado entra em exposição assim que as portas abrem.' },
   { id: 'antenna', name: 'Antena de rádio', cat: 'basicas', unique: true, maxLevel: 1, desc: 'De dia, só chiado. À noite, vozes de muito longe: uma história em capítulos, recados úteis e música.',
@@ -193,6 +202,8 @@ const list: BDef[] = [
     recipes: [R('t_soil', 'Regenerar o solo', 18, { compost: 1, water: 2 }, {}, { env: { soil: 1.1 }, veg: 0.5 })] },
   { id: 'composter', name: 'Composteira', cat: 'ambientais', tech: 'soil', desc: 'Fibras e terra viram composto orgânico. Não usa energia.',
     cost: { wood: 14, planks: 6 }, time: 14, radius: 2, height: 1.8, recipes: [R('q_comp', 'Compostar', 12, { fiber: 3, soil: 2 }, { compost: 3 }), R('q_wood', 'Compostar madeira', 14, { wood: 2, soil: 2 }, { compost: 3 })] },
+  { id: 'viveiro', name: 'Viveiro', cat: 'ambientais', tech: 'paleo', unique: true, desc: 'Estuda fósseis, choca ovos impossíveis e cria os filhotes até a hora de soltar. É o único prédio que o museu inveja.',
+    cost: { glass: 14, plates: 10, planks: 8, electronics: 6 }, time: 44, radius: 3.4, height: 4, use: 8 },
   { id: 'hive', name: 'Colmeias', cat: 'ambientais', tech: 'bees', desc: 'Caixas de abelhas mansas. Dão mel, espalham flores e aumentam a colheita dos campos e estufas em volta.',
     cost: { planks: 10, fiber: 8, seeds: 4 }, time: 14, radius: 1.8, height: 1.8, heal: 10, pollen: 22, hint: 'Cada colmeia rende 25% a mais nos cultivos a até 22 m, somando no máximo 50%.',
     recipes: [R('bee_honey', 'Juntar mel', 34, {}, { honey: 3 }, { veg: 0.72, env: { bio: 0.06 } })] },
@@ -263,6 +274,8 @@ const list: BDef[] = [
     cost: { plates: 8, parts: 6, electronics: 2 }, time: 24, radius: 1.8, height: 10, gen: 13, genKind: 'wind', hint: 'Procure os lugares altos e a beira do mar. Dê espaço: turbinas coladas roubam o vento uma da outra.' },
   { id: 'windBig', name: 'Aerogerador gigante', cat: 'logistica', tech: 'windfarm', offshore: true, desc: 'Três pás de onze metros. Vale por três turbinas comuns e pode ficar no mar raso, onde o vento não encontra nada pela frente.',
     cost: { plates: 18, parts: 12, electronics: 6 }, time: 44, radius: 2.4, height: 21, gen: 42, genKind: 'wind', hint: 'Três ou mais turbinas bem espaçadas formam um parque eólico e rendem até 24% mais.' },
+  { id: 'geyserPlant', name: 'Usina do gêiser', cat: 'logistica', tech: 'hotsprings', desc: 'Um capacete de aço sobre o vapor. Energia dia e noite, com um empurrão a mais a cada jato.',
+    cost: { pipes: 12, plates: 10, parts: 6, electronics: 3 }, time: 36, radius: 2.4, height: 4, gen: 34, genKind: 'steady' },
   { id: 'waterWheel', name: "Roda d'água", cat: 'logistica', tech: 'hydro', water: 'river', desc: 'O rio empurra, a roda gira. Energia dia e noite, enquanto houver correnteza.',
     cost: { planks: 14, parts: 4, stone: 8 }, time: 20, radius: 2, height: 3.8, gen: 11, genKind: 'water', hint: 'Fica na margem de um rio. Só gira quando a água chega.' },
   { id: 'hydro', name: 'Usina da cachoeira', cat: 'logistica', tech: 'hydro', water: 'fall', desc: 'Um tubo desvia parte da queda e devolve logo abaixo. A cachoeira continua inteira, e a turbina não para nunca.',

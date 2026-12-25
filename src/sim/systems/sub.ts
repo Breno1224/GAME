@@ -10,6 +10,7 @@ import { reachOf, walk, type Res } from './colonists';
 import { bagN } from './jobs';
 import { addRelic } from './museum';
 import { isAdult } from './population';
+import { did } from './social';
 
 /** Lugar no fundo do mar. */
 export interface Deep { def: DeepDef; d: V3; rot: number }
@@ -130,7 +131,7 @@ export function updateSub(sim: Sim, dt: number) {
       if (!S.path) { const to = S.ph === 'out' && q ? q.d : hub.dock ?? hub.dir, p = sim.seaNav.find(S.pos, to, S.ph === 'out' ? 0.8 : 2, fillOf(sim), verOf(sim)) ?? sim.seaNav.find(S.pos, to, 4, fillOf(sim), verOf(sim)); if (!p) { if (S.ph === 'out') { S.ph = 'back'; return; } S.pos = { ...(hub.dock ?? hub.dir) }; S.path = []; } else S.path = p; }
       if (!sail(sim, S, dt)) return; if (S.ph === 'out') { S.ph = 'down'; S.t = 0; return; } home(sim, S, hub, crew); return;
     }
-    case 'down': { const floor = Math.max(0.2, waterAt(sim, S.pos) - 1.25); S.deep = Math.min(floor, S.deep + SUB.dive * dt); if (S.deep >= floor - 0.01) { S.ph = 'look'; S.t = 0; sim.bus.emit('sub', { what: 'deep' }); } return; }
+    case 'down': { const floor = Math.max(0.2, waterAt(sim, S.pos) - 1.25); S.deep = Math.min(floor, S.deep + SUB.dive * dt); if (S.deep >= floor - 0.01) { S.ph = 'look'; S.t = 0; for (const c of subCrew(sim, S)) did(sim, c, 'dive'); sim.bus.emit('sub', { what: 'deep' }); } return; }
     case 'look': {
       const coral = q?.def.kind === 'coral'; if (S.cost === undefined) { const [a, b] = roomAir(S); S.cost = coral ? 20 : sim.rng.range(a, b); }
       S.air = Math.max(0, S.air - (S.cost / SUB.look) * dt);

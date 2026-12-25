@@ -38,6 +38,8 @@ export class NodesView {
     sim.bus.on('nodeGone', ({ i }) => this.fx.set(i, { t: 0, kind: 'gone' }));
     sim.bus.on('nodeBack', ({ i }) => this.fx.set(i, { t: 0, kind: 'back' }));
   }
+  /** O relevo mudou: as jazidas acompanham o chão. */
+  reground() { this.sim.s.nodes.forEach((n, i) => { const b = this.base[i]; if (b) b.p.set(n.dir.x, n.dir.y, n.dir.z).multiplyScalar(R + this.sim.planet.heightAt(n.dir)); }); this.dirty = true; }
   private matrix(i: number, out: THREE.Matrix4): boolean {
     const n = this.sim.s.nodes[i], b = this.base[i], f = this.fx.get(i); if (n.amount <= 0 && !(f?.kind === 'gone')) return false;
     let k = b.s * (1 - (SHRINK[n.type] ?? 0) * (1 - Math.max(0, n.amount) / n.max)); s.set(k, k, k); q.copy(b.q);
@@ -68,9 +70,9 @@ export class NodesView {
   /** Pedrinhas espalhadas perto da câmera, só para dar escala ao chão. */
   private pebble(t: THREE.Vector3, dist: number) {
     this.pebbles.visible = dist < 95; if (!this.pebbles.visible || this.lastP.angleTo(t) * R < 7) return; this.lastP.copy(t);
-    const P = this.sim.planet, g = P.grid; let c = 0;
+    const P = this.sim.planet, g = P.grid; let c = 0; const free = [...this.sim.s.springs, ...this.sim.s.fossils.sites].map((o) => o.d).filter((d) => d.x * t.x + d.y * t.y + d.z * t.z > 0.9), lim = Math.cos(2.7 / R);
     for (const cell of g.within({ x: t.x, y: t.y, z: t.z }, 58 / R)) {
-      if (c >= 1600) break; const r = hash01(cell, 91); if (r > 0.17 || P.finalDepth(cell) > -0.2) continue;
+      if (c >= 1600) break; if (free.some((d) => d.x * g.pos[cell * 3] + d.y * g.pos[cell * 3 + 1] + d.z * g.pos[cell * 3 + 2] > lim)) continue; const r = hash01(cell, 91); if (r > 0.17 || P.finalDepth(cell) > -0.2) continue;
       up.set(g.pos[cell * 3], g.pos[cell * 3 + 1], g.pos[cell * 3 + 2]); q.setFromUnitVectors(Y, up); q2.setFromAxisAngle(Y, r * 200); q.multiply(q2); const k = 0.5 + r * 7; m.compose(O.copy(up).multiplyScalar(R + P.h[cell]), q, s.set(k, k, k)); this.pebbles.setMatrixAt(c++, m);
     }
     this.pebbles.count = c; this.pebbles.instanceMatrix.needsUpdate = true;

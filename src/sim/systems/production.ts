@@ -9,6 +9,9 @@ import { sfx } from './seasons';
 import { ash, stationAt } from './volcano';
 import { addRobot, robotCap } from './robots';
 import { hiveRate, pollination } from './hives';
+import { SHAPING } from '../../data/shape';
+import { watered } from './shape';
+import { toStudy } from './fossils';
 
 /** Ciclos guardados na entrada: uns dois minutos e meio de trabalho, para o carregador não viver na estrada. */
 export const bufferCycles = (b: Building) => (b.type === 'planetCore' || b.type === 'bioCenter' || b.type === 'robotBay' ? 1 : b.recipe ? Math.min(10, Math.max(4, Math.ceil(150 / RECIPES[b.recipe].time))) : 4);
@@ -45,6 +48,7 @@ function wantsToRun(sim: Sim, b: Building): boolean {
   if (b.paused) { b.status = 'paused'; return false; }
   if (b.hp <= 0) { b.status = 'broken'; return false; }
   if (b.type === 'launchPad') { const f = sim.s.orbit.rocket?.phase === 'fuel'; b.status = f ? 'ok' : 'idle'; return f; }
+  if (b.type === 'viveiro') { b.status = 'ok'; const F = sim.s.fossils; return !!F.egg || F.pups.length > 0 || !!toStudy(sim); }
   if (!rc) { b.status = 'ok'; return !!def.use && (!!def.shield || !!def.drones || !!def.boats || !!def.decor || !!def.research || !!def.on || b.type === 'medlab'); }
   if (b.busy) return true;
   if (rc.robot && sim.s.robots.length >= robotCap(sim)) { b.status = 'done'; return sim.s.robots.some((r) => r.task?.kind === 'charge' && r.task.phase === 1 && r.hub === b.id); }
@@ -86,7 +90,7 @@ export function endCycle(sim: Sim, b: Building) {
     if (n && n.amount > 0) { n.amount--; put(NODE_YIELD[n.type][0], 1); if (n.amount <= 0) sim.nodeGone(b.node!); }
   } else for (const [r, n] of Object.entries(rc.out) as [ResId, number][]) {
     let k = n;
-    if (b.type === 'field') k = Math.max(1, Math.round(n * sim.mult('crop') * (r === 'food' ? sfx(sim, 'yield') : 1) * (1 + 0.15 * sim.s.wild.insect) * (0.8 + 0.7 * Math.min(1, sim.s.env.soil / 60)) * levelSpeed(b.level) * pollination(sim, b)));
+    if (b.type === 'field') k = Math.max(1, Math.round(n * sim.mult('crop') * (r === 'food' ? sfx(sim, 'yield') : 1) * (1 + 0.15 * sim.s.wild.insect) * (0.8 + 0.7 * Math.min(1, sim.s.env.soil / 60)) * levelSpeed(b.level) * pollination(sim, b) * (watered(sim, b.id, b.dir) ? SHAPING.field : 1)));
     else if (b.type === 'greenhouse') { const q = n * pollination(sim, b); k = Math.floor(q) + (q % 1 > 0 && sim.rng.chance(q % 1) ? 1 : 0); }
     put(r, k);
   }

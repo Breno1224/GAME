@@ -6,7 +6,7 @@ import { CARGO, CARGO_IDS, ORBIT, type CargoId } from '../src/data/orbit';
 import { TECHS } from '../src/data/techs';
 import { R } from '../src/sim/planet/planet';
 import type { Sim } from '../src/sim/sim';
-import { trigger } from '../src/sim/systems/events';
+import { EVENTS, trigger } from '../src/sim/systems/events';
 import { aboard, berths, cargoHere, fitToFly, forecast, launch, launchRisk, orbitOver, orbPos, orderRocket, padOf, recall, scrapRocket, whyNoCargo, whyNoFlight, whyNoLaunch } from '../src/sim/systems/orbit';
 import { headcount, person } from '../src/sim/systems/population';
 import { clean, fresh, people, reload, run, send, space } from './kit';
@@ -54,7 +54,7 @@ describe('satélites', () => {
     while (t < 1800) { for (let k = 0; k < 60; k += 2, t += 2) for (const c of g.within(orbPos(o, t), ORBIT.swath / R)) seen[c] = 1; if (full() > ORBIT.mapDone) break; } expect(t).toBeLessThan(1800); expect(t).toBeGreaterThan(400);
   });
   it('o meteorológico prevê o próximo desastre e dobra o aviso', () => {
-    const s = clean(space()); send(s, 'weather'); expect(forecast(s)!.id).toBeNull(); s.s.events.next = s.s.time + 60; run(s, 3); const id = forecast(s)!.id; expect(id).toBeTruthy(); run(s, 62); const e = s.s.events.active[0]; expect(e.id).toBe(id); expect(e.warn0).toBeGreaterThan(60);
+    const s = clean(space()); send(s, 'weather'); expect(forecast(s)!.id).toBeNull(); s.s.events.next = s.s.time + 60; run(s, 3); const id = forecast(s)!.id; expect(id).toBeTruthy(); run(s, 62); const e = s.s.events.active[0]; expect(e.id).toBe(id); expect(e.warn0).toBeGreaterThanOrEqual(EVENTS[e.id].warn * 1.9);
   });
   it('defesa em órbita segura parte dos golpes', () => {
     const s = clean(space('helios')); let hit = 0, all = 0; s.bus.on('strike', (e) => { all++; if (e.blocked) hit++; }); const rain = () => { hit = all = 0; for (let k = 0; k < 5; k++) { trigger(s, 'meteors'); s.s.events.active[0].warn = 0.1; run(s, 44); s.s.events.active = []; for (const b of s.s.buildings) b.hp = 100; } return hit / all; };

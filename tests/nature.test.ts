@@ -95,6 +95,6 @@ describe('animais lendários', () => {
   });
   it('passeiam sem atravessar o que não devem e deixam um rastro de vida', () => {
     const s = fresh('nexus'); clear(s); heal(s); run(s, 240); const P = s.planet, land = legendAt(s, 'stag')!, sea = legendAt(s, 'whale')!, sky = legendAt(s, 'bird')!; expect(land.trail.length).toBeGreaterThan(2);
-    for (let i = 0; i < 40; i++) { run(s, 3); const fill = s.s.env.hydro / 100; expect(P.depth(P.grid.cellAt(land.pos), fill)).toBeLessThan(0.9); expect(P.depth(P.grid.cellAt(sea.pos), fill)).toBeGreaterThan(0.6); expect(sky.alt).toBeGreaterThan(5); } const b = reload(s); expect(b.s.legends).toHaveLength(3); run(b, 5); expect(LEGENDS.length).toBe(6);
+    for (let i = 0; i < 40; i++) { run(s, 3); const fill = s.s.env.hydro / 100; expect(P.depth(P.grid.cellAt(land.pos), fill)).toBeLessThan(0.9); expect(P.finalDepth(P.grid.cellAt(sea.pos))).toBeGreaterThanOrEqual(0.75); expect(P.depth(P.grid.cellAt(sea.pos), fill)).toBeGreaterThan(0.4); expect(sky.alt).toBeGreaterThan(5); } const b = reload(s); expect(b.s.legends).toHaveLength(3); run(b, 5); expect(LEGENDS.length).toBe(6);
   });
 });

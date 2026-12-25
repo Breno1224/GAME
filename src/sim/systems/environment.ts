@@ -12,6 +12,9 @@ import type { EnvState } from '../state';
 import { sfx } from './seasons';
 import { ash } from './volcano';
 import { orbitCool } from './orbit';
+import { SHAPING } from '../../data/shape';
+import { damCount, greenways } from './shape';
+import { wildBio } from './fossils';
 
 export interface EnvInfo { cap: number; by: string | null; trend: number; machines: number }
 export type EnvReport = Record<EnvKey, EnvInfo>;
@@ -68,7 +71,7 @@ export function updateEnvironment(sim: Sim, dt: number) {
   const T = e.temp, tBad = Math.abs(T - D.tIdeal);
   const hT = 100 * smoothstep(38, 9, tBad), hP = 100 * smoothstep(38, 84, e.press), hTech = sim.tech('oceans') ? 100 : 62;
   const hMin = Math.min(hT, hP, hTech), hCap = Math.max(D.init.hydro, hMin);
-  set('hydro', fx.hydro + (tBad < 20 ? 0.3 : 0) + (e.hydro > D.init.hydro + 2 ? sfx(sim, 'hydro') : 0), hCap, hMin === hT ? 'Temperatura global' : hMin === hP ? 'Pressão atmosférica' : 'Pesquisa: Recuperação dos oceanos');
+  set('hydro', fx.hydro + (tBad < 20 ? 0.3 + 0.12 * Math.min(4, damCount(sim)) : 0) + (e.hydro > D.init.hydro + 2 ? sfx(sim, 'hydro') : 0), hCap, hMin === hT ? 'Temperatura global' : hMin === hP ? 'Pressão atmosférica' : 'Pesquisa: Recuperação dos oceanos');
   set('waterQ', fx.waterQ + 0.25 * vegP + 0.15 * W.fish + CORAL.water * coralSum(sim) - sim.eventPower('acid') * 2.5, 40 + 60 * clamp(e.air / 68), 'Qualidade atmosférica');
   const sW = 20 + 80 * clamp(e.waterQ / 62), sT = 100 * (0.3 + 0.7 * smoothstep(36, 13, tBad));
   set('soil', info.soil.machines + 0.55 * vegP * regen, Math.min(sW, sT), sW < sT ? 'Qualidade da água' : 'Temperatura global');
@@ -85,7 +88,7 @@ export function updateEnvironment(sim: Sim, dt: number) {
     if (np < 0.35) { delete sim.s.species[d.id]; sim.toast('bad', `${d.name}: a população não resistiu às condições atuais`); continue; }
     sim.s.species[d.id] = np; fauna += d.weight * clamp(np / 40);
   }
-  const bT = 42 * vegP + fauna * (1 - 0.4 * (e.rad / 100));
+  const bT = 42 * vegP + (fauna + wildBio(sim)) * (1 - 0.4 * (e.rad / 100));
   e.bio += clamp(bT + Math.min(6, fx.bio * 2) - e.bio, -2 * m, 6 * m);
   info.bio.cap = 100; info.bio.by = fauna < 20 ? 'Espécies reintroduzidas' : 'Vegetação';
   e.rad = lerp(e.rad, radOf(D.radBase, e.mag, e.o2), 1 - Math.exp(-dt / 30));
@@ -181,6 +184,8 @@ export class LifeField {
     };
     for (const b of s.buildings) { const r = BUILDINGS[b.type].heal; if (r && b.heal > 0) put(b.dir, r * (1 + (b.level - 1) * 0.18) * (0.35 + 0.65 * clamp(b.heal / Math.max(0.2, b.healMax))), b.heal); }
     for (const p of s.plants) put(p.d, p.r * 1.7, p.s);
+    // Onde passa água nova, a margem reverdece.
+    if (s.shapes.length) { const v = Math.min(0.55, Math.max(0.2, this.sim.vegStage)) * clamp(s.env.waterQ / 45); for (const d of greenways(this.sim)) put(d, SHAPING.green, v); }
     // Por onde a criatura lendária passa, a vida brota.
     for (const l of s.legends) l.trail.forEach((d, i) => put(d, TRAIL.r, 0.5 + 0.5 * ((i + 1) / l.trail.length)));
   }

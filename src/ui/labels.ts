@@ -21,6 +21,12 @@ import { taleOf } from '../sim/systems/vaults';
 import { deepOf } from '../sim/systems/sub';
 import { CONTACTS } from '../data/trade';
 import { esc } from './text';
+import { LIKE } from '../data/traits';
+import { DOMES } from '../data/mooncity';
+import { slotDir } from '../sim/systems/mooncity';
+import { POLE_NAME } from '../data/poles';
+import { poleDir } from '../sim/systems/poles';
+import { icon } from './icons';
 
 /** Rótulos que seguem o mundo. DOM direto, reciclado, atualizado a cada quadro sem passar pela interface. */
 export class Labels {
@@ -44,6 +50,8 @@ export class Labels {
         const name = sel || (many ? near?.has(c.id) : d < 150); if (!name && !(alert && d < 150)) continue; const kid = c.grow < GROW;
         this.put('c' + c.id, `lb who ${sel ? 'sel' : ''} ${kid ? 'kid' : ''}`, `${name ? `<b style="--c:${c.look.trim}">${c.name}</b>` : ''}${alert}`, c.pos, 0.55 + 2.3 * (kid ? 0.35 + 0.65 * (c.grow / GROW) : 1), d > 110 ? 0.85 : 1);
       }
+      // Conversas: um balão com o assunto sobre quem está falando.
+      if (d < 75) for (const c of s.colonists) { const k = c.task; if (k?.kind === 'chat' && k.phase === 1 && k.topic && c.anim === 'talk') this.put('t' + c.id, 'lb talk', icon(LIKE[k.topic as keyof typeof LIKE]?.icon ?? 'chat', 17), c.pos, 3.5, 0.95); }
       for (const r of s.robots) { const sel = g.thing?.k === 'robot' && g.thing.id === r.id; if (sel || d < 46) this.put('c' + r.id, `lb who bot ${sel ? 'sel' : ''}`, `<b style="--c:${ROBOT_ROLES[r.mode].color}">${r.name}</b>${r.bat < ROBOT.low ? '<i class="bad">⚡︎</i>' : ''}`, r.pos, 1.7, 0.92); }
       for (const b of s.boats) { const sel = g.thing?.k === 'boat' && g.thing.id === b.id; if (sel || d < 90) this.put('o' + b.id, `lb who bot ${sel ? 'sel' : ''}`, `<b style="--c:#8fd3ff">${b.name}</b>`, b.pos, 3.4, 0.92); }
       for (const l of s.legends) { const sel = g.thing?.k === 'legend' && g.thing.id === l.id, D = LEGEND[l.id], at = g.world.legends.at(l.id); if (at && (sel || d < 190)) { const p = g.world.projectAt(at); this.place('L' + l.id, `lb who leg ${sel ? 'sel' : ''}`, `<b style="--c:${D.color}">${D.name}</b>`, p, 0.95, D.realm === 'land' ? -Math.min(120, 4200 / d) : -Math.min(70, 2000 / d)); } }
@@ -60,6 +68,10 @@ export class Labels {
       const on = (k: string, id: string | number) => g.thing?.k === k && g.thing.id === id;
       for (const v of s.vaults) if (v.known && (d < 150 || on('vault', v.id)) && (v.open < 2 || d < 70)) this.put('u' + v.id, `lb poi ${v.open >= 2 ? 'done' : 'known'} ${on('vault', v.id) ? 'sel' : ''}`, `<b>${taleOf(g.sim, v.id).name}</b>`, v.d, 6);
       if (g.thing?.k === 'deep') { const q = deepOf(g.sim, g.thing.id); if (q) this.put('q' + q.def.id, 'lb poi known sel', `<b>${q.def.name}</b>`, q.d, 1); }
+      for (const q of s.springs) if (q.known && (d < 120 || on('spring', q.id)) && !(g.mode && g.mode.k !== 'build')) this.put('y' + q.id, `lb poi done ${on('spring', q.id) ? 'sel' : ''}`, `<b>${q.name}</b>`, q.d, 3, 0.92);
+      for (const q of s.fossils.sites) if (q.known && q.left > 0 && d < 210) this.put('x' + q.id, `lb poi known bonep ${on('dig', q.id) ? 'sel' : ''}`, `<b>${icon('bone', 14)}${d < 120 ? 'Fósseis' : ''}</b>`, q.d, 2.6, 0.95);
+      const J = s.jeep; if (J && J.ph !== 'build' && (J.ph !== 'dock' ? d < 460 : d < 70 || on('jeep', 0))) this.put('jeep', `lb who bot ${on('jeep', 0) ? 'sel' : ''}`, `<b style="--c:#ff9a4a">${J.name}</b>${J.ph === 'ask' ? '<i class="bad">?</i>' : ''}`, J.pos, 3, 0.95);
+      if (d > 90 && d < 480) for (const k of ['n', 's'] as const) if (s.poles[k]) this.put('pole' + k, 'lb poi done', `<b>${POLE_NAME[k]}</b>`, poleDir(k), 5, 0.9);
       const u = s.sub; if (u && u.ph !== 'build' && (d < 90 || on('sub', 0))) this.put('sub', `lb who bot ${on('sub', 0) ? 'sel' : ''}`, `<b style="--c:#ffd166">${u.name}</b>`, u.pos, 2.4, 0.92);
       for (const x of s.trade.ships) if (x.dir && x.ph === 'here' && d < 130) this.put('h' + x.id, `lb who bot ${on('ship', x.id) ? 'sel' : ''}`, `<b style="--c:${CONTACTS[x.who].color}">Cargueiro de ${g.sim.homeName(x.who)}</b>`, x.dir, 6.6, 0.92);
       if (g.world.comet.shown && (d > 300 || on('comet', 0))) this.place('comet', `lb who bot sky ${on('comet', 0) ? 'sel' : ''}`, `<b style="--c:#c9e6ff">${esc(cometName(g.sim))}</b>`, g.world.projectAt(g.world.comet.pos), 0.95, 22);
@@ -81,6 +93,7 @@ export class Labels {
     const M = s.moon, w = g.world.moon, on = (id: string) => g.thing?.k === 'moon' && g.thing.id === id; if (g.gazing) return;
     for (const q of MOON_SITES) if (!M.done.includes(q.id) || on('site:' + q.id)) this.place('m' + q.id, `lb poi known ${on('site:' + q.id) ? 'sel' : ''}`, `<b>${q.name}</b>${M.left[q.id] !== undefined ? `<small>${Math.ceil(M.left[q.id])}</small>` : ''}`, g.world.projectAt(w.world(siteDir(q), 3)), 0.95);
     if (M.landed) this.place('mhome', `lb poi done ${on('home') ? 'sel' : ''}`, '<b>Base lunar</b>', g.world.projectAt(w.world(HOME, 6)), 0.95);
+    M.city.slots.forEach((q, i) => { if ((q || M.city.kits > 0) && (q ? q.p < 1 || on('slot:' + i) : true)) this.place('mc' + i, `lb poi ${q ? 'done' : 'known'} ${on('slot:' + i) ? 'sel' : ''}`, q ? `<b>${DOMES[q.k].name}</b>${q.p < 1 ? `<small>${Math.round(q.p * 100)}%</small>` : ''}` : '<b>+</b>', g.world.projectAt(w.world(slotDir(i), q ? 4.4 : 0.8)), 0.95); });
     for (const m of M.men) { const c = M.crew.find((x) => x.id === m.id); if (c) this.place('mm' + m.id, `lb who ${on('man:' + m.id) ? 'sel' : ''}`, `<b style="--c:${c.look.trim}">${c.name}</b>`, g.world.projectAt(w.world(m.d, 3.1)), 1); }
   }
   dispose() { for (const e of this.pool.values()) e.remove(); this.pool.clear(); }

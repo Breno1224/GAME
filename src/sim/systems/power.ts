@@ -10,6 +10,7 @@ import { VOLCANO } from '../../data/volcano';
 import { beamKw } from './orbit';
 import { windPower } from './wind';
 import { waterPower } from './falls';
+import { geyserPower } from './springs';
 
 export interface Net { id: number; supply: number; demand: number; stored: number; cap: number; ids: number[] }
 
@@ -49,7 +50,7 @@ export function genOf(sim: Sim, b: Building): number {
     case 'wind': return k * windPower(sim, b);
     case 'water': return k * waterPower(sim, b);
     case 'fuel': case 'fusion': { const has = d.fuel!.some((f) => (b.in[f.res] ?? 0) > 0) || (b.cycle ?? 0) > 0; return has ? k : 0; }
-    default: return b.type === 'powerPlant' && nearVolcano(sim, b.dir, VOLCANO.geo) ? k * VOLCANO.geoBonus : k;
+    default: return b.type === 'geyserPlant' ? k * geyserPower(sim, b) : b.type === 'powerPlant' && nearVolcano(sim, b.dir, VOLCANO.geo) ? k * VOLCANO.geoBonus : k;
   }
 }
 

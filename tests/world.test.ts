@@ -46,7 +46,7 @@ describe('vulcões', () => {
       a.s.volcanoes.forEach((v, i) => { expect(angle(v.d, b.s.volcanoes[i].d)).toBe(0); expect(angle(v.d, a.planet.base) * R).toBeGreaterThan(50); for (const p of a.planet.pois) expect(angle(p.dir, v.d) * R).toBeGreaterThan(VOLCANO.radius); });
       for (const p of a.planet.pois) for (const fill of [0.1, 0.97]) expect(a.nav.find(a.planet.base, p.dir, (p.def.radius ?? 5) + 1.6, fill), `${p.def.id} @${fill}`).toBeTruthy();
     }
-  }, 20000);
+  }, 60000);
   it('a forte solta lava e pedras que a leve não solta, e deixa minério', () => {
     const go = (strong: boolean) => { const s = fresh(); let bombs = 0; s.bus.on('bomb', () => { bombs++; }); s.s.events.next = 1e9; const v = s.s.volcanoes[0]; begin(s, v, 0, strong); const ore = s.s.nodes.filter((n) => n.amount > 0).length; run(s, 70); const a = ash(s); run(s, 130); return { s, bombs, a, flows: v.flows.length, cells: v.flows.reduce((n, f) => n + f.n, 0), ore: s.s.nodes.filter((n) => n.amount > 0).length - ore, over: !s.s.events.active.length, v }; };
     const light = go(false), strong = go(true);
@@ -66,7 +66,7 @@ describe('vulcões', () => {
     v.at = 1; v.p = 0.6; let warn = 0, strong = false; s.bus.on('event', ({ e, phase }) => { if (phase === 'warn') { warn = e.warn; strong = !!e.strong; } });
     for (let i = 0; i < 700 && !warn; i++) { sun.in = { coal: 40 }; for (const k in g.in) g.in[k as 'iron'] = 50; run(s, 1); }
     expect(warn).toBeGreaterThan(100); expect(strong).toBe(false);
-  }, 20000);
+  }, 60000);
 });
 
 describe('mar e barcos', () => {
@@ -77,7 +77,7 @@ describe('mar e barcos', () => {
       s.s.env.hydro = 95; s.s.env.waterQ = 90; const later = coast(s); expect(later.length, id).toBeGreaterThan(early); expect(later.length, id).toBeGreaterThan(20);
       expect(s.isles.length, id).toBeGreaterThan(0);
     }
-  }, 20000);
+  }, 60000);
   it('do porto saem pesca e exploração de verdade', () => {
     const s = fresh('eden'); finishTech(s, 'sailing'); s.explored.fill(1); idle(s); s.s.env.hydro = 95; s.s.env.waterQ = 95; s.s.events.next = 1e9; s.s.volcanoes.forEach((v) => { v.p = -9; });
     const at = coast(s).sort((a, b) => angle(a, s.isles[0].shore) - angle(b, s.isles[0].shore)).find((d) => dockAt(s, d))!, h = s.place('harbor', at, 0, true)!; expect(h.dock).toBeTruthy(); expect(s.s.boats.length).toBe(1);

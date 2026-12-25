@@ -1,3 +1,4 @@
+import { listed } from '../../core/text';
 import { angle, clamp, offsetBearing, type V3 } from '../../core/math';
 import { Rng } from '../../core/rng';
 import { BUILDINGS, levelSpeed } from '../../data/buildings';
@@ -13,6 +14,7 @@ import { addResearch } from './research';
 import { rollRelic } from './museum';
 import { TECHS } from '../../data/techs';
 import type { MoonMod } from '../../data/moon';
+import { whyNoKit } from './mooncity';
 import { departMoon, moonBeds, moonFolk, whyNoMoonTrip } from './moon';
 import { cometNow, cometIn, sendProbe } from './heavens';
 
@@ -47,7 +49,7 @@ export const sats = (sim: Sim, k: CargoId) => { let n = 0; for (const x of sim.s
 export const hasMod = (sim: Sim, k: CargoId) => !!sim.s.orbit.station?.mods.includes(k);
 export const aboard = (sim: Sim): Colonist[] => sim.s.orbit.station?.crew ?? [];
 /** Gente fora do planeta: na lua, na estação, no foguete ou descendo de cápsula. */
-export const away = (sim: Sim): Colonist[] => { const O = sim.s.orbit; return !O.station && !O.rocket && !O.pods.length && !sim.s.moon.landed && !sim.s.moon.ship ? [] : [...moonFolk(sim), ...aboard(sim), ...(O.rocket?.aboard ?? []), ...O.pods.flatMap((p) => p.crew ?? [])]; };
+export const away = (sim: Sim): Colonist[] => { const O = sim.s.orbit; return !O.station && !O.rocket && !O.pods.length && !sim.s.moon.landed && !sim.s.moon.ship && !sim.s.jeep?.crew.length ? [] : [...moonFolk(sim), ...(sim.s.jeep?.crew ?? []), ...aboard(sim), ...(O.rocket?.aboard ?? []), ...O.pods.flatMap((p) => p.crew ?? [])]; };
 export const berths = (sim: Sim) => { const S = sim.s.orbit.station; return S ? K.crew.base + (S.mods.length - 1) * K.crew.perModule : 0; };
 export const sky = (sim: Sim) => sats(sim, 'weather') > 0;
 /** Potência que os satélites solares mandam para a antena da plataforma. */
@@ -72,7 +74,7 @@ export function whyNoCargo(sim: Sim, id: CargoId): string | null {
   if (id === 'ferry' && aboard(sim).length >= berths(sim)) return 'A estação está lotada: leve mais um módulo';
   if (id === 'supply' && S && S.sup > K.supply.max * 0.85) return 'A despensa da estação está cheia';
   if (id === 'lander' && moonFolk(sim).length >= moonBeds(sim)) return 'A base lunar está lotada';
-  if (c.kind === 'moon' && id !== 'lander') { if (!sim.s.moon.landed) return 'Alguém precisa pisar na lua primeiro'; if (sim.s.moon.mods.includes(id as MoonMod)) return 'Já está na lua'; }
+  if (c.kind === 'moon' && id !== 'lander') { if (!sim.s.moon.landed) return 'Alguém precisa pisar na lua primeiro'; if (id === 'moonkit') { const w = whyNoKit(sim); if (w) return w; } else if (sim.s.moon.mods.includes(id as MoonMod)) return 'Já está na lua'; }
   if (c.kind === 'moon' && sim.s.moon.ship) return 'Já há uma nave a caminho da lua';
   if (c.kind === 'probe' && sim.s.comet.probe) return 'Uma sonda já está voando';
   if (c.heavy && pad.level < 2) return 'Exige a plataforma no nível 2';
@@ -152,7 +154,7 @@ function landed(sim: Sim, p: OrbitS['pods'][number]) {
     c.pos = { ...p.dir }; c.fwd = { x: 0, y: 1, z: 0 }; c.anim = 'idle'; c.inside = 0; c.task = null; c.queue = []; c.flights = (c.flights ?? 0) + 1; for (const k of ['research', 'craft'] as const) c.xp[k] += 60;
     sim.s.colonists.push(c); sim.bus.emit('person', { id: c.id, how: 'home' });
   }
-  if (p.crew?.length) { sim.toast('good', `${p.crew.map((c) => c.name).join(' e ')}: de volta em casa`, p.dir, 'users'); sim.once('crew:home'); }
+  if (p.crew?.length) { sim.toast('good', `${listed(p.crew.map((c) => c.name))}: de volta em casa`, p.dir, 'users'); sim.once('crew:home'); }
   if (count(p.bag)) sim.toast('info', `Cápsula de carga pousou: ${(Object.entries(p.bag) as [ResId, number][]).map(([r, n]) => `${n} ${RESOURCES[r].name.toLowerCase()}`).join(', ')}`, p.dir, 'box');
 }
 const put = (h: Bag, r: ResId, n: number) => { h[r] = (h[r] ?? 0) + n; };
@@ -205,11 +207,11 @@ function deploy(sim: Sim) {
     if (!O.station) { O.station = { name: STATION_NAMES[sim.def.id], o: orbitOver(up, 0.5, K.alt.module, s.time), mods: [r.cargo], crew: [], sup: 0, hold: {}, tf: 0, tg: 0 }; s.stats.timeline.push({ t: Math.round(s.time), what: `inaugurou a ${O.station.name}` }); sim.once('station'); }
     else { O.station.mods.push(r.cargo); s.stats.timeline.push({ t: Math.round(s.time), what: `levou à estação: ${c.name}` }); }
     sim.toast('good', `${c.name} encaixado na ${O.station.name}`, up, 'station');
-  } else if (c.kind === 'moon') { departMoon(sim, r.aboard ?? [], r.cargo === 'lander' ? undefined : (r.cargo as MoonMod)); sim.toast('good', r.cargo === 'lander' ? `${(r.aboard ?? []).map((x) => x.name).join(' e ')} a caminho da lua` : `${c.name} a caminho da lua`, up, 'moon'); }
+  } else if (c.kind === 'moon') { departMoon(sim, r.aboard ?? [], r.cargo === 'lander' ? undefined : (r.cargo as MoonMod | 'moonkit')); sim.toast('good', r.cargo === 'lander' ? `${listed((r.aboard ?? []).map((x) => x.name))} a caminho da lua` : `${c.name} a caminho da lua`, up, 'moon'); }
   else if (c.kind === 'probe') { sendProbe(sim); sim.toast('good', 'Sonda a caminho do cometa', up, 'comet'); }
   else if (O.station) {
     const S = O.station, was = S.crew.length; S.crew.push(...(r.aboard ?? [])); S.sup = Math.min(K.supply.max, S.sup + (r.cargo === 'ferry' ? K.supply.ferry : K.supply.ship)); S.low = false;
-    sim.toast('good', r.cargo === 'ferry' ? `${(r.aboard ?? []).map((x) => x.name).join(' e ')} a bordo da ${S.name}` : `Mantimentos entregues na ${S.name}`, up, 'station');
+    sim.toast('good', r.cargo === 'ferry' ? `${listed((r.aboard ?? []).map((x) => x.name))} a bordo da ${S.name}` : `Mantimentos entregues na ${S.name}`, up, 'station');
     if (!was && S.crew.length) { s.stats.timeline.push({ t: Math.round(s.time), what: `mandou gente morar na ${S.name}` }); sim.once('crew'); }
   } else comeBack(sim, r.aboard ?? []);
   sim.bus.emit('launch', { cargo: r.cargo, phase: 'up' }); sim.bus.emit('orbit', { what: c.kind === 'sat' ? 'sat' : c.kind === 'moon' || c.kind === 'probe' ? 'far' : 'station' });

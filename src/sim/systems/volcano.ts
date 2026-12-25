@@ -47,6 +47,7 @@ export function setupVolcanoes(sim: Sim) {
     const far = (d: V3) => s.buildings.every((b) => angle(b.dir, d) * R > K.radius + 7) && s.volcanoes.every((v) => angle(v.d, d) * R > 62);
     for (const d of volcanoSites(P, sim.def.gen.seed)) { if (s.volcanoes.length >= want) break; if (far(d)) s.volcanoes.push(fresh(sim, d, s.volcanoes.length)); }
   }
+  sim.oreAt = s.nodes.length;
   for (const v of s.volcanoes) {
     raiseCone(P, v.d);
     for (const n of s.nodes) if (Math.abs(n.dir.x - v.d.x) < 0.14 && angle(n.dir, v.d) * R < K.radius - 0.5) { n.amount = 0; n.max = 0; }
@@ -124,7 +125,7 @@ export function settle(sim: Sim, e: ActiveEvent) {
   for (const f of v.flows) if (f.heat === 1) f.heat = 0.999;
   // Minério novo ao pé da montanha.
   let k = big ? 5 : 2;
-  s.nodes.forEach((n, i) => { if (k <= 0 || n.amount > 0 || i < s.nodes.length - s.volcanoes.length * ORES || angle(n.dir, v.d) * R > K.radius + 10 || sim.planet.steep[n.cell] || sim.planet.finalDepth(n.cell) > -0.2) return; n.amount = Math.round(n.max * sim.rng.range(0.7, 1)); sim.planet.obst[n.cell]++; k--; sim.bus.emit('nodeBack', { i }); });
+  s.nodes.forEach((n, i) => { if (k <= 0 || n.amount > 0 || i < sim.oreAt || i >= sim.oreAt + s.volcanoes.length * ORES || angle(n.dir, v.d) * R > K.radius + 10 || sim.planet.steep[n.cell] || sim.planet.finalDepth(n.cell) > -0.2) return; n.amount = Math.round(n.max * sim.rng.range(0.7, 1)); sim.planet.obst[n.cell]++; k--; sim.bus.emit('nodeBack', { i }); });
   sim.navV++;
   s.env.soil = Math.min(100, s.env.soil + (big ? 5 : 2));
   s.stats.timeline.push({ t: Math.round(s.time), what: `viu ${v.name} entrar em erupção ${big ? 'forte' : 'leve'}` });

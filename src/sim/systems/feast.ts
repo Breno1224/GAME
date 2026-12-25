@@ -13,6 +13,7 @@ import { restoration } from './environment';
 import { danger } from './kids';
 import { isKid } from './population';
 import { wave } from './trade';
+import { did } from './social';
 
 export const blankFeast = (): FeastS => ({ next: 0, k0: 0, n: 0, menu: 'simple', show: 'dance', on: null, until: 0, boost: null, told: 0 });
 /** Cada festa homenageia uma estação; a primeira é a que estiver correndo, e as outras seguem a ordem do ano. */
@@ -76,7 +77,7 @@ export function partyTask(sim: Sim, c: Colonist): Task | null { const on = sim.s
 export function partyStep(sim: Sim, c: Colonist, t: Task, dt: number): Res {
   const on = sim.s.feast.on; if (!on) return 'done';
   if (!t.phase) { const w = walk(sim, c, t.dir!, 0.5, dt); if (w === 'moving') return 'run'; t.phase = 1; t.t = 0; }
-  t.t += dt; face(c, on.at); const i = on.who.indexOf(c.id), beat = Math.floor(on.t / 7), h = hash01(i * 31 + beat, 5), big = on.t > FEAST.secs - FEAST.show;
+  if (t.t < 12 && t.t + dt >= 12) did(sim, c, 'dance'); t.t += dt; face(c, on.at); const i = on.who.indexOf(c.id), beat = Math.floor(on.t / 7), h = hash01(i * 31 + beat, 5), big = on.t > FEAST.secs - FEAST.show;
   c.anim = on.t < FEAST.gather ? (h < 0.3 ? 'wave' : 'idle') : on.show === 'stories' && big ? 'sit' : isKid(c) && h < 0.45 ? 'jump' : on.show === 'sparks' && big ? (h < 0.6 ? 'wave' : 'dance') : h < 0.86 ? 'dance' : 'wave';
   const n = c.needs, k = (on.menu === 'rich' ? 0.7 : on.menu ? 0.42 : 0.08) * dt; n.food = Math.min(100, n.food + k); n.water = Math.min(100, n.water + k); n.rest = Math.min(100, n.rest + 0.25 * dt); n.temp = Math.min(100, n.temp + 0.6 * dt); c.inside = 0;
   return 'run';

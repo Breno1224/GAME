@@ -11,6 +11,7 @@ import { fallFlow } from './falls';
 import { addRelic } from './museum';
 import { isAdult } from './population';
 import { seaRegion } from './sea';
+import { did } from './social';
 
 const SPEED = { land: 2.7, sea: 4.4, sky: 7.6 };
 /** Distância em que a pessoa para: perto o bastante para a mão, longe o bastante para o susto. */
@@ -97,7 +98,7 @@ export function greetTask(sim: Sim, c: Colonist, t: Task, dt: number): Res {
   const id = t.poi as LegendId, l = legendAt(sim, id), d = LEGEND[id]; if (!l || l.who !== c.id) return 'done';
   if (t.phase === 0) { const w = walk(sim, c, d.realm === 'land' ? l.pos : t.dir!, MEET[d.realm], dt); if (w === 'blocked') { l.phase = 'roam'; l.who = undefined; return 'fail'; } if (w === 'there') t.phase = 1; return 'run'; }
   face(c, l.pos); if (t.phase === 1) { c.anim = 'wave'; if (l.to || (d.realm === 'sky' && l.alt > 0.6)) return 'run'; l.phase = 'greet'; l.wait = 10; t.phase = 2; t.t = 0; return 'run'; }
-  t.t += dt; c.anim = t.t < 2.5 ? 'wave' : t.t < 8 ? 'inspect' : 'jump'; if (t.t < 9.5) return 'run'; gift(sim, l, d, c); return 'done';
+  t.t += dt; c.anim = t.t < 2.5 ? 'wave' : t.t < 8 ? 'inspect' : 'jump'; if (t.t < 9.5) return 'run'; gift(sim, l, d, c); did(sim, c, 'legend'); return 'done';
 }
 function gift(sim: Sim, l: LegendS, d: LegendDef, c: Colonist) {
   const s = sim.s, first = l.bond === 0; l.bond = Math.min(3, l.bond + 1); l.next = s.time + AGAIN; if (d.gift.bag) sim.give(d.gift.bag); s.bless = { id: d.id, until: s.time + BLESS };

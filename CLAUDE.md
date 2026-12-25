@@ -35,3 +35,14 @@
 - Salas seladas (`vaults.ts`, `src/data/vaults.ts`): enigmas puros em `src/sim/puzzles.ts`, sempre com solução. `sim.advance` para enquanto `state.vaultAt` existir.
 - Componente de tela declarado dentro de outro usa `useStable` (`src/ui/kit.tsx`); sem isso o botão é recriado a cada atualização e o clique se perde.
 - Classe `top` é da barra superior: camadas por cima de tudo usam `scrim over`.
+- Gente: traços, gostos, laços e aulas em `social.ts` e `src/data/traits.ts`; casamentos, aniversários e álbum em `family.ts`; roupas em `clothes.ts`; conselho em `council.ts`. Quem participa de um evento recebe a tarefa `attend` com lugar marcado. Laço é guardado uma vez por par em `state.social.bonds`.
+- Listas de nomes em frases usam `listed` e artigos usam `ofThe` (`src/core/text.ts`): nada de `join(' e ')`.
+- Obras de terra (`shape.ts`, `src/data/shape.ts`): `planShape` só calcula, `applyShape` altera o planeta. Ao carregar, `replay` refaz aplainamentos e obras na ordem de `state.flat` e `at`. Obra pronta continua em `state.shapes` com `done`.
+- Rotas (`nav.ts`): `find` chega à célula aberta mais próxima quando a folga é menor que uma célula. No mar, `rim` encarece a beira para baleias, barcos e submarino não rasparem na margem. Nada pode chamar `find` em todo passo sem gastar `sim.routes`.
+- Jipe (`jeep.ts`, `src/data/jeep.ts`): quem viaja sai de `state.colonists` e entra em `away(sim)`. Região nova precisa de `to` (nome com artigo), acontecimentos e achados.
+- Fósseis (`fossils.ts`, `src/data/fossils.ts`): espécie nova precisa de três pistas, uma por item do ninho, e de modelo em `src/render/models/revived.ts`.
+- Guia: a regra das estrelas fica em `src/game/guide.ts`, porque depende da câmera, e só conta o que aparece na imagem (nem atrás do morro nem atrás de copa). Espécie nova em `PAGES` precisa de quem a mostre: `fauna.shots`, `groundSubjects` ou `blooming`.
+- Polos (`poles.ts`): `snowAt` vale para regra, textura e mapa. Fontes e gêiseres em `springs.ts`.
+- Cidade na lua: `mooncity.ts` e `src/data/mooncity.ts`; os oito terrenos ficam em `state.moon.city.slots` e a obra termina com `p` em 1.
+- Barra inferior: nove botões diretos e três grupos (Vila, Mundo, Espaço) que abrem a gaveta `.drawer`. Painel novo entra em um dos grupos.
+- Os nomes de classe do CSS são globais: procure em `style.css` antes de criar um.

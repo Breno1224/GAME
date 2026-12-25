@@ -8,7 +8,7 @@ import { beds, bornChance, eats, expecting, haveChild, headcount, isAdult, pair,
 import { callVaccine, lacks, riskOf, studied, studyTarget } from '../sim/systems/health';
 import { Bar, Btn, Empty, Modal, cx } from './kit';
 import { Cost, Ic, Portrait, Res } from './icons';
-import { num, span, taskText } from './text';
+import { listed, num, span, taskText } from './text';
 import { hue } from './hud';
 
 const shut = () => { game.panel = null; game.ui(); };
@@ -67,7 +67,7 @@ export function Health() {
       <div class="kv"><span>Risco agora</span><Bar v={risk} c={hue(1 - risk)} label="Risco" /><em>{risk < 0.05 ? 'nulo' : risk < 0.35 ? 'baixo' : risk < 0.7 ? 'médio' : 'alto'}</em>
         {x.seen && <><span>Estudo</span><Bar v={x.study} c="#8f7bff" label="Estudo" /><em>{num(x.study * 100)}%</em></>}<span>Imunes</span><Bar v={imm / Math.max(1, n)} c="#6ff0d8" label="Imunes" /><em>{imm}/{n}</em></div>
       <p><b>Causa:</b> {d.cause}. <b>Como evitar:</b> {d.prevent}</p>{x.seen && <p class="mut">{d.desc}</p>}
-      {x.seen && !done && (tgt === d.id ? <span class="st build"><Ic n="lab" s={14} />{lab ? (who.length ? `${who.map((c) => c.name).join(' e ')} estudando` : 'Próxima a ser estudada') : 'Espera o laboratório'}</span> : <Btn small icon="lab" onClick={() => { H.focus = d.id; game.ui(); }}>Estudar primeiro</Btn>)}
+      {x.seen && !done && (tgt === d.id ? <span class="st build"><Ic n="lab" s={14} />{lab ? (who.length ? `${listed(who.map((c) => c.name))} estudando` : 'Próxima a ser estudada') : 'Espera o laboratório'}</span> : <Btn small icon="lab" onClick={() => { H.focus = d.id; game.ui(); }}>Estudar primeiro</Btn>)}
       {done && <div class="row"><span class="doses"><Ic n="syringe" s={16} /><b>{num(Math.floor(x.doses))}</b> {x.doses === 1 ? 'dose' : 'doses'}{going && lab!.busy ? `, ${num(lab!.cycle * 100)}% do próximo lote` : ''}</span>{miss > 0 ? <Btn small kind={x.doses >= 1 ? 'main' : undefined} icon="syringe" disabled={x.doses < 1} tip={x.doses < 1 ? 'O laboratório ainda está produzindo as doses' : `Chama ${Math.min(miss, Math.floor(x.doses))} para vacinar`} onClick={() => { const k = callVaccine(S, d.id); game.note(k ? `${k} a caminho da vacina` : 'Todos já estão a caminho'); }}>Vacinar agora</Btn> : <span class="st ok"><Ic n="check" s={14} />Colônia protegida</span>}</div>}
     </article>; })}</div>
   </Modal>;

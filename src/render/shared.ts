@@ -32,6 +32,7 @@ export const U = {
   /** 1 em planetas gelados: em vez de ferrugem, geada. */
   uIcy: { value: 0 },
   /** Estação: neve no chão, folhas de outono e floradas, de 0 a 1. */
+  /** Seno da latitude em que a neve dos polos começa. */ uPole: { value: 2 },
   uSnow: { value: 0 }, uLeaf: { value: 0 }, uPetal: { value: 0 },
   uNoiseA: { value: null as THREE.Texture | null },
   uNoiseN: { value: null as THREE.Texture | null },

@@ -7,6 +7,7 @@ import { hash01 } from '../../core/rng';
 import { face, surf } from '../geo';
 import { U } from '../shared';
 import { B, SIZE, makeBody, type Rig } from './body';
+import { hatKit } from './hats';
 import { Kit, PAL } from './kit';
 import type { ModelMat } from './material';
 
@@ -33,16 +34,17 @@ const NP = 19;
 
 class Person {
   readonly root = new THREE.Group(); readonly pos = new THREE.Vector3(); readonly fwd = new THREE.Vector3(1, 0, 0);
-  private rig!: Rig; private stage!: Stage; private helmet!: THREE.Group; private tools = new Map<Tool, THREE.Mesh>(); private ball: THREE.Mesh | null = null; private up = new THREE.Vector3(); private n: number;
+  private rig!: Rig; private stage!: Stage; private helmet!: THREE.Group; private hat: THREE.Mesh | null = null; private look!: Colonist['look']; private tools = new Map<Tool, THREE.Mesh>(); private ball: THREE.Mesh | null = null; private up = new THREE.Vector3(); private n: number;
   private t: number; private lie = 0; private pose = new Array<number>(NP).fill(0); private first = true; private speed = 0; private blink = 2; private h = new Array<number>(NP).fill(0); size = 1;
   constructor(readonly c: Colonist, private mat: THREE.Material) { let n = 7; for (const x of c.id) n = (n * 31 + x.charCodeAt(0)) >>> 0; this.n = n; this.t = hash01(n, 1) * 10; this.build(stage(c)); }
   private build(st: Stage) {
-    if (this.rig) { this.rig.mesh.geometry.dispose(); this.rig.mesh.skeleton.dispose(); this.root.clear(); this.tools.clear(); this.ball = null; }
-    this.stage = st; this.rig = makeBody(this.c.look, st, { girth: 0.95 + hash01(this.n, 2) * 0.13, sh: 0.95 + hash01(this.n, 3) * 0.1 }, this.mat); this.root.add(this.rig.mesh);
+    if (this.rig) { this.rig.mesh.geometry.dispose(); this.rig.mesh.skeleton.dispose(); this.hat?.geometry.dispose(); this.hat = null; this.root.clear(); this.tools.clear(); this.ball = null; }
+    this.stage = st; this.look = this.c.look; this.rig = makeBody(this.c.look, st, { girth: 0.95 + hash01(this.n, 2) * 0.13, sh: 0.95 + hash01(this.n, 3) * 0.1 }, this.mat); this.root.add(this.rig.mesh);
     const hs = this.rig.f.head, r = 0.175 * hs + 0.012; this.helmet = new THREE.Group(); this.helmet.position.y = 0.118 * hs;
     const g = new THREE.Mesh(shared('bubble', () => new Kit().ball(1, { d: 4 })), glass); g.scale.setScalar(r); g.renderOrder = 5;
     const rim = mesh(new Kit().torus(r * 0.66, 0.02, { y: -r * 0.76, c: this.c.look.trim, seg: 22, rough: 0.45 }).box(0.03, 0.045, 0.05, { x: r * 0.98, y: -0.02, c: PAL.dark }).box(0.03, 0.045, 0.05, { x: -r * 0.98, y: -0.02, c: PAL.dark }).ball(0.012, { x: r, y: 0.015, z: 0.028, c: PAL.white, glow: 0.9, d: 1 }).ball(0.012, { x: -r, y: 0.015, z: 0.028, c: PAL.white, glow: 0.9, d: 1 }), this.mat);
     this.helmet.add(g, rim); this.rig.bones[B.head].add(this.helmet);
+    const w = this.c.look.fit; if (w?.hat && st !== 'baby') { this.hat = mesh(hatKit(w.hat, w.h, ['curly', 'bun', 'long', 'bob'].includes(this.c.look.style)), this.mat); this.hat.scale.setScalar(hs); this.rig.bones[B.head].add(this.hat); }
   }
   private tool(n: Tool | null) {
     for (const [k, m] of this.tools) m.visible = k === n; if (!n || this.tools.has(n)) return;
@@ -54,7 +56,7 @@ class Person {
   private toy(y: number | null, z = 0.34) { if (y === null) { if (this.ball) this.ball.visible = false; return; } if (!this.ball) { this.ball = new THREE.Mesh(shared('toy', () => new Kit().ball(0.1, { c: '#ffcf3f', d: 2, rough: 0.5 }).torus(0.1, 0.012, { c: '#ff6f91', seg: 20 }).torus(0.1, 0.012, { rx: 0, c: '#5aa9ff', seg: 20 })), this.mat); this.ball.castShadow = true; this.root.add(this.ball); } this.ball.visible = true; this.ball.position.set(0, y, z); this.ball.rotation.x += 0.12; }
 
   update(sim: Sim, dt: number) {
-    const c = this.c, st = stage(c); if (st !== this.stage) this.build(st);
+    const c = this.c, st = stage(c); if (st !== this.stage || c.look !== this.look) this.build(st);
     const tgt = surf(sim.planet, c.pos, c.up ?? 0), d = tgt.distanceTo(this.pos);
     if (this.first || d > 12) { this.pos.copy(tgt); this.first = false; } else { const k = 1 - Math.exp(-dt * 10), px = this.pos.x, py = this.pos.y, pz = this.pos.z; this.pos.lerp(tgt, k); this.speed += ((dt > 0 ? Math.hypot(this.pos.x - px, this.pos.y - py, this.pos.z - pz) / dt : 0) - this.speed) * Math.min(1, dt * 8); }
     const hidden = c.inside > 0 && c.anim === 'rest'; this.root.visible = !hidden; if (hidden) return;
@@ -95,11 +97,17 @@ class Person {
         else if (bar === 1) { h[E.shL] = h[E.shR] = -2.5; h[E.outL] = h[E.outR] = 0.12 + u * 0.32; h[E.elL] = h[E.elR] = -0.55; h[E.spine] = -0.05; }
         else if (bar === 2) { h[E.shL] = -0.7 + w * 0.7; h[E.shR] = -0.7 - w * 0.7; h[E.elL] = h[E.elR] = -1.35; h[E.outL] = h[E.outR] = 0.3; h[E.twist] = -w * 0.42; h[E.spine] = 0.08; }
         else { h[E.outL] = 0.45 + u * 0.2; h[E.shL] = -0.6; h[E.elL] = -1.7; h[E.outR] = 2.3 + w * 0.3; h[E.elR] = -0.4; h[E.twist] = w * 0.35; } break; }
+      case 'talk': { // conversa: uma mão explica, a outra concorda
+        const w = Math.sin(t * 2.3 + this.n), q = Math.max(0, Math.sin(t * 0.9 + this.n)); h[E.shR] = -0.55 - q * 0.35 + w * 0.16; h[E.elR] = -1.15 + w * 0.32; h[E.outR] = 0.2 + q * 0.25; h[E.shL] = -0.25 - (1 - q) * 0.4 - w * 0.12; h[E.elL] = -0.9 - w * 0.3 * (1 - q); h[E.outL] = 0.14; h[E.spine] = 0.05 + Math.sin(t * 1.3) * 0.03; h[E.nod] = 0.02 + Math.sin(t * 3.1) * 0.1; h[E.yaw] = Math.sin(t * 0.8) * 0.16; h[E.sway] = Math.sin(t * 0.55) * 0.03; h[E.thL] = -0.08; h[E.knL] = 0.14; break; }
+      case 'clap': { const w = Math.max(0, Math.sin(t * 9.5)); h[E.shL] = h[E.shR] = -1.05; h[E.elL] = h[E.elR] = -1.05; h[E.outL] = h[E.outR] = -0.32 + w * 0.3; h[E.nod] = -0.08 + w * 0.05; h[E.sway] = Math.sin(t * 2.4) * 0.03; h[E.knL] = h[E.knR] = 0.1; break; }
+      case 'soak': ground = 'sit'; air = -0.34 * f.limb; h[E.thL] = h[E.thR] = -1.35; h[E.knL] = 0.35 + Math.sin(t * 0.9) * 0.12; h[E.knR] = 0.35 - Math.sin(t * 0.9) * 0.12; h[E.splay] = 0.16; h[E.spine] = -0.24; h[E.outL] = h[E.outR] = 0.85; h[E.shL] = h[E.shR] = 0.12 + Math.sin(t * 0.7) * 0.05; h[E.elL] = h[E.elR] = -0.35; h[E.nod] = -0.14 + Math.sin(t * 0.35) * 0.05; h[E.yaw] = Math.sin(t * 0.22 + this.n) * 0.4; break;
       case 'down': break;
       default: { // em pé: respira, troca o peso de perna, olha em volta
         const w = Math.sin(t * 0.38); h[E.shL] = 0.04 + Math.sin(t * 1.4) * 0.03; h[E.shR] = 0.04 - Math.sin(t * 1.4) * 0.03; h[E.elL] = -0.2; h[E.elR] = -0.24; h[E.spine] = 0.015 + Math.sin(t * 1.4) * 0.014; h[E.sway] = w * 0.03; h[E.thL] = -Math.max(0, w) * 0.16; h[E.knL] = Math.max(0, w) * 0.3; h[E.thR] = -Math.max(0, -w) * 0.16; h[E.knR] = Math.max(0, -w) * 0.3; h[E.nod] = -0.08 + Math.sin(t * 0.45) * 0.07; h[E.yaw] = Math.sin(t * 0.33 + this.n) * 0.55;
       }
     }
+    // Machucado: manca, com uma perna mais curta no passo.
+    if (c.hurt && moving) { h[E.sway] += Math.max(0, s) * 0.09; h[E.thR] *= 0.55; h[E.spine] += 0.07; }
     // Doente: ombros caídos e, parado, uma tosse de tempos em tempos.
     if (c.sick && c.anim !== 'down') { h[E.spine] += 0.13; h[E.nod] += 0.16; const p = (t * 0.22 + hash01(this.n, 5)) % 1; if (!moving && c.anim === 'idle' && p < 0.2) { const q = Math.abs(Math.sin(t * 9)) * 0.12; h[E.shR] = -0.95; h[E.elR] = -1.85; h[E.outR] = -0.28; h[E.spine] += 0.12 + q; h[E.nod] += 0.1 + q; } }
 
@@ -116,9 +124,9 @@ class Person {
     bn[B.hips].position.set(P[E.sway] * f.hip, (moving ? y : bn[B.hips].position.y + (y - bn[B.hips].position.y) * Math.min(1, k * 1.6)) + air, 0); bn[B.hips].rotation.set(pit, -P[E.twist] * 0.35, moving ? P[E.sway] * 0.9 : 0);
     this.blink -= dt; const eye = this.blink < 0 ? 0.12 : 1; if (this.blink < -0.12) this.blink = 1.6 + ((this.t * 7.3) % 1) * 3.4; bn[B.eyes].scale.y = c.anim === 'down' ? 0.1 : eye;
     this.lie += ((c.anim === 'down' ? 1 : 0) - this.lie) * k; if (this.lie > 0.01) { this.root.rotateX(-this.lie * 1.5); this.root.position.addScaledVector(this.up, this.lie * 0.2 * this.size); }
-    this.tool(tool); this.toy(ballY); this.helmet.visible = !sim.helmetsOff;
+    this.tool(tool); this.toy(ballY); this.helmet.visible = !sim.helmetsOff; if (this.hat) this.hat.visible = !this.helmet.visible;
   }
-  dispose() { this.rig.mesh.geometry.dispose(); this.rig.mesh.skeleton.dispose(); }
+  dispose() { this.hat?.geometry.dispose(); this.rig.mesh.geometry.dispose(); this.rig.mesh.skeleton.dispose(); }
 }
 const F = new THREE.Vector3();
 /** A colônia inteira: nasce, chega, cresce e muda de corpo conforme a simulação. */

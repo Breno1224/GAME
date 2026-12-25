@@ -25,6 +25,17 @@ import { HONEY } from './hives';
 import { joy, partyStep, partyTask } from './feast';
 import { diveTask } from './sub';
 import { enterTask } from './vaults';
+import { HURT } from '../../data/jeep';
+import { FAMILY } from '../../data/family';
+import { chatStep, chatTask, did, learning, lessonStep, lessonTask, traitTire, traitWalk } from './social';
+import { attendStep, attendTask, happy } from './family';
+import { dressStep, dressTask, sewStep, wearFx } from './clothes';
+import { pace } from './council';
+import { digStep, fossilStep } from './fossils';
+import { shapeStep } from './shape';
+import { soakStep, soakTask } from './springs';
+import { snowSlow } from './poles';
+import { tripTask } from './jeep';
 
 const WALK = 4.5;
 export type Res = 'run' | 'done' | 'fail';
@@ -33,7 +44,7 @@ export type Res = 'run' | 'done' | 'fail';
 export function efficiency(c: Colonist): number {
   if (isRobot(c)) return 1;
   const n = Math.min(c.needs.food, c.needs.water, c.needs.energy, c.needs.rest, c.needs.temp);
-  return (0.45 + 0.55 * clamp(n / 35) * clamp(0.5 + c.health / 120)) * (c.sick ? DISEASE[c.sick.id].slow : 1) * (c.sweet ? HONEY.work : 1);
+  return (0.45 + 0.55 * clamp(n / 35) * clamp(0.5 + c.health / 120)) * (c.sick ? DISEASE[c.sick.id].slow : 1) * (c.sweet ? HONEY.work : 1) * (c.pal ?? 1) * (c.hurt ? HURT[c.hurt.id].work : 1);
 }
 
 export function updateColonists(sim: Sim, dt: number) {
@@ -61,13 +72,17 @@ export function updateColonists(sim: Sim, dt: number) {
 function next(sim: Sim, c: Colonist, dt: number) {
   if (bagN(c.inv) > 0) { c.task = { kind: 'deposit', phase: 0, t: 0 }; return; }
   if (sim.s.feast.on && (c.task = partyTask(sim, c))) return;
+  if (sim.s.family.on && (c.task = attendTask(sim, c))) return;
   if (c.queue.length) { c.task = c.queue.shift()!; return; }
   if (c.retry && c.retry > 0) return;
   // Reavalia com folga: escolher tarefa é barato, mas não precisa ser a cada passo.
   if (c.idle > 0 && Math.floor(c.idle / 0.5) === Math.floor((c.idle - dt) / 0.5)) return;
   if (needsCare(sim, c, true)) { startCare(sim, c); return; }
   if (sim.s.health.auto) { const v = vaccineFor(sim, c), lab = v ? sim.active('medlab')[0] : undefined; if (v && lab) { c.task = { kind: 'vaccine', b: lab.id, poi: v, phase: 0, t: 0 }; return; } }
-  c.task = isKid(c) ? kidNext(sim, c) : pickJob(sim, c);
+  if ((c.task = dressTask(sim, c) ?? lessonTask(sim, c) ?? soakTask(sim, c))) return;
+  // No fim do dia a conversa vem antes do trabalho; no resto, só quando não há o que fazer.
+  if (sim.dayPhase > 0.6 && sim.dayPhase < 0.8 && (c.task = chatTask(sim, c))) return;
+  c.task = isKid(c) ? kidNext(sim, c) : pickJob(sim, c) ?? chatTask(sim, c);
   // Sem nada para fazer, dá uma volta pela base em vez de congelar no lugar.
   if (!c.task && c.idle > 7) c.task = strollTask(sim, c);
 }
@@ -78,20 +93,20 @@ function needs(sim: Sim, c: Colonist, dt: number) {
   const dec = (key: NeedKey, mins: number) => { n[key] = Math.max(0, n[key] - (100 / (mins * 60)) * dt * k * (ill[key] ?? 1)); };
   if (c.sweet) c.sweet = Math.max(0, c.sweet - dt);
   if (c.anim !== 'rest') {
-    dec('food', 17 / cozy); dec('water', (sim.eventPower('heatwave') > 0 ? 7 : 11.5) / sfx(sim, 'thirst')); dec('rest', (busy ? 14 : 19) / cozy);
+    dec('food', 17 / cozy); dec('water', (sim.eventPower('heatwave') > 0 ? 7 : 11.5) / sfx(sim, 'thirst') / wearFx(c, 'thirst')); dec('rest', (busy ? 14 : 19) / cozy / traitTire(c));
     if (busy) dec('energy', c.anim === 'walk' ? 17 : 10); else n.energy = Math.min(100, n.energy + dt * 1.6);
   }
   if (out) {
     const T = sim.ambientAt(c.pos), hot = T - 34, cold = 4 - T;
     const stress = Math.max(hot, cold);
-    if (stress > 0) n.temp = Math.max(0, n.temp - dt * stress * 0.0135 * k * sim.mult('cold')); else n.temp = Math.min(100, n.temp + dt * 1.2);
-    if (sim.storm > 0.2 && !shielded(sim, c.pos)) { n.water = Math.max(0, n.water - dt * 0.12); n.energy = Math.max(0, n.energy - dt * 0.12); }
+    if (stress > 0) n.temp = Math.max(0, n.temp - dt * stress * 0.0135 * k * sim.mult('cold') * wearFx(c, cold > hot ? 'cold' : 'heat')); else n.temp = Math.min(100, n.temp + dt * 1.2);
+    if (sim.storm > 0.2 && !shielded(sim, c.pos)) { const w = 0.12 * wearFx(c, 'storm'); n.water = Math.max(0, n.water - dt * w); n.energy = Math.max(0, n.energy - dt * w); }
     const rad = radAt(sim, c.pos);
     if (rad > 45) c.health = Math.max(0, c.health - dt * (rad - 45) * 0.012);
   }
   const zero = (Object.keys(n) as NeedKey[]).filter((q) => n[q] <= 0).length;
   if (zero) c.health = Math.max(0, c.health - dt * 0.55 * zero);
-  else if (c.health < 100) c.health = Math.min(100, c.health + dt * (out ? 0.12 : 1.4));
+  else if (c.health < 100) c.health = Math.min(100, c.health + dt * (out ? 0.12 : 1.4) * sim.nurse);
   if (c.health <= 0 && c.down <= 0) {
     c.down = 28; c.anim = 'down'; c.queue = []; c.task = null; c.path = undefined; c.inv = {}; c.via = undefined; c.up = undefined;
     sim.toast('bad', `${c.name} desmaiou. A cápsula ativou o resgate de emergência.`, c.pos);
@@ -160,7 +175,7 @@ function go(sim: Sim, c: Colonist, to: V3, reach: number, dt: number, key: strin
   if (!c.path.length) { c.path = undefined; c.pathKey = undefined; return 'there'; }
   const P = sim.planet, cell = P.grid.cellAt(c.pos), wet = P.depth(cell, fill) > 0.05 ? 0.62 : 1;
   const load = 1 - 0.18 * clamp(bagKg(c.inv) / carryKg(sim, c));
-  let step = (isRobot(c) ? ROBOT.walk * (c.bat <= 0 ? 0.35 : 1) : 1) * (sim.paved.size && sim.paved.has(cell) ? 1.3 : 1) * WALK * STAGE[stage(c)].walk * (0.6 + 0.4 * efficiency(c)) * wet * load * (1 - 0.28 * clamp(sim.eventPower('sandstorm') + sim.eventPower('blizzard'))) * dt;
+  let step = (isRobot(c) ? ROBOT.walk * (c.bat <= 0 ? 0.35 : 1) : 1) * (sim.paved.size && sim.paved.has(cell) ? 1.3 : 1) * WALK * STAGE[stage(c)].walk * traitWalk(c) * (c.hurt ? HURT[c.hurt.id].walk : 1) * snowSlow(sim, c.pos) * (0.6 + 0.4 * efficiency(c)) * wet * load * (1 - 0.28 * clamp(sim.eventPower('sandstorm') + sim.eventPower('blizzard'))) * dt;
   sim.s.stats.walked += step;
   c.anim = bagN(c.inv) ? 'carry' : 'walk';
   while (step > 0 && c.path.length) {
@@ -172,15 +187,25 @@ function go(sim: Sim, c: Colonist, to: V3, reach: number, dt: number, key: strin
 }
 export const face = (c: Colonist, to: V3) => { if (angle(c.pos, to) > 1e-4) c.fwd = tangentTo(c.pos, to); };
 export const reachOf = (b: Building) => BUILDINGS[b.type].radius + (b.lift ? 11 : 1.7);
-const gain = (c: Colonist, k: SkillKey, dt: number) => { c.xp[k] += dt; };
+const gain = (c: Colonist, k: SkillKey, dt: number) => { c.xp[k] += dt * learning(c, k); };
 
 // ---------------------------------------------------------------- tarefas
 export function run(sim: Sim, c: Colonist, t: Task, dt: number): Res {
-  const eff = efficiency(c) * joy(sim);
+  const eff = efficiency(c) * joy(sim) * pace(sim) * (happy(sim, c) ? FAMILY.boost : 1);
   switch (t.kind) {
     case 'party': return partyStep(sim, c, t, dt);
     case 'dive': return diveTask(sim, c, t, dt);
     case 'enter': return enterTask(sim, c, t, dt);
+    case 'chat': return chatStep(sim, c, t, dt);
+    case 'lesson': return lessonStep(sim, c, t, dt);
+    case 'attend': return attendStep(sim, c, t, dt);
+    case 'sew': return sewStep(sim, c, t, dt, eff);
+    case 'dress': return dressStep(sim, c, t, dt);
+    case 'excavate': return digStep(sim, c, t, dt, eff);
+    case 'fossil': return fossilStep(sim, c, t, dt, eff);
+    case 'shape': return shapeStep(sim, c, t, dt, eff);
+    case 'soak': return soakStep(sim, c, t, dt);
+    case 'trip': return tripTask(sim, c, dt);
     case 'move': { const w = walk(sim, c, t.dir!, 1.1, dt); return w === 'moving' ? 'run' : w === 'there' ? 'done' : fail(sim, c, 'Sem caminho até o destino'); }
     case 'deposit': return deposit(sim, c, dt) ;
     case 'gather': return gather(sim, c, t, dt, eff);
@@ -215,7 +240,7 @@ export function run(sim: Sim, c: Colonist, t: Task, dt: number): Res {
       c.anim = 'plant'; t.t += dt * sim.skill(c, 'farm') * eff; gain(c, 'farm', dt);
       if (t.t < 5) return 'run';
       sim.s.stock.seeds -= 2; sim.s.stock.water -= 1;
-      if (plantable(sim, t.dir!)) { sim.s.plants.push({ d: t.dir!, r: 4.2, s: Math.max(0.35, sim.vegStage) }); sim.life.dirty = true; sim.toast('good', `${c.name} plantou uma muda`, t.dir); }
+      if (plantable(sim, t.dir!)) { sim.s.plants.push({ d: t.dir!, r: 4.2, s: Math.max(0.35, sim.vegStage) }); sim.life.dirty = true; did(sim, c, 'forest'); sim.toast('good', `${c.name} plantou uma muda`, t.dir); }
       else sim.toast('warn', 'As sementes não vingaram: o solo ainda está morto aqui', t.dir);
       return 'done';
     }
@@ -395,7 +420,7 @@ function operate(sim: Sim, c: Colonist, t: Task, dt: number, eff: number): Res {
     if (b.stage === 'empty') { if (!canCycle(sim, b)) return 'done'; if (t.t >= need) { startCycle(b); b.stage = 'growing'; return 'done'; } return 'run'; }
     if (b.stage === 'ready') {
       if (t.t < need) return 'run';
-      endCycle(sim, b); b.stage = 'empty';
+      endCycle(sim, b); b.stage = 'empty'; did(sim, c, 'harvest');
       // Quem colhe já leva a colheita.
       c.inv = takeOut(sim, b, carryKg(sim, c));
       return 'done';

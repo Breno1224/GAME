@@ -15,11 +15,13 @@ import { BALLOON } from '../data/balloon';
 import { NODE_YIELD } from '../sim/systems/jobs';
 import { RESOURCES } from '../data/resources';
 import { iceLock } from '../sim/systems/ice';
+import { ShapeBar } from './roam';
 
 /** Barra do rodapé enquanto se constrói, liga, planta, calça ou fotografa. */
 export function ModeBar() {
   const m = game.mode; if (!m) return null; const tap = touch() ? 'Toque' : 'Clique', out = (t = 'Cancelar') => <Btn small icon="x" onClick={() => game.cancelMode()}>{t}</Btn>;
   if (m.k === 'photo') return <PhotoBar />;
+  if (m.k === 'shape') return <ShapeBar />;
   if (m.k === 'build') return <BuildBar />;
   if (m.k === 'fly') return <FlyBar />;
   if (m.k === 'path') return <div class="modebar glass"><b>Caminho</b><Cost bag={{ stone: Math.max(1, m.n) }} stock={game.sim.s.stock} s={18} /><span class={cx('why', m.why && 'no')}>{m.why ?? (m.lift ? `${tap} em uma laje para retirar` : m.from ? `${tap} no próximo ponto: o caminho se completa` : `${tap} onde o caminho começa`)}</span>{m.from && !m.lift && <Btn small icon="target" onClick={() => { m.from = null; m.n = 1; game.ui(); }}>Outro começo</Btn>}<Btn small icon="trash" on={m.lift} onClick={() => { m.lift = !m.lift; m.from = null; game.ui(); }}>Retirar</Btn>{out('Concluir')}</div>;
@@ -45,5 +47,5 @@ function FlyBar() {
   return <div class="modebar glass"><b>{land ? 'Pousar o balão' : 'Olhar um lugar'}</b><span class={cx('why', m.why && 'no')}>{m.why ?? (m.dir ? land ? whatsThere(m.dir) : `A ${num(angle(b.pos, m.dir) * R)} m daqui, cerca de ${num((angle(b.pos, m.dir) * R) / BALLOON.speed)} s de voo` : `${tap} no planeta para escolher o destino`)}</span><Btn small kind="main" icon="balloon" disabled={!m.dir || !!m.why} onClick={() => game.takeOff()}>Voar para lá</Btn><Btn small icon="x" onClick={() => { const id = m.b; game.cancelMode(); game.selectThing({ k: 'balloon', id }); }}>Cancelar</Btn></div>;
 }
 function PhotoBar() {
-  const [last, set] = useState<string | null>(null); return <div class="modebar glass shotbar"><b>Modo foto</b><span class="why">{last ? 'Guardada no álbum desta partida' : 'Mova e aproxime a câmera à vontade'}</span><Btn small kind="main" icon="camera" onClick={() => set(game.snap())}>Fotografar</Btn>{last && <Btn small icon="save" onClick={() => void game.keepPicture(last, `planet-reborn-dia-${game.sim.day}`)}>Salvar no aparelho</Btn>}<Btn small icon="x" onClick={() => { game.cancelMode(); game.toggle('past'); }}>Sair</Btn></div>;
+  const [last, set] = useState<string | null>(null); return <div class="modebar glass shotbar"><b>Modo foto</b><span class="why finder">{game.seen.length ? game.seen.slice(0, 3).map((q) => { const had = game.sim.s.guide[q.id]?.n ?? 0; return <i key={q.id} class={cx(q.stars > had && 'new')}>{q.name}<em>{[1, 2, 3].map((k) => <Ic key={k} n="star" s={12} fill={k <= q.stars} />)}</em></i>; }) : last ? 'Guardada no álbum desta partida' : 'Aproxime um bicho ou uma planta e centralize'}</span><Btn small kind="main" icon="camera" onClick={() => set(game.snap())}>Fotografar</Btn>{last && <Btn small icon="save" onClick={() => void game.keepPicture(last, `planet-reborn-dia-${game.sim.day}`)}>Salvar no aparelho</Btn>}<Btn small icon="x" onClick={() => { game.cancelMode(); game.toggle(game.photoFrom); }}>Sair</Btn></div>;
 }

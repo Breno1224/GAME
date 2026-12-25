@@ -8,7 +8,7 @@ const VM = `vPbr = pbr; vL = position; vL2 = normal;
 #else
   vWp = (modelMatrix * vec4(position, 1.0)).xyz;
 #endif`;
-const F = `varying vec3 vPbr; varying vec3 vL2; varying vec3 vL; varying vec3 vWp; uniform float uNight, uAlive, uTime, uGlowK, uBuild, uH, uAge, uPaintK, uSnow, uIcy; uniform vec3 uDust, uGrassA, uForest, uPaint; ${GLSL_NOISE}`;
+const F = `varying vec3 vPbr; varying vec3 vL2; varying vec3 vL; varying vec3 vWp; uniform float uNight, uAlive, uTime, uGlowK, uBuild, uH, uAge, uPaintK, uSnow, uPole, uIcy; uniform vec3 uDust, uGrassA, uForest, uPaint; ${GLSL_NOISE}`;
 const COLOR = /* glsl */ `
   { vec3 fw = normalize(cross(dFdx(vL), dFdy(vL))); vec3 w = triW(fw); vec4 g = triA(vL / 2.6 + 0.13, w);
     float grime = 0.86 + 0.2 * g.b; diffuseColor.rgb *= grime;
@@ -26,7 +26,8 @@ const COLOR = /* glsl */ `
       float moss = smoothstep(0.0, 0.26, life * 0.62 - vL.y / 5.0 + (g2.r - 0.5) * 1.5 + (g.b - 0.5) * 0.5 - 0.14 + 0.2 * top) * solid * smoothstep(0.0, 0.25, life) * smoothstep(0.24, 0.42, vPbr.x);
       cc = mix(cc, mix(uGrassA, uForest, g.r) * (0.6 + 0.55 * g.b), moss * 0.62);
       diffuseColor.rgb = cc; }
-    if (uSnow > 0.01) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.91, 0.97), smoothstep(0.55, 0.85, normalize(vL2).y) * smoothstep(0.35, 0.6, uSnow * 0.8 + g.b * 0.3) * 0.85 * step(0.0, uAge) * (1.0 - step(0.01, vPbr.z)));
+    float pl = length(vWp), sn = max(uSnow, pl < 200.0 ? smoothstep(uPole, uPole + 0.05, abs(vWp.y) / pl) : 0.0);
+    if (sn > 0.01) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.91, 0.97), smoothstep(0.55, 0.85, normalize(vL2).y) * smoothstep(0.35, 0.6, sn * 0.8 + g.b * 0.3) * 0.85 * step(0.0, uAge) * (1.0 - step(0.01, vPbr.z)));
     diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(-0.05, 0.75, vL.y)); }`;
 const ROUGH = 'roughnessFactor = vPbr.x; metalnessFactor = vPbr.y;';
 const EMI = 'float gz = vPbr.z; float gN = gz >= 1.0 ? (gz - 1.0) * (0.12 + 1.6 * uNight) : gz * (0.8 + 0.7 * uNight); totalEmissiveRadiance += vColor.rgb * gN * 2.1 * uGlowK;';

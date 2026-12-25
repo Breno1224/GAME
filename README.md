@@ -2,7 +2,7 @@
 
 Jogo 3D de estratégia, sobrevivência, construção, automação e restauração planetária, para um jogador. Roda no navegador (WebGL2), em português.
 
-Alex (engenharia) e Maya (biologia) chegam a um planeta destruído. Você coleta recursos, constrói máquinas, automatiza a produção, pesquisa tecnologias e recupera o planeta. Lia (medicina) e Téo (mineração) podem se juntar à dupla, as famílias têm filhos e a colônia cresce até 50 pessoas. Há estações do ano, vulcões, mar com barcos e ilhas, robôs ajudantes, enfeites para a vila, foguetes com satélites e uma estação espacial, balão, teleférico, cachoeiras, animais lendários, um rádio que conta uma história à noite, um museu e um comparador do planeta antes e depois. A câmera vai do chão até a órbita.
+Alex (engenharia) e Maya (biologia) chegam a um planeta destruído. Você coleta recursos, constrói máquinas, automatiza a produção, pesquisa tecnologias e recupera o planeta. Lia (medicina) e Téo (mineração) podem se juntar à dupla, as famílias têm filhos e a colônia cresce até 50 pessoas. Há estações do ano, vulcões, mar com barcos e ilhas, robôs ajudantes, enfeites para a vila, foguetes com satélites e uma estação espacial, balão, teleférico, cachoeiras, animais lendários, um rádio que conta uma história à noite, um museu e um comparador do planeta antes e depois. As pessoas têm gostos, amizades, casamentos e aniversários; dá para moldar o terreno, explorar o mundo de jipe, trazer espécies extintas de volta e erguer uma cidade na lua. A câmera vai do chão até a órbita.
 
 ## Jogar
 
@@ -35,10 +35,12 @@ A tela se ajusta ao celular deitado (a partir de 640×360), ao celular em pé, a
 | Dar ordem | clique direito (Shift enfileira) | toque longo |
 | Construir, pesquisar, tecnologias | B, P, T | barra inferior |
 | População, saúde, evolução | N, V, K | barra inferior |
-| Órbita, museu | U, Y | barra inferior |
+| Órbita, museu | U, Y | barra inferior, Espaço e Vila |
 | Coleta automática (liga e desliga) | 4 | chave abaixo da equipe |
-| Lendas, rádio, bandeira | 5, 6, 7 | barra inferior, menu |
-| Observatório, colônias, lua | 8, 9, 0 | barra inferior |
+| Lendas, rádio, bandeira | 5, 6, 7 | barra inferior, Mundo e Vila |
+| Observatório, colônias, lua | 8, 9, 0 | barra inferior, Espaço |
+| Jipe, guia de animais e plantas | `,` e `.` | barra inferior, Mundo |
+| Família e festas, conselho | `;` e `/` | barra inferior, Vila |
 | Missões, mapa, inventário, planeta, diário, trabalho | J, M, I, G, L, O | barra inferior |
 | Pausa e velocidade | Espaço, 1, 2, 3 | barra superior |
 | Fechar o que está aberto | Esc | botão voltar (aplicativo) |
@@ -96,6 +98,21 @@ Um robô termina cada campanha em cerca de 2 h de jogo só com a dupla, e em 70 
 - **Lua:** a Nave lunar leva duas pessoas. Elas andam aos pulos, mineram selenita, visitam um módulo antigo e olham o planeta de longe. O ar da base acaba, e quatro construções resolvem isso aos poucos.
 - **Submarino:** sai do Porto para uma cidade afundada, naufrágios e uma fonte quente. A cada sala, ir mais fundo ou voltar com o que achou. Recifes replantados limpam a água e trazem peixes.
 - **Salas seladas:** quatro por planeta, com duas portas cada e enigmas de energia, símbolos, espelhos e melodia. Contam quem viveu ali. O tempo para enquanto você pensa, e a ÍRIS ajuda.
+
+## Gente, terreno, fósseis e cidade na lua
+
+- **Personalidade e amizades:** cada pessoa tem dois traços, um gosto, uma implicância e um sonho. Quem convive e conversa vai de conhecido a inseparável, rende mais ao lado dos amigos e deixa pequenas histórias no diário.
+- **Mestres e aprendizes:** quem chega ao nível 3 em uma habilidade ensina até duas pessoas. A aula rende prática, e a formatura deixa um talento para sempre.
+- **Casamentos e aniversários:** cada pessoa faz aniversário a cada oito dias, com bolo se houver comida. Casais escolhem lugar e cores da cerimônia. Tudo vira página, com foto, no Álbum da família.
+- **Ateliê de roupas:** trajes, chapéus e doze cores para cada pessoa. Alguns trajes ajudam no trabalho, no frio ou no calor.
+- **Conselho dos moradores:** com cinco pessoas, uma assembleia a cada três dias propõe leis e obras e vota. Seguir ou contrariar a vila muda a confiança, que acelera ou atrasa o trabalho.
+- **Guia de animais e plantas:** 24 páginas preenchidas com fotos suas. A foto vale de uma a três estrelas conforme a distância e o enquadramento, e cada capítulo completo dá um bônus.
+- **Fósseis e viveiro:** seis espécies extintas, cada uma com três ossos. Escave, estude no Viveiro, leia as pistas, monte o ninho certo, crie o filhote e solte na natureza quando o planeta estiver pronto.
+- **Polos norte e sul:** calotas de neve que encolhem quando o planeta esquenta demais. Faz frio, a neve atrasa os passos e chegar ao ponto exato rende uma estaca e uma história.
+- **Moldar o terreno:** canal, lago, represa, cavar, elevar e aplainar. A água corre pela obra de verdade, irriga os campos próximos e fica no salvamento.
+- **Jipe de exploração:** escolha a região, até quatro pessoas, os dias (um, dois ou quatro) e o que levar. No caminho a equipe pede decisões por rádio e volta com itens, ossos, peças de museu, machucados ou doenças.
+- **Fontes termais e gêiseres:** a Casa de banho relaxa a equipe. A Usina de gêiser gera energia limpa, com um pico a cada jato.
+- **Cidade na lua:** a Nave de cúpulas leva kits para oito terrenos: lares, jardins, praça, laboratório, fundição e farol. Quem mora lá pode formar família, e as crianças nascem lunares.
 
 ## Civilização
 

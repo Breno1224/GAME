@@ -8,7 +8,7 @@ import { buildSub, coralSum, deepOf, deepS, deeper, dive, roomAir, subBack, wate
 import { Bar, Btn, Modal, cx, useStable } from './kit';
 import { Cost, Ic } from './icons';
 import { Head, IO } from './select';
-import { num, span } from './text';
+import { listed, num, span } from './text';
 
 const shut = () => { game.panel = null; game.ui(); };
 const ICON: Record<DeepKind, string> = { hall: 'door', wreck: 'boat', vent: 'temp', coral: 'coral' };
@@ -47,6 +47,6 @@ export function DiveCard() {
 }
 export function SubP() {
   const S = game.sim, u = S.s.sub; if (!u) return null; const who = u.crew.map((id) => S.s.colonists.find((c) => c.id === id)?.name).filter(Boolean), hub = S.b(u.hub);
-  return <><Head pic={<span class="npic" style={{ color: '#ffd166' }}><Ic n="sub" s={34} /></span>} title={u.name} sub={subText()} dir={u.pos} /><Air />{who.length > 0 && <p class="line"><span>A bordo</span><b>{who.join(' e ')}</b></p>}<h4>Carga</h4>{Object.keys(u.hold).length ? <IO bag={u.hold} /> : <p class="mut">Vazia</p>}<p class="line"><span>Mergulhos</span><b>{u.dives}</b></p><div class="row foot"><Btn small kind="main" icon="map" onClick={() => game.toggle('dive')}>Fundo do mar</Btn>{u.ph !== 'dock' && u.ph !== 'build' && <Btn small icon="eye" onClick={() => game.tail({ k: 'sub', id: 0 })}>Acompanhar</Btn>}{(u.ph === 'out' || u.ph === 'look' || u.ph === 'down') && <Btn small icon="x" onClick={() => { subBack(u); game.ui(); }}>Voltar</Btn>}{hub && <Btn small icon="home" onClick={() => { game.selectBuilding(hub.id); game.focus(hub.dir, 40); }}>Porto</Btn>}</div></>;
+  return <><Head pic={<span class="npic" style={{ color: '#ffd166' }}><Ic n="sub" s={34} /></span>} title={u.name} sub={subText()} dir={u.pos} /><Air />{who.length > 0 && <p class="line"><span>A bordo</span><b>{listed(who)}</b></p>}<h4>Carga</h4>{Object.keys(u.hold).length ? <IO bag={u.hold} /> : <p class="mut">Vazia</p>}<p class="line"><span>Mergulhos</span><b>{u.dives}</b></p><div class="row foot"><Btn small kind="main" icon="map" onClick={() => game.toggle('dive')}>Fundo do mar</Btn>{u.ph !== 'dock' && u.ph !== 'build' && <Btn small icon="eye" onClick={() => game.tail({ k: 'sub', id: 0 })}>Acompanhar</Btn>}{(u.ph === 'out' || u.ph === 'look' || u.ph === 'down') && <Btn small icon="x" onClick={() => { subBack(u); game.ui(); }}>Voltar</Btn>}{hub && <Btn small icon="home" onClick={() => { game.selectBuilding(hub.id); game.focus(hub.dir, 40); }}>Porto</Btn>}</div></>;
 }
 export function DeepP({ id }: { id: string }) { const S = game.sim, q = deepOf(S, id); if (!q) return null; return <><Head pic={<span class="npic" style={{ color: '#8fd8ff' }}><Ic n={ICON[q.def.kind]} s={34} /></span>} title={q.def.name} sub={q.def.kind === 'hall' ? CITY_NAME[S.def.id] : KIND[q.def.kind]} dir={q.d} /><Place id={id} two={pair} /><div class="row foot"><Btn small icon="map" onClick={() => game.toggle('dive')}>Todos os lugares</Btn></div></>; }

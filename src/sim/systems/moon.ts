@@ -1,3 +1,4 @@
+import { listed } from '../../core/text';
 import { angle, clamp, cross, frame, moveAlong, norm, tangentTo, type V3 } from '../../core/math';
 import { hash01 } from '../../core/rng';
 import { MOON, MOON_BASE, MOON_SITE, MOON_SITES, MOON_TALES, moonDir, type MoonMod, type MoonSiteDef } from '../../data/moon';
@@ -8,9 +9,12 @@ import type { Colonist, MoonMan, MoonS } from '../state';
 import { sunAngle } from './heavens';
 import { addRelic } from './museum';
 import { drop, fitToFly } from './orbit';
+import { CITY } from '../../data/mooncity';
+import { blankCity, breathes, cityBeds, cityMan, grown, moonSeats } from './mooncity';
+import { did } from './social';
 
 const DAY = 480;
-export const blankMoon = (): MoonS => ({ crew: [], men: [], mods: [], air: 0, hold: {}, left: Object.fromEntries(MOON_SITES.filter((q) => q.n).map((q) => [q.id, q.n!])), done: [], ship: null, td: 0, tg: 0, landed: false });
+export const blankMoon = (): MoonS => ({ crew: [], men: [], mods: [], air: 0, hold: {}, left: Object.fromEntries(MOON_SITES.filter((q) => q.n).map((q) => [q.id, q.n!])), done: [], ship: null, city: blankCity(), td: 0, tg: 0, landed: false });
 
 // ------------------------------------------------------------ céu
 /** Fase de 0 a 1: 0 é nova, 0,5 é cheia. */
@@ -31,16 +35,16 @@ export const moonToWorld = (d: V3, q: V3): V3 => { const a = moonAxes(d); return
 export const siteDir = (q: MoonSiteDef) => moonDir(q.lat, q.lon);
 export const HOME = moonDir(MOON_BASE.lat, MOON_BASE.lon);
 export const hasMoonMod = (sim: Sim, m: MoonMod) => sim.s.moon.mods.includes(m);
-export const moonBeds = (sim: Sim) => (hasMoonMod(sim, 'moonhab') ? 5 : MOON.seats);
+export const moonBeds = (sim: Sim) => (hasMoonMod(sim, 'moonhab') ? 5 : MOON.seats) + cityBeds(sim);
 export const moonFolk = (sim: Sim): Colonist[] => [...sim.s.moon.crew, ...(sim.s.moon.ship?.crew ?? [])];
 export const moonName = (sim: Sim) => sim.s.sky.moon || 'Lua';
 /** Ar gasto por segundo pela base. */
-export const airUse = (sim: Sim) => { const M = sim.s.moon; return hasMoonMod(sim, 'moongreen') ? 0 : M.crew.length * MOON.air.use * (hasMoonMod(sim, 'moonhab') ? MOON.air.hab : 1); };
+export const airUse = (sim: Sim) => { const M = sim.s.moon; return hasMoonMod(sim, 'moongreen') ? 0 : Math.max(0, M.crew.length - breathes(sim)) * MOON.air.use * (hasMoonMod(sim, 'moonhab') ? MOON.air.hab : 1); };
 const count = (h: Bag) => Object.values(h).reduce((a, n) => a + (n ?? 0), 0);
 const put = (h: Bag, r: ResId, n: number) => { h[r] = (h[r] ?? 0) + n; };
 export function whyNoMoonTrip(sim: Sim, ids: string[]): string | null {
   const M = sim.s.moon, room = moonBeds(sim) - moonFolk(sim).length;
-  if (!ids.length) return 'Escolha quem vai'; if (ids.length > MOON.seats) return `A nave leva até ${MOON.seats} pessoas`;
+  if (!ids.length) return 'Escolha quem vai'; if (ids.length > moonSeats(sim)) return `A nave leva até ${moonSeats(sim)} pessoas`;
   if (ids.length > room) return room > 0 ? `Só cabe mais ${room} na base lunar` : 'A base lunar está lotada'; if (M.ship) return 'Já há uma nave a caminho';
   if (sim.adults.length - ids.length < MOON.stay) return `Pelo menos ${MOON.stay} pessoas adultas precisam ficar`;
   return ids.some((id) => { const c = sim.s.colonists.find((x) => x.id === id); return !c || !fitToFly(c); }) ? 'Alguém não está em condições de voar' : null;
@@ -54,14 +58,16 @@ export function whyNoSite(sim: Sim, id: string): string | null {
 
 // ------------------------------------------------------------ viagens e ordens
 /** Fim da subida do foguete: a nave segue para a lua com gente ou com um módulo. */
-export function departMoon(sim: Sim, crew: Colonist[], mod?: MoonMod) { sim.s.moon.ship = { t: 0, crew, mod }; sim.bus.emit('moon', { what: 'ship' }); }
+export function departMoon(sim: Sim, crew: Colonist[], mod?: MoonMod | 'moonkit') { sim.s.moon.ship = { t: 0, crew, mod }; sim.bus.emit('moon', { what: 'ship' }); }
 export function sendTo(sim: Sim, id: string, who?: string): string | null {
-  const w = whyNoSite(sim, id); if (w) return w; const M = sim.s.moon, free = M.men.filter((m) => m.ph === 'idle' || (m.site && m.site !== id && MOON_SITE[m.site].kind === 'ore')), m = M.men.find((x) => x.id === who) ?? free.sort((a, b) => +(a.ph !== 'idle') - +(b.ph !== 'idle') || angle(a.d, siteDir(MOON_SITE[id])) - angle(b.d, siteDir(MOON_SITE[id])))[0];
-  if (!m) return 'Todo mundo está ocupado'; m.site = id; m.ph = 'go'; m.t = 0; return null;
+  const w = whyNoSite(sim, id); if (w) return w; const M = sim.s.moon, free = M.men.filter((m) => M.crew.some((c) => c.id === m.id && grown(c))).filter((m) => m.ph === 'idle' || (m.site && m.site !== id && MOON_SITE[m.site].kind === 'ore')), m = M.men.find((x) => x.id === who && M.crew.some((c) => c.id === x.id && grown(c))) ?? free.sort((a, b) => +(a.ph !== 'idle') - +(b.ph !== 'idle') || angle(a.d, siteDir(MOON_SITE[id])) - angle(b.d, siteDir(MOON_SITE[id])))[0];
+  if (!m) return 'Todo mundo está ocupado'; m.site = id; m.ph = 'go'; m.t = 0; m.walk = false; m.act = undefined; return null;
 }
 /** Volta para casa: quem for leva o que estiver no depósito da base. */
 export function moonHome(sim: Sim, ids: string[]): boolean {
-  const M = sim.s.moon, who = M.crew.filter((c) => ids.includes(c.id)); if (!who.length) return false;
+  const M = sim.s.moon; let who = M.crew.filter((c) => ids.includes(c.id)); if (!who.length) return false;
+  // Criança nenhuma fica sozinha na lua.
+  if (!M.crew.some((c) => grown(c) && !who.includes(c))) { who = [...M.crew]; ids = who.map((c) => c.id); }
   for (const m of M.men.filter((x) => ids.includes(x.id))) for (const [r, n] of Object.entries(m.bag) as [ResId, number][]) put(M.hold, r, n);
   M.crew = M.crew.filter((c) => !who.includes(c)); M.men = M.men.filter((m) => !ids.includes(m.id)); const bag = M.hold; M.hold = {}; drop(sim, bag, who, 14); sim.bus.emit('moon', { what: 'home' }); return true;
 }
@@ -70,9 +76,10 @@ export function moonShot(sim: Sim): boolean { const M = sim.s.moon; if (!hasMoon
 
 function arrive(sim: Sim) {
   const s = sim.s, M = s.moon, S = M.ship!; M.ship = null;
-  if (S.mod) { M.mods.push(S.mod); s.stats.timeline.push({ t: Math.round(s.time), what: 'ampliou a base na lua' }); sim.toast('good', `${CARGO[S.mod].name} pousou na ${moonName(sim)}`, undefined, 'moon'); sim.once('moon:mod'); sim.bus.emit('moon', { what: 'mod' }); if (!S.crew.length) return; }
-  S.crew.forEach((c, i) => { M.crew.push(c); const d = moveAlong(HOME, tangentTo(HOME, moonDir(-20 + i * 60, 30 - i * 70)), (4 + i) / MOON.R); M.men.push({ id: c.id, d, fwd: tangentTo(d, HOME), site: null, ph: 'idle', t: 0, bag: {} }); });
-  M.air = 100; M.low = false; sim.toast('good', `${S.crew.map((c) => c.name).join(' e ')} na superfície da ${moonName(sim)}`, undefined, 'moon');
+  if (S.mod === 'moonkit') { M.city.kits += CITY.kits; sim.toast('good', `Kits de cúpula na ${moonName(sim)}: escolha onde erguer`, undefined, 'dome'); sim.once('kit'); sim.bus.emit('moon', { what: 'mod' }); if (!S.crew.length) return; }
+  else if (S.mod) { M.mods.push(S.mod); s.stats.timeline.push({ t: Math.round(s.time), what: 'ampliou a base na lua' }); sim.toast('good', `${CARGO[S.mod].name} pousou na ${moonName(sim)}`, undefined, 'moon'); sim.once('moon:mod'); sim.bus.emit('moon', { what: 'mod' }); if (!S.crew.length) return; }
+  S.crew.forEach((c, i) => { M.crew.push(c); did(sim, c, 'moon'); const d = moveAlong(HOME, tangentTo(HOME, moonDir(-20 + i * 60, 30 - i * 70)), (4 + i) / MOON.R); M.men.push({ id: c.id, d, fwd: tangentTo(d, HOME), site: null, ph: 'idle', t: 0, bag: {} }); });
+  M.air = 100; M.low = false; sim.toast('good', `${listed(S.crew.map((c) => c.name))} na superfície da ${moonName(sim)}`, undefined, 'moon');
   if (!M.landed) { M.landed = true; s.stats.timeline.push({ t: Math.round(s.time), what: 'pisou na lua' }); addRelic(sim, 'y_moon'); sim.once('moon:first'); } sim.bus.emit('moon', { what: 'land' });
 }
 function finish(sim: Sim, m: MoonMan, q: MoonSiteDef) {
@@ -99,7 +106,7 @@ export function updateMoon(sim: Sim, dt: number) {
   if (M.air < MOON.air.warn && !M.low) { M.low = true; sim.toast('warn', `Pouco ar na base lunar (${Math.round(M.air)}%). Busque gelo no Poço da Noite ou traga a equipe.`, undefined, 'moon'); } if (M.air > 50) M.low = false;
   if (M.air <= MOON.air.back) { sim.toast('warn', 'O ar está acabando: a equipe da lua está voltando para casa', undefined, 'moon'); moonHome(sim, M.crew.map((c) => c.id)); return; }
   for (const m of M.men) {
-    m.t += dt; const q = m.site ? MOON_SITE[m.site] : null;
+    m.t += dt; if (m.ph === 'idle') { cityMan(sim, m, dt); continue; } const q = m.site ? MOON_SITE[m.site] : null;
     if (m.ph === 'go' && q) { if (hop(m, siteDir(q), q.kind === 'view' ? 0.6 : 2.4 + (hash01(m.id.charCodeAt(0) + m.id.length, 3) * 1.2), dt)) { m.ph = 'work'; m.t = 0; } }
     else if (m.ph === 'work' && q) {
       if (q.kind !== 'ore') { if (m.t >= MOON.look) { finish(sim, m, q); m.ph = 'back'; m.t = 0; } continue; }

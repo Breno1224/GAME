@@ -55,6 +55,7 @@ export class Input {
   private touchUp(e: PointerEvent) {
     const t = this.touches.get(e.pointerId); clearTimeout(this.long); if (!t) return; this.touches.delete(e.pointerId); this.pinch = null; if (this.touches.size || this.tapMoved || !this.free()) return;
     const g = this.g; if (g.mode?.k === 'build') { g.hoverAt(e.clientX, e.clientY); if (g.mode.dir) g.world.rig.flyTo(g.mode.dir); g.ui(); return; } // no toque, a obra é confirmada por botão
+    if (g.mode?.k === 'shape') { g.hoverAt(e.clientX, e.clientY); if (g.mode.t === 'canal' && !g.mode.from && g.mode.plan && !g.mode.plan.why) g.click(e.clientX, e.clientY, false); else g.ui(); return; } // a obra de terra também
     if (g.mode?.k === 'fly') { g.hoverAt(e.clientX, e.clientY); g.ui(); return; } // e o destino do balão também
     const now = performance.now(); if (now - this.lastTap < 300) g.doubleClick(e.clientX, e.clientY); else g.click(e.clientX, e.clientY, false); this.lastTap = now;
   }
@@ -63,7 +64,7 @@ export class Input {
     const el = e.target as HTMLElement; if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) { if (e.code === 'Escape') el.blur(); return; } if (e.ctrlKey || e.metaKey) return;
     const g = this.g; if (g.intro || (g.ending && !g.ending.closed)) { if (['Escape', 'Space', 'Enter'].includes(e.code)) { e.preventDefault(); if (g.intro) g.finishIntro(); } return; }
     this.keys.add(e.code); if (e.repeat) return;
-    const panels: Record<string, Panel> = { KeyB: 'build', KeyT: 'tech', KeyP: 'research', KeyJ: 'missions', KeyM: 'map', KeyI: 'inventory', KeyG: 'planet', KeyL: 'log', KeyO: 'work', KeyN: 'people', KeyV: 'health', KeyK: 'past', KeyU: 'orbit', KeyY: 'museum', Digit5: 'legends', Digit6: 'radio', Digit7: 'flag', Digit8: 'sky', Digit9: 'trade', Digit0: 'moon', F1: 'help' };
+    const panels: Record<string, Panel> = { KeyB: 'build', KeyT: 'tech', KeyP: 'research', KeyJ: 'missions', KeyM: 'map', KeyI: 'inventory', KeyG: 'planet', KeyL: 'log', KeyO: 'work', KeyN: 'people', KeyV: 'health', KeyK: 'past', KeyU: 'orbit', KeyY: 'museum', Digit5: 'legends', Digit6: 'radio', Digit7: 'flag', Digit8: 'sky', Digit9: 'trade', Digit0: 'moon', Comma: 'jeep', Period: 'guide', Semicolon: 'family', Slash: 'council', F1: 'help' };
     if (g.sim.s.scene) return; if (g.sim.s.vaultAt) { if (e.code === 'Escape') g.escape(); return; }
     if (panels[e.code]) { e.preventDefault(); return g.toggle(panels[e.code]); }
     switch (e.code) {

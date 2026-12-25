@@ -2,7 +2,7 @@ import type { Bag } from './resources';
 import type { CampaignId } from './campaigns/types';
 
 export type CargoId = 'mapper' | 'weather' | 'sunsat' | 'tug' | 'shade' | 'truce' | 'sentinel' | 'crown' | 'core' | 'olab' | 'ogarden' | 'forge' | 'dome' | 'ferry' | 'supply'
-  | 'lander' | 'moonhab' | 'moondrill' | 'moongun' | 'moongreen' | 'probe';
+  | 'lander' | 'moonhab' | 'moondrill' | 'moongun' | 'moongreen' | 'moonkit' | 'probe';
 export type CargoKind = 'sat' | 'module' | 'trip' | 'moon' | 'probe';
 export interface CargoDef {
   id: CargoId; kind: CargoKind; name: string; short: string; icon: string; color: string;
@@ -14,7 +14,7 @@ export interface CargoDef {
   time: number; fuel: number;
   /** Quantos podem existir ao mesmo tempo. */
   max: number;
-  tech: 'rocketry' | 'station' | 'lunar' | 'astronomy';
+  tech: 'rocketry' | 'station' | 'lunar' | 'astronomy' | 'mooncity';
   /** Exige a plataforma no nível 2. */
   heavy?: boolean;
   /** Só faz sentido em um dos planetas. */
@@ -64,6 +64,8 @@ const list: CargoDef[] = [
     effect: 'Manda para o planeta o que houver no depósito da base, sozinha, a cada 14 unidades.', cost: { alloy: 10, magnet: 6, copper: 12, water: 18 }, time: 40, fuel: 32, max: 1, tech: 'lunar' },
   { id: 'moongreen', kind: 'moon', name: 'Estufa lunar', short: 'Estufa', icon: 'leaf', color: '#8fe07a', heavy: true, desc: 'Um canteiro sob vidro grosso. As plantas crescem altas demais e ninguém reclama.',
     effect: 'A base produz o próprio ar: ninguém mais precisa voltar por falta dele.', cost: { alloy: 8, glass: 12, seeds: 12, water: 24 }, time: 40, fuel: 32, max: 1, tech: 'lunar' },
+  { id: 'moonkit', kind: 'moon', name: 'Nave de cúpulas', short: 'Cúpulas', icon: 'dome', color: '#ffd9a0', heavy: true, desc: 'Duas cúpulas dobradas como guarda-chuvas, com as instruções em três línguas e nenhum parafuso sobrando.',
+    effect: 'Leva dois kits de cúpula. Na lua, você escolhe o que cada uma vai ser, e a equipe monta com selenita.', cost: { alloy: 10, glass: 12, polymer: 6, water: 20 }, time: 40, fuel: 34, max: 1, tech: 'mooncity' },
   { id: 'supply', kind: 'trip', name: 'Nave de carga', short: 'Carga', icon: 'box', color: '#c9a06a', desc: 'Água, comida e um pacote de cartas de quem ficou.',
     effect: 'Enche a despensa da estação.', cost: { plates: 10, food: 36, water: 40 }, time: 28, fuel: 26, max: 1, tech: 'station' },
 ];

@@ -11,6 +11,7 @@ import { bagKg, bagN, NODE_YIELD } from './jobs';
 import { isAdult } from './population';
 import { reachIsle } from './sea';
 import { windBearing } from './wind';
+import { did } from './social';
 
 export const seatsOf = (hub: Building) => BALLOON.seats + hub.level - 1;
 export const kgOf = (hub: Building) => BALLOON.kg * hub.level;
@@ -116,7 +117,7 @@ export function updateBalloons(sim: Sim, dt: number) {
     const storm = rough(sim); if (b.phase !== 'work') { b.fuel = Math.max(0, b.fuel - (100 / BALLOON.air) * dt * (storm ? 1.3 : 1) * (b.phase === 'hover' ? 0.7 : 1)); }
     // A lenha manda: guarda sempre o bastante para voltar.
     if (b.goal !== 'home' && (b.phase === 'fly' || b.phase === 'hover' || b.phase === 'rise') && (airLeft(b) < back(sim, b, b.pos) + 4 || (storm && b.goal === 'tour'))) { b.goal = 'home'; b.to = { ...hub.dir }; if (b.phase === 'hover') b.phase = 'fly'; sim.toast('info', `${b.name} está voltando: ${storm ? 'o tempo fechou' : 'a lenha está acabando'}`, b.pos, 'balloon'); }
-    if (b.phase === 'rise') { b.alt = Math.min(BALLOON.alt, b.alt + BALLOON.rise * dt); if (b.alt >= BALLOON.alt) { b.phase = 'fly'; b.t = 0; } }
+    if (b.phase === 'rise') { b.alt = Math.min(BALLOON.alt, b.alt + BALLOON.rise * dt); if (b.alt >= BALLOON.alt) { b.phase = 'fly'; b.t = 0; for (const c of crewOf(sim, b)) did(sim, c, 'fly'); } }
     else if (b.phase === 'fly' && b.to) {
       const L = angle(b.pos, b.to) * R, t = L > 0.01 ? tangentTo(b.pos, b.to) : b.fwd, F = frame(b.pos), a = windBearing(sim), tail = dot(t, { x: F.north.x * Math.cos(a) + F.east.x * Math.sin(a), y: F.north.y * Math.cos(a) + F.east.y * Math.sin(a), z: F.north.z * Math.cos(a) + F.east.z * Math.sin(a) });
       const step = BALLOON.speed * (1 + 0.26 * tail * Math.min(1, sim.wind)) * (storm ? 0.8 : 1) * dt; if (L <= step + 0.4) { b.pos = { ...b.to }; arrive(sim, b); } else { b.pos = moveAlong(b.pos, t, step / R); b.fwd = tangentTo(b.pos, b.to); }

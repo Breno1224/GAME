@@ -1,5 +1,6 @@
 import type { JobCat, SkillKey } from '../sim/state';
 import type { Bag } from './resources';
+import type { Fit } from './clothes';
 
 /** Limite da civilização nesta versão. */
 export const POP_MAX = 50;
@@ -9,7 +10,7 @@ export const RECRUITS = ['lia', 'teo'] as const;
 export type HairStyle = 'short' | 'long' | 'bun' | 'curly' | 'buzz' | 'braid' | 'bob' | 'tuft';
 export const HAIR_STYLES: HairStyle[] = ['short', 'long', 'bun', 'curly', 'buzz', 'braid', 'bob', 'tuft'];
 /** Aparência: a mesma ficha alimenta o modelo 3D e o retrato. */
-export interface Look { skin: string; hair: string; style: HairStyle; trim: string; eyes: string }
+export interface Look { skin: string; hair: string; style: HairStyle; trim: string; eyes: string; /** Roupa feita no ateliê; sem ela, o traje de campo. */ fit?: Fit }
 export interface PersonDef { id: string; name: string; role: string; about: string; look: Look; apt: Record<SkillKey, number>; prio: Record<JobCat, number> }
 
 export const PEOPLE: Record<string, PersonDef> = {

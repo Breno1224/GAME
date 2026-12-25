@@ -16,8 +16,14 @@ import { ROBOT } from '../data/robots';
 import { VOLCANO } from '../data/volcano';
 import type { SeasonDef } from '../data/seasons';
 import { game } from '../game/game';
+import { LIKE, type LikeId } from '../data/traits';
+import { SHAPES } from '../data/shape';
+import { SKILL_NAMES } from '../sim/state';
+import { person } from '../sim/systems/population';
 
 export const num = (n: number, d = 0) => n.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+/** Uma casa decimal, só quando faz falta. */
+export const one = (n: number) => num(n, Math.abs(n - Math.round(n)) < 0.05 ? 0 : 1);
 /** Nome de quem fala nos diálogos. */
 export const WHO: Record<Who, string> = { alex: 'Alex', maya: 'Maya', lia: 'Lia', teo: 'Téo', iris: 'ÍRIS', log: 'Gravação', jacira: 'Jacira', baltazar: 'Baltazar', sefa: 'Doutora Sefa', runa: 'Vó Runa' };
 export const clock = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 6) * 10).padStart(2, '0')}`;
@@ -47,6 +53,11 @@ export function describe(sim: Sim, t: Task, c?: Colonist): string {
     case 'study': { const id = studyTarget(sim); return `Estudando: ${id ? DISEASE[id].name : 'amostras'}`; } case 'vaccine': return `Tomando vacina: ${DISEASE[t.poi!].name}`;
     case 'play': return { ball: 'Jogando bola', jump: 'Pulando', sit: 'Brincando no chão', wave: 'Acenando', crawl: 'Engatinhando' }[t.how as string] ?? 'Brincando'; case 'pickup': return t.phase === 2 ? 'Levando o que achou para casa' : 'Catando coisinhas'; case 'stroll': return 'Dando uma volta';
     case 'party': return t.phase ? { dance: 'Dançando na festa', stories: 'Ouvindo histórias na fogueira', sparks: 'Vendo os fogos' }[sim.s.feast.on?.show ?? 'dance'] : 'Indo para a festa'; case 'dive': return 'Embarcando no submarino'; case 'enter': return 'Indo entrar na ruína';
+    case 'chat': return `Conversando com ${person(sim, t.who)?.name ?? 'alguém'}${t.phase && t.topic ? ` sobre ${LIKE[t.topic as LikeId].name}` : ''}`;
+    case 'lesson': { const o = person(sim, t.who)?.name ?? 'alguém', k = SKILL_NAMES[t.topic as keyof typeof SKILL_NAMES].toLowerCase(); return t.how === 'inspect' ? `Aula de ${k} com ${o}` : `Ensinando ${k} a ${o}`; }
+    case 'attend': return { wed: 'No casamento', bday: 'Na festa de aniversário', council: 'Na assembleia' }[sim.s.family.on?.k ?? 'bday']; case 'sew': return 'Costurando no ateliê'; case 'dress': return 'Indo buscar a roupa nova';
+    case 'excavate': return t.phase ? 'Escavando fósseis' : 'Indo ao sítio de fósseis'; case 'fossil': return 'Estudando fósseis no viveiro'; case 'shape': { const o = sim.s.shapes.find((x) => x.id === t.node); return `Obra de terra: ${o ? SHAPES[o.k].name.toLowerCase() : 'terreno'}`; }
+    case 'trip': return 'Embarcando no jipe'; case 'soak': return t.phase ? 'De molho na água quente' : 'Indo às termas';
     case 'fly': return 'Embarcando no balão'; case 'greet': return `Indo ao encontro de ${LEGEND[t.poi as LegendId]?.name ?? 'um animal lendário'}`; case 'charge': return 'Recarregando a bateria';
   }
 }
@@ -71,3 +82,4 @@ export const recipeOf = (b: Building) => (b.recipe ? RECIPES[b.recipe] : null);
 
 /** Nomes digitados pelo jogador entram nos rótulos como texto, nunca como HTML. */
 export const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+export { listed } from '../core/text';
