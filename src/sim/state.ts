@@ -7,6 +7,7 @@ import type { Wild, WildId } from '../data/wild';
 import type { BoatRole } from '../data/sea';
 import type { RobotRole } from '../data/robots';
 import type { Vitality } from '../data/seasons';
+import type { CargoId } from '../data/orbit';
 
 export type JobCat = 'build' | 'haul' | 'craft' | 'research' | 'farm' | 'gather' | 'repair' | 'health';
 export const JOB_NAMES: Record<JobCat, string> = {
@@ -56,6 +57,8 @@ export interface Colonist {
   inside: number;
   down: number;
   idle: number;
+  /** Quantas vezes já voltou do espaço. */
+  flights?: number;
   // transitório
   path?: V3[] | null; pathKey?: string; navV?: number; retry?: number;
 }
@@ -69,6 +72,26 @@ export interface Boat {
   /** Por que está parado no porto. */
   why?: string;
   path?: V3[] | null;
+}
+/** Órbita circular: inclinação, giro do plano, fase e altitude. */
+export interface Orb { inc: number; node: number; ph: number; alt: number }
+export interface SatS {
+  id: number; k: CargoId; n: number; hp: number; o: Orb; t: number;
+  /** Rebocador: viagens que restam, peça ou satélite da vez, carga e quantas peças já juntou. */
+  left?: number; job?: number; fix?: number; hold?: Bag; got?: number;
+}
+export interface JunkS { id: number; kind: number; big: boolean; o: Orb }
+export interface StationS { name: string; o: Orb; mods: CargoId[]; crew: Colonist[]; sup: number; hold: Bag; tf: number; tg: number; low?: boolean }
+export interface OrbitS {
+  rocket: { cargo: CargoId; phase: 'build' | 'fuel' | 'ready' | 'board' | 'count' | 'fly'; fuel: number; t: number; who?: string[]; aboard?: Colonist[]; from?: V3 } | null;
+  sats: SatS[]; junk: JunkS[]; junk0: number; station: StationS | null;
+  /** Cápsulas descendo com carga ou gente. */
+  pods: { eta: number; dir: V3; bag: Bag; crew?: Colonist[] }[];
+  launches: number; lost: number;
+  /** Lança sozinho assim que o foguete fica pronto e o tempo abre. */
+  auto: boolean;
+  /** Fração do mapa que o cartógrafo já viu e o lixo escolhido para ser o próximo. */
+  map: number; mark?: number;
 }
 /** Ilha: some no mapa até um barco chegar; com posto, junta recursos sozinha. */
 export interface IsleS { done: boolean; post: 0 | 1 | 2; store: number; t: number }
@@ -94,7 +117,7 @@ export interface Building {
   progress: number;
   got: Bag; cost: Bag;
   /** Melhoria em andamento: a construção segue funcionando. */
-  up?: { got: Bag; cost: Bag; progress: number };
+  up?: { got: Bag; cost: Bag; progress: number; /** Na plataforma, o foguete em montagem e o tempo que ele pede. */ cargo?: CargoId; time?: number };
   hp: number;
   recipe: string | null; paused: boolean; prio: 1 | 2 | 3;
   limit: number;
@@ -111,6 +134,8 @@ export interface Building {
   warm?: number;
   /** Porto: ponto de água onde os barcos encostam. */
   dock?: V3;
+  /** Aparência, de 0 (poeira e ferrugem) a 1 (coberto de verde), horta do telhado e cor escolhida. */
+  look?: number; roof?: number; paint?: number;
 }
 export interface Link { id: number; kind: 'belt' | 'pipe'; from: number; to: number; pts: V3[]; len: number; acc: number; items: { res: ResId; s: number }[] }
 export interface Drone { id: number; hub: number; pos: V3; alt: number; job: { kind: 'haul' | 'collect'; b: number; bag: Bag } | null; phase: number; t: number; cargo: Bag }
@@ -147,7 +172,10 @@ export interface GameState {
   health: { dis: Record<string, DiseaseS>; next: number; auto: boolean; focus: string | null };
   /** Passo do tutorial inicial; -1 = concluído ou dispensado. */
   tutorial: number;
-  events: { active: ActiveEvent[]; next: number };
+  events: { active: ActiveEvent[]; next: number; /** Próximo desastre, já sorteado quando há satélite meteorológico. */ pick?: EventId };
+  orbit: OrbitS;
+  /** Peças achadas para o museu. */
+  relics: { id: string; t: number }[];
   /** Estação corrente: contagem desde o pouso e a fase do planeta quando ela começou. */
   season: { n: number; v: Vitality };
   volcanoes: VolcanoS[];
@@ -200,7 +228,13 @@ export interface SimEvents {
   wild: { id: WildId };
   /** Cápsula de reforço a caminho do solo: o visual anima a descida. */
   landing: { id: string; dir: V3; secs: number };
-  person: { id: string; how: 'arrived' | 'born' | 'grown' };
+  person: { id: string; how: 'arrived' | 'born' | 'grown' | 'left' | 'home' };
+  /** Foguete: montado, pronto, contagem, partida, suspenso, em órbita ou perdido. */
+  launch: { cargo: CargoId; phase: 'built' | 'ready' | 'count' | 'hold' | 'go' | 'up' | 'lost' };
+  orbit: { what: 'sat' | 'junk' | 'station' | 'hit'; id?: number };
+  relic: { id: string };
+  /** Um prédio mudou de aparência. */
+  look: { b: Building; stage: 0 | 1 | 2 };
   sick: { id: string; disease: string };
   studied: { disease: string };
   coreOn: { dir: V3 };

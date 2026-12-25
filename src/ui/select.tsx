@@ -21,6 +21,10 @@ import { studyTarget } from '../sim/systems/health';
 import { STATUS, describe, effects, envFx, num, recipeOf, span, taskText } from './text';
 import { hue } from './hud';
 import { BayP, DecorP, HarborP, ThingP } from './things';
+import { PadP } from './orbit';
+import { LookP, MuseumP } from './museum';
+import { ages } from '../sim/systems/aging';
+import { CARGO } from '../data/orbit';
 import { iceLock } from '../sim/systems/ice';
 import { isDecor } from '../sim/systems/decor';
 
@@ -85,14 +89,14 @@ function RecipeRow({ b, r }: { b: Building; r: Recipe }) {
 function BuildingP({ b }: { b: Building }) {
   const S = game.sim, d = BUILDINGS[b.type], st = STATUS[b.status], rc = recipeOf(b), site = b.state === 'site', net = S.nets[b.net], gen = genOf(S, b), use = demandOf(S, b), up = S.canUpgrade(b), recs = S.recipesOf(b.type), locked = (d.recipes ?? []).filter((r) => !recs.includes(r)), links = S.s.links.filter((l) => l.from === b.id || l.to === b.id);
   const why = b.status === 'cond' && b.type === 'planetCore' ? whyNoCore(S) : b.status === 'cond' && rc?.minHydro ? `Precisa de hidrosfera ${rc.minHydro}%` : b.status === 'noInput' && rc ? `Falta: ${E<ResId>(rc.in).filter(([r, n]) => (b.in[r] ?? 0) < n).map(([r]) => RESOURCES[r].name.toLowerCase()).join(', ')}` : st.help;
-  return <><Head pic={<Thumb id={b.type} s={62} />} title={d.name} sub={<><span class={cx('st', st.c)}><Ic n={st.icon} s={13} />{b.up ? 'Em melhoria' : st.t}</span>{(d.maxLevel ?? 3) > 1 && !site && <> Nível {b.level}</>}</>} dir={b.dir} />
+  return <><Head pic={<Thumb id={b.type} s={62} />} title={d.name} sub={<><span class={cx('st', st.c)}><Ic n={st.icon} s={13} />{b.up ? (b.up.cargo ? 'Montando foguete' : 'Em melhoria') : st.t}</span>{(d.maxLevel ?? 3) > 1 && !site && <> Nível {b.level}</>}</>} dir={b.dir} />
     {why && (st.c === 'warn' || st.c === 'bad') && <p class={cx('why', st.c)}>{why}</p>}<p class="desc">{d.desc}</p>
-    {(site || b.up) && <SiteP b={b} />}
+    {(site || (b.up && !b.up.cargo)) && <SiteP b={b} />}
     {!site && <>
       <div class="kv"><span>Estrutura</span><Bar v={b.hp / 100} c={hue(b.hp / 100)} label="Estrutura" /><em>{num(b.hp)}%</em>{d.storeKJ && net ? <><span>Carga da rede</span><Bar v={net.stored / Math.max(1, net.cap)} c="#ffd166" label="Carga" /><em>{num(net.stored)} kJ</em></> : null}</div>
       {(d.use || d.gen) && <div class="stats">{d.gen ? <span><Ic n="bolt" s={15} />Gera <b>{num(gen, 1)} kW</b></span> : <span><Ic n="bolt" s={15} />Consome <b>{num(use, 1)} kW</b><small>máx. {num((d.use ?? 0) * levelPower(b.level), 1)}</small></span>}{net ? <span>Rede <b>{num(net.supply)} / {num(net.demand)} kW</b></span> : <span class="bad">Fora da rede</span>}</div>}
       {d.fuel && <p class="line"><span>Combustível</span><IO bag={b.in} /></p>}
-      {d.beds && <HomeP b={b} />}{b.type === 'medlab' && <MedP b={b} />}{b.type === 'harbor' && <HarborP b={b} />}{b.type === 'robotBay' && <BayP />}{isDecor(b.type) && <DecorP />}
+      {d.beds && <HomeP b={b} />}{b.type === 'medlab' && <MedP b={b} />}{b.type === 'harbor' && <HarborP b={b} />}{b.type === 'robotBay' && <BayP />}{isDecor(b.type) && <DecorP />}{b.type === 'launchPad' && <PadP />}{b.type === 'museum' && <MuseumP />}
       {b.type === 'planetCore' && <CoreP />}
       {recs.length > 0 && b.type !== 'planetCore' && <><h4>{b.type === 'medlab' ? 'Vacinas' : recs.length > 1 ? 'Produção' : 'Processo'}</h4><div class="recipes">{recs.map((r) => <RecipeRow key={r.id} b={b} r={r} />)}{locked.map((r) => <div key={r.id} class="recipe lock"><b>{r.name}</b><em><Ic n="lock" s={12} />{r.tech ? TECHS[r.tech].name : ''}</em></div>)}</div>
         {rc && b.type !== 'field' && <div class="kv"><span>Ciclo</span><Bar v={b.busy ? b.cycle : 0} c="#6ff0d8" label="Ciclo" /><em>{num(b.run * 100)}%</em></div>}
@@ -102,6 +106,7 @@ function BuildingP({ b }: { b: Building }) {
       {(rc || d.use || d.gen) && b.type !== 'planetCore' && <div class="line"><span>Prioridade</span><div class="seg">{([1, 2, 3] as const).map((p) => <Btn small key={p} on={b.prio === p} tip={['Última a receber energia e insumos', 'Normal', 'Primeira a receber energia e insumos'][p - 1]} onClick={() => { b.prio = p; game.ui(); }}>{['Baixa', 'Normal', 'Alta'][p - 1]}</Btn>)}</div></div>}
       {effects(b.type).length > 0 && <p class="tags">{effects(b.type).map((e) => <i key={e}>{e}</i>)}</p>}
       {(S.s.techs.includes('conveyors') || S.s.techs.includes('piping')) && (rc || d.cap || d.capFluid || d.fuel) && <><h4>Transporte automático</h4>{links.map((l) => { const out = l.from === b.id, o = S.b(out ? l.to : l.from); return <div class="task" key={l.id}><Ic n={l.kind} s={15} />{out ? 'Envia para' : 'Recebe de'} {o ? BUILDINGS[o.type].name : '?'}<Btn small icon="x" kind="ghost" tip="Remover ligação" onClick={() => { S.unlink(l); game.ui(); }} /></div>; })}<div class="row">{S.tech('conveyors') && <Btn small icon="belt" onClick={() => game.startLink('belt', b.id)}>Ligar esteira</Btn>}{S.tech('piping') && <Btn small icon="pipe" onClick={() => game.startLink('pipe', b.id)}>Ligar tubulação</Btn>}</div></>}
+      {ages(b) && b.look !== undefined && <LookP b={b} />}
       <div class="row foot">{(rc || d.use || d.gen) && b.type !== 'planetCore' && <Btn small icon={b.paused ? 'play' : 'pause'} on={b.paused} onClick={() => { b.paused = !b.paused; game.ui(); }}>{b.paused ? 'Retomar' : 'Pausar'}</Btn>}{b.hp < 95 && <Btn small icon="wrench" onClick={() => game.orderBuilding(b, game.workers(b.dir))}>Reparar</Btn>}{rc?.manual && <Btn small icon="hand" onClick={() => game.orderBuilding(b, game.workers(b.dir))}>Mandar alguém</Btn>}
         {(d.maxLevel ?? 3) > 1 && !b.up && b.level < (d.maxLevel ?? 3) && <Btn small icon="up" kind="main" disabled={!!up} tip={up ?? `Nível ${b.level + 1}: 50% mais rápida, 30% mais consumo`} onClick={() => { S.upgrade(b); game.ui(); }}>Melhorar <Cost bag={upgradeCost(d, b.level)} stock={S.s.stock} s={14} /></Btn>}</div></>}
     {!d.noBuild && <Btn small kind="danger" icon="trash" tip="Devolve 60% dos materiais" onClick={() => { game.confirm = { text: `Demolir ${d.name}?`, yes: 'Demolir', act: () => { S.demolish(b); game.clearSel(); } }; game.ui(); }}>{site ? 'Cancelar obra' : 'Demolir'}</Btn>}</>;

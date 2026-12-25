@@ -4,6 +4,7 @@ import { R } from '../planet/planet';
 import type { Sim } from '../sim';
 import type { Colonist } from '../state';
 import type { Choice, PoiDef } from '../../data/campaigns/types';
+import { poiRelic } from './museum';
 
 export const SIGHT = 25;
 const lastCell = new WeakMap<Colonist, number>();
@@ -35,9 +36,14 @@ export function openScene(sim: Sim, id: string, c: Colonist) {
   sim.bus.emit('scene', { scene: sim.s.scene });
 }
 export const poiDef = (sim: Sim, id: string): PoiDef => sim.def.pois.find((p) => p.id === id)!;
+const here = (sim: Sim, id: string) => sim.s.colonists.some((c) => c.id === id && c.down <= 0);
 export function choiceLock(sim: Sim, ch: Choice, who: string): string | null {
   if (ch.need && !sim.has(ch.need)) return 'Faltam recursos';
-  if (ch.who && ch.who !== who && !sim.s.colonists.some((c) => c.id === ch.who && c.down <= 0)) return 'Indisponível';
+  if (ch.who && ch.who !== who && !here(sim, ch.who)) {
+    // Se a única saída da cena é de quem está longe (ou no espaço), quem chegou resolve sozinho.
+    const sc = sim.s.scene, all = sc ? poiDef(sim, sc.poi).steps[sc.step].choices : [];
+    return all.some((x) => x !== ch && (!x.who || x.who === who || here(sim, x.who)) && (!x.need || sim.has(x.need))) ? 'Indisponível' : null;
+  }
   return null;
 }
 export function choose(sim: Sim, i: number) {
@@ -46,7 +52,7 @@ export function choose(sim: Sim, i: number) {
   if (!ch || choiceLock(sim, ch, sc.who)) return;
   if (ch.need) sim.pay(ch.need);
   if (ch.gain) sim.give(ch.gain);
-  if (ch.hurt) { const c = sim.s.colonists.find((x) => x.id === (ch.who ?? sc.who))!; c.health = Math.max(12, c.health - ch.hurt); }
+  if (ch.hurt) { const c = sim.s.colonists.find((x) => x.id === ch.who) ?? sim.s.colonists.find((x) => x.id === sc.who)!; c.health = Math.max(12, c.health - ch.hurt); }
   if (ch.discover) discover(sim, ch.discover);
   sc.result = { text: ch.result, gain: ch.gain, hurt: ch.hurt };
   sim.bus.emit('scene', { scene: sc });
@@ -59,7 +65,7 @@ export function continueScene(sim: Sim) {
   if (def.gain) sim.give(def.gain);
   for (const d of def.discover ?? []) discover(sim, d);
   if (def.log) sim.s.logs.push({ poi: def.id, place: def.name, ...def.log, t: Math.round(sim.s.time) });
-  setPoi(sim, def.id, 'done');
+  setPoi(sim, def.id, 'done'); poiRelic(sim, def.id);
   for (const r of def.reveal ?? []) setPoi(sim, r, 'signal');
   sim.s.stats.timeline.push({ t: Math.round(sim.s.time), what: `explorou ${def.name}` });
   if (def.after) sim.say(def.after);

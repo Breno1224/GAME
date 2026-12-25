@@ -59,6 +59,10 @@ class AudioEngine {
       case 'core': [26, 38, 45].forEach((n, i) => this.tone(mtof(n), t, { d: 7, v: 0.2, a: 3, type: i ? 'sawtooth' : 'sine', to: mtof(n + 12), cut: 900, echo: 0.5 })); break;
       case 'ending': LIFE.forEach((ch, i) => ch.forEach((n) => this.tone(mtof(n), t + i * 2.6, { d: 4.4, v: 0.07, a: 0.7, type: 'triangle', echo: 0.7 }))); break;
       case 'birth': this.seq([72, 76, 79, 84, 83, 79, 84], 0.17, { d: 0.7, v: 0.06, type: 'triangle', echo: 0.7 }); break; case 'sick': this.seq([64, 63, 58], 0.16, { d: 0.32, v: 0.07, type: 'triangle', echo: 0.3 }); break;
+      case 'count': for (let i = 0; i < 10; i++) this.tone(mtof(i > 6 ? 81 : 76), t + i, { d: i === 9 ? 0.5 : 0.13, v: 0.05, type: 'triangle', echo: 0.2 }); this.tone(41, t + 6.5, { d: 4, v: 0.14, a: 3.2, to: 55 }); break;
+      case 'launch': this.burst(t, { d: 13, v: 0.85 * v, f: 520, to: 70, type: 'lowpass', a: 0.5 }); this.burst(t + 0.1, { d: 5, v: 0.3 * v, f: 2200, to: 300, type: 'bandpass', q: 0.4, a: 0.4 }); this.tone(34, t, { d: 10, v: 0.3 * v, a: 0.6, to: 24 }); break;
+      case 'orbit': [57, 64, 69, 76, 81].forEach((n, i) => this.tone(mtof(n), t + i * 0.22, { d: 3.6, v: 0.05, a: 0.25, type: 'triangle', echo: 0.9 })); break;
+      case 'relic': this.seq([72, 76, 83, 88], 0.11, { d: 0.9, v: 0.055, type: 'triangle', echo: 0.8 }); this.burst(t, { d: 0.16, v: 0.08, f: 2600 }); break;
       case 'landing': this.burst(t, { d: 6.2, v: 0.34, f: 900, to: 160, type: 'lowpass', a: 2.6 }); this.tone(70, t, { d: 6, v: 0.16, a: 3, to: 38 }); this.burst(t + 6, { d: 0.5, v: 0.4, f: 300, to: 60, type: 'lowpass' }); break;
       default:
     }

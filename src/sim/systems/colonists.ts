@@ -319,7 +319,7 @@ function build(sim: Sim, c: Colonist, t: Task, dt: number, eff: number): Res {
     return 'run';
   }
   c.anim = 'build'; face(c, b.dir); gain(c, 'build', dt);
-  const def = BUILDINGS[b.type], time = def.time * (b.state === 'site' ? 1 : 0.7);
+  const def = BUILDINGS[b.type], time = b.up?.time ?? def.time * (b.state === 'site' ? 1 : 0.7);
   site.progress += (dt * sim.skill(c, 'build') * sim.mult('build') * eff) / time;
   if (site.progress >= 1) { if (b.state === 'site') sim.finish(b); else sim.finishUpgrade(b); return 'done'; }
   return 'run';
@@ -388,7 +388,7 @@ function care(sim: Sim, c: Colonist, t: Task, dt: number): Res {
   const b = sim.b(t.b); if (!b) return 'done';
   if (t.phase === 0) { const w = walk(sim, c, b.dir, reachOf(b), dt); if (w === 'blocked') return 'fail'; if (w === 'there') { if (bagN(c.inv) && sim.isStore(b)) unload(sim, c); t.phase = 1; } return 'run'; }
   c.anim = 'rest'; c.inside = 0.4; t.t += dt;
-  const k = (BUILDINGS[b.type].rest ?? 0.5) * (1 + (b.level - 1) * 0.35) * (1 + 0.4 * comfort(sim)), n = c.needs, s = sim.s.stock;
+  const k = (BUILDINGS[b.type].rest ?? 0.5) * (1 + (b.level - 1) * 0.35) * (1 + 0.4 * comfort(sim)) * sim.mult('rest'), n = c.needs, s = sim.s.stock;
   const up = (key: NeedKey, v: number) => { n[key] = Math.min(100, n[key] + v * dt * k); };
   const eat = (key: 'food' | 'water', per: number) => { if (n[key] < 94 && s[key] >= 1) { const use = Math.min(s[key], dt * 1.3 * k); s[key] -= use; n[key] = Math.min(100, n[key] + use * per); return true; } return false; };
   const e = eat('food', 13), d = eat('water', 14);

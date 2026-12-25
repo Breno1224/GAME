@@ -62,7 +62,7 @@ export class Input {
     const el = e.target as HTMLElement; if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) { if (e.code === 'Escape') el.blur(); return; } if (e.ctrlKey || e.metaKey) return;
     const g = this.g; if (g.intro || (g.ending && !g.ending.closed)) { if (['Escape', 'Space', 'Enter'].includes(e.code)) { e.preventDefault(); if (g.intro) g.finishIntro(); } return; }
     this.keys.add(e.code); if (e.repeat) return;
-    const panels: Record<string, Panel> = { KeyB: 'build', KeyT: 'tech', KeyP: 'research', KeyJ: 'missions', KeyM: 'map', KeyI: 'inventory', KeyG: 'planet', KeyL: 'log', KeyO: 'work', KeyN: 'people', KeyV: 'health', KeyK: 'past', F1: 'help' };
+    const panels: Record<string, Panel> = { KeyB: 'build', KeyT: 'tech', KeyP: 'research', KeyJ: 'missions', KeyM: 'map', KeyI: 'inventory', KeyG: 'planet', KeyL: 'log', KeyO: 'work', KeyN: 'people', KeyV: 'health', KeyK: 'past', KeyU: 'orbit', KeyY: 'museum', F1: 'help' };
     if (g.sim.s.scene) return;
     if (panels[e.code]) { e.preventDefault(); return g.toggle(panels[e.code]); }
     switch (e.code) {

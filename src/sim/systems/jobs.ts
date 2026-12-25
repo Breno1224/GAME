@@ -43,8 +43,13 @@ const linked = (sim: Sim, b: Building, dir: 'in' | 'out', r: ResId) =>
 /** Materiais que faltam em uma obra ou melhoria. */
 export function siteMissing(sim: Sim, b: Building, except?: object): Bag {
   const src = b.state === 'site' ? b : b.up; if (!src) return {};
-  const inc = incoming(sim, b.id, except), out: Bag = {};
-  for (const [r, n] of Object.entries(src.cost) as [ResId, number][]) { const m = n - (src.got[r] ?? 0) - (inc[r] ?? 0); if (m > 0) out[r] = m; }
+  const inc = incoming(sim, b.id, except), out: Bag = {}, trip = !!b.up?.cargo;
+  for (const [r, n] of Object.entries(src.cost) as [ResId, number][]) {
+    let m = n - (src.got[r] ?? 0) - (inc[r] ?? 0);
+    // Foguete nenhum vale a água e a comida de hoje.
+    if (trip && RESERVE[r]) m = Math.min(m, Math.floor(sim.s.stock[r] - RESERVE[r]!));
+    if (m > 0) out[r] = m;
+  }
   return out;
 }
 export const siteReady = (b: Building) => { const s = b.state === 'site' ? b : b.up; return !!s && (Object.entries(s.cost) as [ResId, number][]).every(([r, n]) => (s.got[r] ?? 0) >= n); };

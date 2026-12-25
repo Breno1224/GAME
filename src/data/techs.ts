@@ -1,6 +1,9 @@
 import type { Bag } from './resources';
 import type { BId } from './buildings';
 
+/** Ritmos que pesquisas e coleções do museu multiplicam. */
+export type MultKey = 'gather' | 'carry' | 'build' | 'crop' | 'speed' | 'regen' | 'cold' | 'research' | 'boat' | 'rest' | 'rocket';
+
 export interface TechDef {
   id: string; level: 1 | 2 | 3 | 4 | 5; name: string; desc: string;
   cost: Bag;
@@ -10,7 +13,9 @@ export interface TechDef {
   /** Descoberta exigida (encontrada explorando). */
   need?: string;
   unlocks?: BId[];
-  effects?: Partial<Record<'gather' | 'carry' | 'build' | 'crop' | 'speed' | 'regen' | 'cold', number>>;
+  effects?: Partial<Record<MultKey, number>>;
+  /** Outras coisas que ela libera, fora da lista de construções: ícone e texto. */
+  also?: [string, string][];
   /** Estágio máximo de vegetação que o planeta passa a sustentar. */
   veg?: number;
   link?: 'belt' | 'pipe';
@@ -52,6 +57,9 @@ const list: TechDef[] = [
   { id: 'robots', level: 3, name: 'Robôs ajudantes', desc: 'Máquinas pequenas, com nome próprio e uma função que você escolhe.', cost: { electronics: 8, parts: 8, battery: 2 }, time: 54, req: ['factory', 'batteries'], unlocks: ['robotBay'] },
   { id: 'geology', level: 3, name: 'Vulcanologia', desc: 'Ouvir a montanha antes que ela grite.', cost: { pipes: 6, electronics: 4, crystal: 2 }, time: 44, req: ['factory'], unlocks: ['seismo'] },
 
+  { id: 'rocketry', level: 3, name: 'Foguetes', desc: 'Sair do planeta outra vez, agora para cuidar dele de cima.', cost: { plates: 10, pipes: 8, electronics: 6 }, time: 58, req: ['factory', 'solar'], unlocks: ['launchPad'], also: [['map', 'Satélites'], ['magnet', 'Rebocador de lixo espacial']] },
+
+  { id: 'station', level: 4, name: 'Estação espacial', desc: 'Módulos pressurizados que se encaixam em órbita. Gente morando no céu, de propósito.', cost: { alloy: 8, electronics: 12, polymer: 6 }, time: 76, req: ['rocketry', 'alloys'], also: [['station', 'Módulos da estação'], ['users', 'Viagens tripuladas']] },
   { id: 'thermal', level: 4, name: 'Regulação térmica', desc: 'Trocadores de calor de grande porte.', cost: { polymer: 8, pipes: 10, electronics: 6 }, time: 62, req: ['refining'], unlocks: ['tempControl'] },
   { id: 'mirrors', level: 4, name: 'Espelhos orbitais', desc: 'Os espelhos que aqueciam este mundo continuam lá em cima, virados de costas. Dá para pedir que voltem.', cost: { glass: 12, solarcell: 6, electronics: 8 }, time: 70, req: ['thermal'], need: 'bp_mirror', unlocks: ['sunMirror'], ice: true },
   { id: 'alloys', level: 4, name: 'Ligas especiais', desc: 'Materiais para suportar campos extremos.', cost: { aluminum: 16, plates: 10, coal: 8 }, time: 58, req: ['factory'] },

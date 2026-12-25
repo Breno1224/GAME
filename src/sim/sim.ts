@@ -32,6 +32,10 @@ import { updateRobots } from './systems/robots';
 import { isDecor, layPath, pave, whyNoPath } from './systems/decor';
 import { record } from './systems/evolution';
 import { FIRST_SEASON } from '../data/seasons';
+import type { MultKey } from '../data/techs';
+import { blankOrbit, padGone, rocketBuilt, updateOrbit } from './systems/orbit';
+import { backfill, checkOurs, museumMult } from './systems/museum';
+import { ages, lookTarget, updateAging } from './systems/aging';
 
 export const DAY = 480;
 export const STEP = 0.1;
@@ -93,6 +97,8 @@ export class Sim {
     if (saved) {
       for (const b of this.s.buildings) { this.byId.set(b.id, b); this.block(b, 1); }
       this.ice?.update(0); this.life.settle();
+      if (!saved.relics) backfill(this);
+      for (const b of this.s.buildings) if (b.look === undefined && ages(b)) b.look = lookTarget(this, b);
     } else {
       this.place('capsule', this.planet.base, 0.6, true);
       FOUNDERS.forEach((id, i) => this.s.colonists.push(this.fromDef(PEOPLE[id], offsetBearing(this.planet.base, i ? 2.2 : 0.9, 5.6 / R))));
@@ -120,7 +126,7 @@ export class Sim {
       health: { dis: blankDiseases(), next: OUTBREAK.first, auto: true, focus: null },
       tutorial: 0,
       events: { active: [], next: d.events.first }, seen: [],
-      season: { n: FIRST_SEASON[climateOf(this)], v: 0 }, volcanoes: [], boats: [], isles: [], robots: [], paths: [], past: [], photos: [],
+      season: { n: FIRST_SEASON[climateOf(this)], v: 0 }, orbit: blankOrbit(d.id, d.gen.seed), relics: [], volcanoes: [], boats: [], isles: [], robots: [], paths: [], past: [], photos: [],
       stats: { gathered: {}, produced: {}, built: {}, run: {}, walked: 0, maxKw: 0, orbit: false, timeline: [] },
       core: { on: false, wave: 0 }, ended: false, history: [],
     };
@@ -155,6 +161,8 @@ export class Sim {
 
   // ------------------------------------------------------------ laço
   /** Avança `dt` segundos de jogo em passos fixos. */
+  /** Hora contínua, para animar entre um passo e outro. */
+  get clock() { return this.s.time + this.acc; }
   advance(dt: number) {
     if (this.s.scene) return;
     this.acc += Math.min(dt, 1.2);
@@ -168,8 +176,9 @@ export class Sim {
     updateProduction(this, dt);
     if (this.tick % 10 === 8) { updatePopulation(this, dt * 10); updateHealth(this, dt * 10); if (this.tick % 50 === 8) for (const b of this.active('medlab')) pickVaccine(this, b); }
     if (this.tick % 5 === 0) { updatePower(this, dt * 5); updateResearch(this); }
+    if (this.tick % 10 === 6) updateOrbit(this, dt * 10);
     if (this.tick % 5 === 2) { updateExploration(this); checkMissions(this); }
-    if (this.tick % 10 === 4) { updateSeasons(this); updateEnvironment(this, dt * 10); updateEvents(this, dt * 10); updateVolcanoes(this, dt * 10); if (this.tick % 50 === 4) { this.ice?.update(dt * 50); this.thawLines(); record(this); } }
+    if (this.tick % 10 === 4) { updateSeasons(this); updateEnvironment(this, dt * 10); updateEvents(this, dt * 10); updateVolcanoes(this, dt * 10); if (this.tick % 50 === 4) { this.ice?.update(dt * 50); this.thawLines(); record(this); updateAging(this, dt * 50); checkOurs(this); } }
     if (this.tick % 100 === 7) regrow(this, dt * 100);
     if (!this.headless) this.life.pass(dt);
     s.rng = this.rng.s;
@@ -233,7 +242,7 @@ export class Sim {
   active(type: BId) { return this.s.buildings.filter((b) => b.type === type && b.state === 'active'); }
   hasRunning(type: BId) { return this.s.buildings.some((b) => b.type === type && b.state === 'active' && b.run > 0); }
   tech(id: string) { return this.s.techs.includes(id); }
-  mult(k: 'gather' | 'carry' | 'build' | 'crop' | 'speed' | 'regen' | 'cold'): number { let m = 1; for (const t of this.s.techs) m *= TECHS[t].effects?.[k] ?? 1; return m; }
+  mult(k: MultKey): number { let m = museumMult(this, k) * (k === 'gather' && this.s.orbit.map >= 1 ? 1.1 : 1); for (const t of this.s.techs) m *= TECHS[t].effects?.[k] ?? 1; return m; }
   get vegStage() { let v = 0; for (const t of this.s.techs) v = Math.max(v, TECHS[t].veg ?? 0); return v; }
   recipesOf(type: BId): Recipe[] { return (BUILDINGS[type].recipes ?? []).filter((r) => (!r.tech || this.tech(r.tech)) && (!r.vaccine || studied(this, r.vaccine))); }
   unlocked(type: BId) { if (!this.exists(type)) return false; const t = BUILDINGS[type].tech; return !t || this.tech(t); }
@@ -311,12 +320,14 @@ export class Sim {
     if (b.type === 'harbor') { addBoat(this, b); this.once('boat'); }
     this.netDirty = true; reveal(this, b.dir, isDecor(b.type) ? 6 : 26);
     this.bus.emit('built', { b });
+    if (b.type === 'launchPad' || b.type === 'museum') this.once(b.type);
     if (isDecor(b.type)) this.once('decor'); this.toast('good', `${BUILDINGS[b.type].name}: obra concluída`, b.dir, b.type);
   }
   addDrone(b: Building) { this.s.drones.push({ id: this.s.nextId++, hub: b.id, pos: copy(b.dir), alt: 1.6, job: null, phase: 0, t: this.rng.next() * 2, cargo: {} }); }
   /** Remove uma construção e devolve parte dos materiais. */
   demolish(b: Building) {
     if (b.type === 'capsule' || (b.type === 'planetCore' && this.s.core.on)) return;
+    if (b.type === 'launchPad') padGone(this);
     if (b.state === 'site') this.give(b.got);
     else for (const [r, n] of Object.entries(b.cost) as [ResId, number][]) this.addStock(r, Math.floor(n * 0.6));
     for (const bag of [b.in, b.out, b.up?.got ?? {}]) for (const [r, n] of Object.entries(bag) as [ResId, number][]) this.addStock(r, n);
@@ -330,13 +341,14 @@ export class Sim {
   canUpgrade(b: Building): string | null {
     const d = BUILDINGS[b.type];
     if (b.state !== 'active') return 'Obra em andamento';
-    if (b.up) return 'Melhoria em andamento';
+    if (b.up) return b.up.cargo ? 'Montando um foguete' : 'Melhoria em andamento';
     if (b.level >= (d.maxLevel ?? 3)) return 'Nível máximo';
     if (b.level === 2 && !this.tech('alloys')) return 'Exige Ligas especiais';
     return null;
   }
   upgrade(b: Building) { if (!this.canUpgrade(b)) b.up = { got: {}, cost: upgradeCost(BUILDINGS[b.type], b.level), progress: 0 }; }
   finishUpgrade(b: Building) {
+    if (b.up?.cargo) return rocketBuilt(this, b);
     b.level++; b.up = undefined; b.hp = 100;
     if (b.type === 'droneHub') this.addDrone(b); if (b.type === 'harbor') addBoat(this, b);
     this.netDirty = true;

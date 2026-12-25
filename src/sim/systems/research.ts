@@ -38,7 +38,7 @@ function tryPay(sim: Sim) {
 }
 export function addResearch(sim: Sim, n: number) {
   const r = sim.s.research; if (!r || !r.paid) return;
-  r.done += n;
+  r.done += n * sim.mult('research');
   if (r.done >= TECHS[r.id].time) finishTech(sim, r.id);
 }
 export function finishTech(sim: Sim, id: string) {

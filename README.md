@@ -2,7 +2,7 @@
 
 Jogo 3D de estratégia, sobrevivência, construção, automação e restauração planetária, para um jogador. Roda no navegador (WebGL2), em português.
 
-Alex (engenharia) e Maya (biologia) chegam a um planeta destruído. Você coleta recursos, constrói máquinas, automatiza a produção, pesquisa tecnologias e recupera o planeta. Lia (medicina) e Téo (mineração) podem se juntar à dupla, as famílias têm filhos e a colônia cresce até 50 pessoas. Há estações do ano, vulcões, mar com barcos e ilhas, robôs ajudantes, enfeites para a vila e um comparador do planeta antes e depois. A câmera vai do chão até a órbita.
+Alex (engenharia) e Maya (biologia) chegam a um planeta destruído. Você coleta recursos, constrói máquinas, automatiza a produção, pesquisa tecnologias e recupera o planeta. Lia (medicina) e Téo (mineração) podem se juntar à dupla, as famílias têm filhos e a colônia cresce até 50 pessoas. Há estações do ano, vulcões, mar com barcos e ilhas, robôs ajudantes, enfeites para a vila, foguetes com satélites e uma estação espacial, um museu e um comparador do planeta antes e depois. A câmera vai do chão até a órbita.
 
 ## Jogar
 
@@ -35,6 +35,7 @@ A tela se ajusta ao celular deitado (a partir de 640×360), ao celular em pé, a
 | Dar ordem | clique direito (Shift enfileira) | toque longo |
 | Construir, pesquisar, tecnologias | B, P, T | barra inferior |
 | População, saúde, evolução | N, V, K | barra inferior |
+| Órbita, museu | U, Y | barra inferior |
 | Missões, mapa, inventário, planeta, diário, trabalho | J, M, I, G, L, O | barra inferior |
 | Pausa e velocidade | Espaço, 1, 2, 3 | barra superior |
 | Fechar o que está aberto | Esc | botão voltar (aplicativo) |
@@ -60,6 +61,15 @@ Um robô termina cada campanha em cerca de 2 h de jogo só com a dupla, e em 70 
 - **Decoração:** caminhos (anda-se mais rápido), canteiros, bancos, postes, mastro, estátua, fonte e parquinho. O aconchego da vila faz a equipe descansar melhor.
 - **Antes e depois:** um globo compara o planeta do pouso com qualquer momento da partida e passa a transformação inteira em segundos. O jogo fotografa a vila a cada missão, e o modo foto esconde a interface.
 - **Boreas-12:** o gelo derrete em volta de Braseiros e Torres de degelo e, aos poucos, no planeta inteiro. Ruínas presas no gelo contam o que aconteceu.
+
+## Espaço, museu e prédios vivos
+
+- **Foguetes:** a tecnologia Foguetes libera a Plataforma de lançamento. A equipe monta, a rede de energia transforma água em combustível e o foguete sobe quando o tempo está aberto. A câmera acompanha, se você quiser.
+- **Satélites:** o cartógrafo revela o mapa inteiro, o meteorológico prevê desastres e dobra o aviso, o solar manda energia dia e noite, e cada planeta tem o seu: guarda-sol, trégua, sentinela ou reparo da Coroa.
+- **Lixo espacial:** a civilização antiga deixou de 16 a 32 pedaços em órbita, que podem acertar foguetes e satélites. O rebocador recolhe tudo e manda peças para baixo.
+- **Estação espacial:** cinco módulos, lançados um a um. Quem mora lá conserta satélites, pesquisa e fabrica, e volta de cápsula. Precisa de mantimentos.
+- **Museu:** sete coleções com peças de ruínas, ilhas, vulcões, mar, crianças, órbita e da própria colônia. Cada peça tem uma história e cada coleção completa dá um bônus permanente.
+- **Prédios que mudam com o planeta:** poeira e ferrugem (ou geada) no começo, tinta nova quando o ar melhora e, por fim, trepadeiras, flores e hortas nos telhados. A cor de cada fachada pode ser escolhida.
 
 ## Civilização
 

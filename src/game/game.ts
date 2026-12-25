@@ -5,6 +5,7 @@ import type { CampaignId, Line } from '../data/campaigns/types';
 import { CAMPAIGNS } from '../data/campaigns';
 import { BUILDINGS, type BId } from '../data/buildings';
 import type { ResId } from '../data/resources';
+import type { CargoId } from '../data/orbit';
 import { World } from '../render/world';
 import { viewLevel } from '../render/camera';
 import { angle, clamp, lerp, offsetBearing, type V3 } from '../core/math';
@@ -18,12 +19,16 @@ import { Tutor } from './tutorial';
 import { isDecor, layPath, liftPath, pathAt, whyNoPath } from '../sim/systems/decor';
 import { harborSpot } from '../sim/systems/sea';
 import { VOLCANO } from '../data/volcano';
+import { CARGO } from '../data/orbit';
+import { padOf } from '../sim/systems/orbit';
+import type { OrbRef } from '../render/orbitView';
 import { addPhoto, savePicture } from './photos';
 
-export type Panel = 'build' | 'research' | 'tech' | 'missions' | 'map' | 'inventory' | 'planet' | 'log' | 'work' | 'people' | 'health' | 'past' | 'menu' | 'help' | null;
+export type Panel = 'build' | 'research' | 'tech' | 'missions' | 'map' | 'inventory' | 'planet' | 'log' | 'work' | 'people' | 'health' | 'past' | 'orbit' | 'museum' | 'menu' | 'help' | null;
 export type Mode = null | { k: 'build'; type: BId; rot: number; dir: V3 | null; why: string | null } | { k: 'link'; kind: 'belt' | 'pipe'; from: number | null; over: number | null; why: string | null; cost: Partial<Record<ResId, number>>; len: number } | { k: 'plant' } | { k: 'path'; from: V3 | null; dir: V3 | null; why: string | null; lift: boolean; n: number } | { k: 'photo' };
 /** O que dá para selecionar além de pessoas, construções, jazidas e locais. */
-export type Thing = { k: 'robot'; id: string } | { k: 'boat' | 'isle' | 'volcano'; id: number };
+export type Thing = { k: 'robot'; id: string } | { k: 'boat' | 'isle' | 'volcano'; id: number } | OrbRef;
+const inSky = (t: Thing | null): t is OrbRef => t?.k === 'sat' || t?.k === 'junk' || t?.k === 'station';
 export interface Toast { id: number; kind: string; text: string; dir?: V3; icon?: string; born: number; n: number }
 export interface Banner { title: string; sub: string; kind: string; until: number; bag?: Partial<Record<ResId, number>> }
 export interface Floater { id: number; dir: V3; text: string; res?: ResId; born: number }
@@ -35,7 +40,7 @@ export class Game {
   sim!: Sim; world!: World; private input!: Input;
   speed: 1 | 2 | 3 = 1; paused = false;
   colonists = new Set<Who>(); building: number | null = null; multi: number[] = []; nodes: number[] = []; poi: string | null = null; thing: Thing | null = null;
-  panel: Panel = null; mode: Mode = null; focusTech: string | null = null; focusRes: ResId | null = null; focusBuild: BId | null = null;
+  panel: Panel = null; mode: Mode = null; focusTech: string | null = null; focusRes: ResId | null = null; focusRelic: string | null = null; /** Peças do museu já vistas no painel. */ seenRelics = 0; focusBuild: BId | null = null;
   toasts: Toast[] = []; dialogue: Line[] = []; dlgT = 0; banner: Banner | null = null; floaters: Floater[] = [];
   intro: { t: number; lines: string[] } | null = null; ending: { t: number; closed: boolean } | null = null;
   confirm: { text: string; yes: string; act: () => void } | null = null;
@@ -43,6 +48,9 @@ export class Game {
   saveNote = ''; error: string | null = null; pings: { dir: V3; t: number; c: string }[] = [];
   perf = { fps: 60, sim: 0, render: 0, calls: 0, tris: 0 };
   tut = new Tutor();
+  /** Lançamento que a câmera está acompanhando sozinha; termina se alguém mexer na câmera. */
+  /** Câmera automática de um lançamento, até quando. */
+  show: { f: unknown; until: number } | null = null;
   /** Foto da vila esperando um momento com sol e sem tempestade. */
   private shot: string | null = null;
   private listeners = new Set<() => void>(); private raf = 0; private last = 0; private nextId = 1; private autoT = 0; private uiT = 0; private follow: Who | null = null; private wasOver = false;
@@ -61,7 +69,7 @@ export class Game {
       const fresh = canvas.cloneNode(false) as HTMLCanvasElement; canvas.replaceWith(fresh); // contexto WebGL novo por partida
       this.world = new World(fresh, this.sim); this.applySettings();
       fresh.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.error = 'A placa de vídeo interrompeu o jogo. Seu progresso foi salvo; recarregue a página para continuar.'; this.save('auto'); this.paused = true; this.ui(); });
-      this.reset(); this.wire(); this.input?.dispose(); this.input = new Input(this, fresh);
+      this.reset(); this.seenRelics = this.sim.s.relics.length; this.wire(); this.input?.dispose(); this.input = new Input(this, fresh);
       this.screen = 'play';
       if (!d) { this.intro = { t: 0, lines: this.introLines(c) }; this.world.rig.want = this.world.rig.dist = this.world.rig.max * 0.93; }
       else { this.world.rig.dist = 70; this.world.rig.want = 42; }
@@ -99,8 +107,10 @@ export class Game {
     bus.on('built', ({ b }) => { audio.at('built', this.near(b.dir)); if (b.type === 'planetCore') this.world.rig.shake(0.6); });
     bus.on('placed', ({ b }) => { if (b.state === 'site') audio.at('place', 1); }); bus.on('upgraded', ({ b }) => audio.at('built', this.near(b.dir)));
     bus.on('tech', () => audio.play('tech')); bus.on('species', () => audio.play('species')); bus.on('wild', () => audio.play('species'));
-    bus.on('person', ({ how }) => audio.play(how === 'born' ? 'birth' : how === 'grown' ? 'good' : 'find')); bus.on('sick', () => audio.play('sick')); bus.on('studied', () => audio.play('tech'));
+    bus.on('person', ({ id, how }) => { if (how === 'left') { this.colonists.delete(id); if (this.follow === id) this.follow = null; } audio.play(how === 'born' ? 'birth' : how === 'grown' || how === 'left' ? 'good' : 'find'); }); bus.on('sick', () => audio.play('sick')); bus.on('studied', () => audio.play('tech'));
     bus.on('landing', ({ dir }) => { audio.play('landing'); if (!this.mode && !this.panel && !S.s.scene) { this.follow = null; this.world.rig.flyTo(dir, Math.min(this.world.rig.want, 40)); } });
+    bus.on('launch', ({ cargo, phase }) => this.liftoff(cargo, phase)); bus.on('relic', () => audio.play('relic')); bus.on('look', ({ b, stage }) => { if (stage === 2) audio.at('species', this.near(b.dir) * 0.5); });
+    bus.on('orbit', ({ what }) => { if (what === 'hit') audio.at('impact', 0.3); });
     bus.on('strike', ({ dir, kind }) => audio.at(kind === 'lightning' ? 'thunder' : 'impact', Math.max(0.35, this.near(dir))));
     bus.on('mission', ({ index, phase }) => {
       const m = S.def.missions[index]; if (!m) return;
@@ -113,6 +123,25 @@ export class Game {
     bus.on('coreOn', ({ dir }) => { this.panel = null; this.clearSel(); this.world.rig.flyTo(dir, 60); audio.play('core'); setTimeout(() => { if (this.screen === 'play') this.world.rig.want = this.world.rig.max; }, 3800); });
     bus.on('ended', () => { this.ending = { t: 0, closed: false }; this.panel = null; this.save('auto'); audio.play('ending'); });
   }
+  /** Som e câmera de cada etapa do lançamento. */
+  private liftoff(cargo: CargoId, phase: 'built' | 'ready' | 'count' | 'hold' | 'go' | 'up' | 'lost') {
+    const rig = this.world.rig, o = this.world.orbit, pad = padOf(this.sim), sky = CARGO[cargo].kind === 'sat';
+    if (phase === 'count') {
+      audio.play('count'); if (!settings.launchCam || this.mode || this.panel || this.sim.s.scene || this.ending) return;
+      const f = () => o.flight(); this.follow = null; this.clearSel(); this.colonists.clear(); rig.track(f, 34); this.show = { f, until: Infinity };
+    } else if (phase === 'go') audio.at('launch', this.show ? 1 : Math.max(0.35, pad ? this.near(pad.dir) : 0.35));
+    else if (phase === 'up') {
+      audio.play('orbit'); if (!this.show || rig.ride !== this.show.f) return; const last = this.sim.s.orbit.sats[this.sim.s.orbit.sats.length - 1];
+      const f = sky && last ? () => o.where({ k: 'sat', id: last.id }) : () => o.escort(); rig.track(f, sky ? 24 : 40); this.show = { f, until: this.sim.s.time + (sky ? 7 : 13) };
+    } else if (phase === 'hold' || phase === 'lost') { if (phase === 'lost') audio.at('impact', 0.7); if (this.show && rig.ride === this.show.f) { rig.release(); if (pad) rig.flyTo(pad.dir, 50); } this.show = null; }
+  }
+  /** Leva a câmera para perto de um satélite, da estação ou de um pedaço de lixo. */
+  visit(r: OrbRef) { this.follow = null; this.show = null; this.panel = null; this.world.rig.track(() => this.world.orbit.where(r), r.k === 'station' ? 36 : r.k === 'sat' ? 20 : 15); this.selectThing(r); }
+  /** Volta a acompanhar o foguete que está subindo. */
+  chase() { const f = () => this.world.orbit.flight(); this.follow = null; this.world.rig.track(f, 40); this.show = { f, until: Infinity }; }
+  /** Volta do espaço para a base. */
+  land() { const p = padOf(this.sim); this.clearSel(); this.focus(p?.dir ?? this.sim.planet.base, 46); this.ui(); }
+  get riding() { return !!this.world?.rig.ride; }
   private near(d: V3) { const t = this.world.rig.target; return clamp(1.25 - angle(d, { x: t.x, y: t.y, z: t.z }) * R / 60) * clamp(1.4 - this.world.rig.dist / 170); }
 
   // ------------------------------------------------------------ laço principal
@@ -130,6 +159,7 @@ export class Game {
       this.intro.t += dt; const k = clamp((this.intro.t - this.introHold) / 4.2), e = k * k * (3 - 2 * k); w.rig.rotate(dt * 0.05 * (1 - k)); w.rig.want = w.rig.dist = Math.exp(lerp(Math.log(520), Math.log(48), e)); if (k >= 1) this.finishIntro();
     } else if (this.ending && !this.ending.closed) { this.ending.t += dt; w.rig.want = w.rig.max; w.rig.rotate(dt * 0.045); }
     else { this.input.update(dt); this.tut.tick(this, dt); if (this.follow) { const c = this.col(this.follow); w.rig.flyTo(c.pos); } }
+    if (this.show && (w.rig.ride !== this.show.f || sim.s.time > this.show.until)) { if (w.rig.ride === this.show.f) this.land(); this.show = null; }
     if (viewLevel(w.rig.dist) === 'orbita' && w.rig.dist > 400 && !this.intro && !sim.s.stats.orbit) sim.s.stats.orbit = true;
     this.preview(); this.autoShot(); w.adapt(dt * 1000); // antes de desenhar: mudar a resolução apaga a tela
     w.frame(dt, run || this.intro || sim.s.scene ? dt * (run ? Math.min(2, this.speed) : 1) : 0);
@@ -172,9 +202,9 @@ export class Game {
     if (h?.node !== undefined) { const had = shift ? this.nodes : []; this.clearSel(); this.nodes = [...new Set([...had, h.node])]; audio.play('select'); this.ui(); return; }
     this.clearSel(); if (!shift) this.colonists.clear(); this.ui();
   }
-  doubleClick(x: number, y: number) { const h = this.world.pick(x, y); if (h?.colonist) { this.focus(this.col(h.colonist).pos, 24); this.follow = h.colonist; } else if (h?.building !== undefined) this.focus(this.sim.b(h.building)!.dir, 32); else if (h?.poi) this.focus(this.sim.planet.pois.find((p) => p.def.id === h.poi)!.dir, 32); else { const t = thingOf(h), at = t && this.thingDir(t); if (at) this.focus(at, t.k === 'robot' ? 24 : t.k === 'boat' ? 34 : 70); } }
+  doubleClick(x: number, y: number) { const h = this.world.pick(x, y); if (h?.colonist) { this.focus(this.col(h.colonist).pos, 24); this.follow = h.colonist; } else if (h?.building !== undefined) this.focus(this.sim.b(h.building)!.dir, 32); else if (h?.poi) this.focus(this.sim.planet.pois.find((p) => p.def.id === h.poi)!.dir, 32); else { const t = thingOf(h), at = t && this.thingDir(t); if (inSky(t)) return this.visit(t); if (at) this.focus(at, t.k === 'robot' ? 24 : t.k === 'boat' ? 34 : 70); } }
   /** Onde está o que foi selecionado; null se já não existe. */
-  thingDir(t: Thing): V3 | null { const s = this.sim.s; return (t.k === 'robot' ? s.robots.find((r) => r.id === t.id)?.pos : t.k === 'boat' ? s.boats.find((b) => b.id === t.id)?.pos : t.k === 'isle' ? this.sim.isles[t.id]?.center : s.volcanoes[t.id]?.d) ?? null; }
+  thingDir(t: Thing): V3 | null { const s = this.sim.s; if (inSky(t)) return this.world.orbit.where(t)?.d ?? null; return (t.k === 'robot' ? s.robots.find((r) => r.id === t.id)?.pos : t.k === 'boat' ? s.boats.find((b) => b.id === t.id)?.pos : t.k === 'isle' ? this.sim.isles[t.id]?.center : s.volcanoes[t.id]?.d) ?? null; }
   /** Arrastar com o botão esquerdo: pessoas primeiro, depois construções, depois recursos. */
   boxSelect(x0: number, y0: number, x1: number, y1: number, add: boolean) {
     const [a, b, c, d] = [Math.min(x0, x1), Math.max(x0, x1), Math.min(y0, y1), Math.max(y0, y1)], w = this.world, inside = (v: V3, l = 0.8) => { const p = w.project(v, l); return p.on && p.x >= a && p.x <= b && p.y >= c && p.y <= d; };
@@ -280,7 +310,7 @@ export class Game {
     if (m?.k === 'photo') { v.select(null); v.range(null); return; }
     const b = this.sim.b(this.building ?? (m?.k === 'link' ? m.from ?? undefined : undefined));
     if (b) { const d = BUILDINGS[b.type]; v.select(b.dir, d.radius + 0.4); v.range(b.dir, d.heal ?? d.shield ?? (this.sim.ice ? d.warm : undefined) ?? d.cooling ?? (b.type === 'seismo' ? VOLCANO.station : d.drones ? 75 : 0), d.heal ? '#86e07a' : d.warm && this.sim.ice ? '#ffb27a' : '#59c8ff'); }
-    else if (this.thing) { const t = this.thing, at = this.thingDir(t); if (!at) this.thing = null; v.select(at, t.k === 'robot' ? 0.9 : t.k === 'boat' ? 2.6 : t.k === 'isle' ? 6 : VOLCANO.radius, t.k === 'volcano' ? '#ff8f5a' : '#6ff0d8'); v.range(null); }
+    else if (this.thing) { const t = this.thing, at = this.thingDir(t); if (!at) this.thing = null; v.select(inSky(t) ? null : at, t.k === 'robot' ? 0.9 : t.k === 'boat' ? 2.6 : t.k === 'isle' ? 6 : VOLCANO.radius, t.k === 'volcano' ? '#ff8f5a' : '#6ff0d8'); v.range(null); }
     else if (this.poi) { const p = this.sim.planet.pois.find((q) => q.def.id === this.poi)!; v.select(p.dir, (p.def.radius ?? 5) + 1, '#ffb648'); v.range(null); }
     else if (this.colonists.size) { const c = this.col([...this.colonists][0]); void c; v.select(null); v.range(null); }
     else { v.select(null); v.range(null); }
@@ -293,7 +323,7 @@ export class Game {
   toggle(p: Panel) { this.panel = this.panel === p ? null : p; if (this.panel && this.mode) this.cancelMode(); audio.play('tick'); this.ui(); }
   setSpeed(s: 1 | 2 | 3) { this.speed = s; this.paused = false; this.ui(); }
   togglePause() { this.paused = !this.paused; audio.play('tick'); this.ui(); }
-  escape() { if (this.confirm) this.confirm = null; else if (this.intro) return this.finishIntro(); else if (this.mode) return this.cancelMode(); else if (this.panel) this.panel = null; else if (this.side) { this.clearSel(); this.colonists.clear(); } else this.panel = 'menu'; this.ui(); }
+  escape() { if (this.confirm) this.confirm = null; else if (this.riding && !this.panel && !this.mode && !this.intro) return this.land(); else if (this.intro) return this.finishIntro(); else if (this.mode) return this.cancelMode(); else if (this.panel) this.panel = null; else if (this.side) { this.clearSel(); this.colonists.clear(); } else this.panel = 'menu'; this.ui(); }
   /** Há algo selecionado, e o painel lateral está aberto. */
   get side() { return this.building !== null || this.multi.length > 0 || this.nodes.length > 0 || !!this.poi || !!this.thing || this.colonists.size > 0; }
   /** Botão voltar do celular: fecha o que estiver aberto. Devolve false na tela inicial, quando o aplicativo pode sair. */
@@ -305,5 +335,5 @@ export class Game {
   /** Rolagem: em planejamento gira a peça com Alt; caso contrário, aproxima ou afasta. */
   wheel(dy: number, alt: boolean) { if (alt && this.mode?.k === 'build') { this.rotateGhost(Math.sign(dy) * 0.26); return; } this.world.rig.zoom(Math.exp(clamp(dy, -160, 160) * 0.0016)); }
 }
-const thingOf = (h: ReturnType<World['pick']>): Thing | null => (!h ? null : h.robot !== undefined ? { k: 'robot', id: h.robot } : h.boat !== undefined ? { k: 'boat', id: h.boat } : h.isle !== undefined ? { k: 'isle', id: h.isle } : h.volcano !== undefined ? { k: 'volcano', id: h.volcano } : null);
+const thingOf = (h: ReturnType<World['pick']>): Thing | null => (!h ? null : h.orb ? h.orb : h.robot !== undefined ? { k: 'robot', id: h.robot } : h.boat !== undefined ? { k: 'boat', id: h.boat } : h.isle !== undefined ? { k: 'isle', id: h.isle } : h.volcano !== undefined ? { k: 'volcano', id: h.volcano } : null);
 export const game = new Game();

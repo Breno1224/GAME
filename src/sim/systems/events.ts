@@ -7,6 +7,8 @@ import type { Sim } from '../sim';
 import { shielded } from './colonists';
 import { eventWeight, sfx } from './seasons';
 import { settle } from './volcano';
+import { guard, sky } from './orbit';
+import { spared } from './aging';
 
 export const EVENTS: Record<EventId, { name: string; warn: number; dur: number; desc: string; tip: string }> = {
   sandstorm: { name: 'Tempestade de areia', warn: 45, dur: 70, desc: 'Painéis rendem pouco, máquinas se desgastam e quem está fora perde água e energia.', tip: 'Torres de proteção desviam a areia. Turbinas eólicas rendem mais.' },
@@ -27,21 +29,27 @@ export function eventInfo(e: ActiveEvent) {
   if (e.id !== 'eruption') return { ...d, warn0 };
   const shown = e.warn <= 0 || e.known; return { ...d, warn0, name: !shown ? 'Tremores no vulcão' : e.strong ? 'Erupção forte' : 'Erupção leve', tip: !shown ? 'Tamanho desconhecido: uma Estação sismológica saberia dizer. Tire todos de perto da montanha.' : e.strong ? 'Lava longe da cratera e pedras até na base. Torres de proteção seguram as pedras.' : 'Fique a mais de 30 m da montanha e está tudo bem.' };
 }
+/** Com o satélite meteorológico, o aviso chega muito antes. */
+export const SKY_WARN = 2, FORECAST = 130;
+function draw(sim: Sim): EventId {
+  const spec = sim.def.events, pool = spec.pool.map((p) => ({ id: p.id, w: p.w * eventWeight(sim, p.id) })), tot = pool.reduce((a, p) => a + p.w, 0); let r = sim.rng.next() * tot;
+  return (pool.find((p) => (r -= p.w) <= 0) ?? spec.pool[0]).id;
+}
 export function trigger(sim: Sim, id: EventId) {
-  const def = EVENTS[id];
-  const e = { id, t: 0, dur: def.dur, warn: def.warn, dir: id === 'leak' ? offsetBearing(sim.planet.base, sim.rng.range(0, 6.28), sim.rng.range(9, 22) / R) : undefined, hit: 3 };
+  const def = EVENTS[id], warn = Math.round(def.warn * (sky(sim) ? SKY_WARN : 1));
+  const e = { id, t: 0, dur: def.dur, warn, warn0: warn, dir: id === 'leak' ? offsetBearing(sim.planet.base, sim.rng.range(0, 6.28), sim.rng.range(9, 22) / R) : undefined, hit: 3 };
   sim.s.events.active.push(e);
   sim.bus.emit('event', { e, phase: 'warn' });
-  sim.toast('warn', `${def.name} em ${def.warn} s`, e.dir);
+  sim.toast('warn', `${def.name} em ${warn} s`, e.dir);
   sim.once('first:' + id);
 }
 
 export function updateEvents(sim: Sim, dt: number) {
   const s = sim.s, ev = s.events, spec = sim.def.events;
-  if (!s.ended && !s.core.on && s.time >= ev.next && !ev.active.length) {
-    const pool = spec.pool.map((p) => ({ id: p.id, w: p.w * eventWeight(sim, p.id) })), tot = pool.reduce((a, p) => a + p.w, 0); let r = sim.rng.next() * tot;
-    const pick = pool.find((p) => (r -= p.w) <= 0) ?? spec.pool[0];
-    trigger(sim, pick.id);
+  const quiet = s.ended || s.core.on;
+  if (!quiet && !ev.pick && sky(sim) && ev.next - s.time < FORECAST) { ev.pick = draw(sim); sim.toast('info', `Previsão do satélite: ${EVENTS[ev.pick].name.toLowerCase()} se formando`, undefined, 'storm'); }
+  if (!quiet && s.time >= ev.next && !ev.active.length) {
+    const id = ev.pick ?? draw(sim); ev.pick = undefined; trigger(sim, id);
     ev.next = s.time + sim.rng.range(spec.every[0], spec.every[1]) * sfx(sim, 'calm');
   }
   for (const e of [...ev.active]) {
@@ -58,7 +66,7 @@ export function updateEvents(sim: Sim, dt: number) {
   }
 }
 export function hurt(sim: Sim, b: import('../state').Building, n: number) {
-  const was = b.hp; b.hp = Math.max(b.type === 'capsule' ? 30 : 0, b.hp - n);
+  const was = b.hp; b.hp = Math.max(b.type === 'capsule' ? 30 : 0, b.hp - n * spared(b));
   if (was >= 40 && b.hp < 40) sim.toast('warn', `${BUILDINGS[b.type].name} está danificada`, b.dir, b.type);
   if (was > 0 && b.hp <= 0) { sim.toast('bad', `${BUILDINGS[b.type].name} parou de funcionar. Mande alguém reparar.`, b.dir, b.type); sim.netDirty = true; }
 }
@@ -67,7 +75,7 @@ function strike(sim: Sim, kind: 'lightning' | 'meteor') {
   const direct = kind === 'lightning' ? sim.rng.chance(0.75) : sim.rng.chance(0.4);
   const tgt = direct ? sim.rng.pick(bs) : null;
   const dir = tgt ? tgt.dir : offsetBearing(sim.planet.base, sim.rng.range(0, 6.28), sim.rng.range(6, 40) / R);
-  const blocked = shielded(sim, dir);
+  const high = guard(sim, kind), blocked = (high > 0 && sim.rng.chance(high)) || shielded(sim, dir);
   sim.bus.emit('strike', { dir, kind, blocked });
   if (blocked) { if (kind === 'lightning') for (const n of sim.nets) n.stored = Math.min(n.cap, n.stored + 220); return; }
   if (tgt) hurt(sim, tgt, kind === 'lightning' ? 24 : 40);

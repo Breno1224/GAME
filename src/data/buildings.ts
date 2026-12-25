@@ -36,6 +36,7 @@ export type BId =
   | 'purifier' | 'airPurifier' | 'o2gen' | 'soilStation' | 'composter' | 'greenhouse' | 'reforest' | 'tempControl' | 'carbon' | 'condenser' | 'tank'
   | 'magGen' | 'atmoCore' | 'terraTower' | 'fusion' | 'climate' | 'bioCenter' | 'planetCore'
   | 'solar' | 'wind' | 'bank' | 'pylon' | 'droneHub' | 'shieldTower'
+  | 'launchPad' | 'museum'
   | 'harbor' | 'robotBay' | 'seismo' | 'brazier' | 'heatTower' | 'sunMirror'
   | 'path' | 'garden' | 'bench' | 'lamp' | 'banner' | 'statue' | 'fountain' | 'playground';
 
@@ -95,6 +96,8 @@ const list: BDef[] = [
   { id: 'medlab', name: 'Laboratório médico', cat: 'basicas', desc: 'Estuda as doenças que aparecem, produz vacinas e trata doentes três vezes mais rápido.',
     cost: { planks: 14, bricks: 10, glass: 6, fiber: 8 }, time: 34, radius: 3.3, height: 4.2, use: 4, staff: 1, rest: 1.2, maxLevel: 3, hint: 'Uma doença só pode ser estudada depois do primeiro caso.',
     recipes: DISEASES.map((d) => R('vx_' + d.id, `Vacina: ${d.name}`, 16, { water: 2, food: 1, glass: 1 }, {}, { manual: true, vaccine: d.id, doses: 3 })) },
+  { id: 'museum', name: 'Museu', cat: 'basicas', unique: true, maxLevel: 1, desc: 'Expõe o que a equipe acha em ruínas, ilhas, vulcões e na órbita. Cada coleção completa ensina algo à colônia para sempre.',
+    cost: { planks: 20, bricks: 18, glass: 10 }, time: 34, radius: 3.4, height: 4.7, decor: 5, hint: 'O que já foi encontrado entra em exposição assim que as portas abrem.' },
   { id: 'depot', name: 'Depósito', cat: 'basicas', desc: 'Amplia o armazenamento e encurta o caminho dos carregamentos.',
     cost: { wood: 24, stone: 12 }, time: 18, radius: 3, height: 3.2, cap: 150, capFluid: 20, maxLevel: 3 },
   { id: 'workshop', name: 'Oficina', cat: 'basicas', desc: 'Bancada manual: tábuas, placas, peças. Também desenvolve pesquisas de nível 1 e 2.',
@@ -224,6 +227,8 @@ const list: BDef[] = [
       R('sp_fish', 'Reintroduzir peixes', 52, { food: 14, water: 18 }, {}, { species: 'fish', env: { bio: 0.3 } }),
       R('sp_deer', 'Reintroduzir cervos-âmbar', 60, { food: 20, fiber: 12, water: 14 }, {}, { species: 'deer', env: { bio: 0.4 } }),
     ] },
+  { id: 'launchPad', name: 'Plataforma de lançamento', cat: 'avancadas', tech: 'rocketry', unique: true, maxLevel: 2, desc: 'Monta, abastece e lança foguetes: satélites, rebocadores e, no nível 2, os módulos da estação espacial.',
+    cost: { plates: 24, bricks: 24, pipes: 10, electronics: 8 }, time: 50, radius: 4.2, height: 8.4, use: 9, hint: 'A água vira combustível com a energia da rede.' },
   { id: 'planetCore', name: 'Núcleo planetário de restauração', cat: 'avancadas', tech: 'planetCore', unique: true, maxLevel: 1, desc: 'Sincroniza todos os sistemas do planeta. Ligado cedo demais, mata. Ligado na hora certa, acorda um mundo.',
     cost: { alloy: 28, core: 3, magnet: 12, electronics: 20, glass: 16, polymer: 14 }, time: 100, radius: 5.6, height: 11, use: 60, heal: 60,
     recipes: [R('pc', 'Sincronizar o planeta', 90, {}, {}, { env: {} })] },

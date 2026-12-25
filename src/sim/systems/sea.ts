@@ -4,6 +4,7 @@ import { RESOURCES, type Bag, type ResId } from '../../data/resources';
 import { BUILDINGS } from '../../data/buildings';
 import { BOAT, BOAT_NAMES, ISLES, POST, POST_COST, type BoatRole, type IsleDef } from '../../data/sea';
 import { R, type Planet } from '../planet/planet';
+import { isleRelic, rollRelic } from './museum';
 import type { Sim } from '../sim';
 import type { Boat, Building } from '../state';
 import { reveal } from './exploration';
@@ -146,7 +147,7 @@ function plan(sim: Sim, b: Boat, hub: Building) {
 }
 function sail(sim: Sim, b: Boat, dt: number): boolean {
   if (!b.path?.length) return true;
-  let step = BOAT.speed * (0.8 + 0.2 * clamp(sim.wind)) * dt;
+  let step = BOAT.speed * sim.mult('boat') * (0.8 + 0.2 * clamp(sim.wind)) * dt;
   while (step > 0 && b.path.length) {
     const p = b.path[0], d = angle(b.pos, p) * R;
     if (d <= step) { if (d > 1e-3) b.fwd = tangentTo(b.pos, p); b.pos = p; b.path.shift(); step -= d; } else { const t = tangentTo(b.pos, p); b.pos = moveAlong(b.pos, t, step / R); b.fwd = tangentTo(b.pos, p); step = 0; }
@@ -157,14 +158,14 @@ function load(sim: Sim, b: Boat, r: ResId, n: number) { void sim; let kg = 0; fo
 function finishWork(sim: Sim, b: Boat) {
   const s = sim.s;
   if (b.role === 'fish' && b.isle === undefined) { const n = Math.round((4 + 9 * fishy(sim)) * (sim.s.season && sfx(sim, 'sun') > 1.1 ? 1.2 : 1)); sim.count('gathered', 'food', load(sim, b, 'food', n)); }
-  else if (b.isle === undefined) { s.env.waterQ = Math.min(100, s.env.waterQ + 0.35); load(sim, b, 'rawWater', 6); load(sim, b, sim.rng.pick(['parts', 'plates', 'fiber', 'polymer'] as ResId[]), sim.rng.int(1, 3)); }
+  else if (b.isle === undefined) { s.env.waterQ = Math.min(100, s.env.waterQ + 0.35); rollRelic(sim, 'sea'); load(sim, b, 'rawWater', 6); load(sim, b, sim.rng.pick(['parts', 'plates', 'fiber', 'polymer'] as ResId[]), sim.rng.int(1, 3)); }
   else {
     const q = sim.isles[b.isle], o = s.isles[b.isle];
     if (!o.done) {
       o.done = true; reveal(sim, q.center, 24); reveal(sim, q.shore, 18); sim.give(q.def.gain);
       s.logs.push({ poi: `isle${q.i}`, place: 'Mar aberto', title: q.def.name, author: `Diário de bordo, ${b.name}`, text: q.def.text, t: Math.round(s.time) });
       s.stats.timeline.push({ t: Math.round(s.time), what: `chegou à ${q.def.name}` });
-      sim.toast('find', `${b.name} chegou à ${q.def.name}`, q.shore, 'map'); sim.once('isle'); sim.bus.emit('isle', { i: q.i });
+      sim.toast('find', `${b.name} chegou à ${q.def.name}`, q.shore, 'map'); sim.once('isle'); sim.bus.emit('isle', { i: q.i }); isleRelic(sim, q.i);
     } else if (o.post === 1) { o.post = 2; o.t = 0; o.store = 0; sim.toast('good', `Posto montado na ${q.def.name}`, q.shore, 'map'); s.stats.timeline.push({ t: Math.round(s.time), what: `montou um posto na ${q.def.name}` }); sim.once('post'); sim.bus.emit('isle', { i: q.i }); }
     else if (o.post === 2) o.store -= load(sim, b, q.def.res, Math.floor(o.store)); else load(sim, b, q.def.res, 3);
   }

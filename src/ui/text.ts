@@ -7,6 +7,7 @@ import { NODE_NAME } from '../sim/systems/jobs';
 import { IND } from '../data/indicators';
 import { DISEASE } from '../data/diseases';
 import { studyTarget } from '../sim/systems/health';
+import { CARGO } from '../data/orbit';
 import { ROBOT } from '../data/robots';
 import { VOLCANO } from '../data/volcano';
 import type { SeasonDef } from '../data/seasons';
@@ -32,7 +33,7 @@ export function describe(sim: Sim, t: Task, c?: Colonist): string {
   switch (t.kind) {
     case 'move': return 'Caminhando até o ponto'; case 'deposit': return 'Guardando materiais no depósito';
     case 'gather': { const n = sim.s.nodes[t.node!]; return `Coletando: ${NODE_NAME[n.type].toLowerCase()}`; }
-    case 'build': { const b = sim.b(t.b); return c?.anim === 'carry' ? `Levando material: ${bn(sim, t.b)}` : `${b?.up ? 'Melhorando' : 'Construindo'}: ${bn(sim, t.b)}`; }
+    case 'build': { const b = sim.b(t.b); return c?.anim === 'carry' ? `Levando material: ${bn(sim, t.b)}` : b?.up?.cargo ? `Montando: ${CARGO[b.up.cargo].name}` : `${b?.up ? 'Melhorando' : 'Construindo'}: ${bn(sim, t.b)}`; }
     case 'haul': return `Abastecendo: ${bn(sim, t.b)}`; case 'collect': return `Recolhendo produção: ${bn(sim, t.b)}`;
     case 'operate': { const b = sim.b(t.b); return b?.type === 'field' ? (b.stage === 'ready' ? 'Colhendo o campo' : 'Semeando o campo') : `Operando: ${bn(sim, t.b)}`; }
     case 'research': return `Pesquisando: ${sim.s.research ? TECHS[sim.s.research.id].name : 'laboratório'}`; case 'repair': return `Reparando: ${bn(sim, t.b)}`;
@@ -47,7 +48,7 @@ export const envFx = (fx?: EnvFx, k = 1) => (Object.entries(fx ?? {}) as [keyof 
 export function effects(type: Building['type']): string[] {
   const d = BUILDINGS[type], o: string[] = [];
   if (d.gen) o.push(`Gera ${d.gen} kW`); if (d.storeKJ) o.push(`Guarda ${num(d.storeKJ)} kJ`); if (d.cap) o.push(`+${d.cap} de armazém`); if (d.capFluid) o.push(`+${d.capFluid} de líquidos`); if (d.shield) o.push(`Protege ${d.shield} m`); if (d.drones) o.push(`${d.drones} drones`); if (d.cooling) o.push(`${d.warm ? 'Aquece quem está a' : 'Refresca'} ${d.cooling} m`); if (d.heal) o.push(`Recupera solo em ${d.heal} m`); if (d.beds) o.push(`${d.beds} camas`); if (d.research) o.push('Pesquisa');
-  if (d.warm) o.push(`${game.sim?.ice ? 'Derrete' : 'Aquece'} ${d.warm} m`); if (d.boats) o.push(`${d.boats} ${d.boats > 1 ? 'barcos' : 'barco'}, mais um por nível`); if (type === 'robotBay') o.push(`${ROBOT.cap} robôs, mais ${ROBOT.capLevel} por nível`); if (d.decor && type !== 'path') o.push(`+${num(d.decor)} de aconchego`); if (type === 'seismo') o.push(`Vigia ${VOLCANO.station} m`);
+  if (d.warm) o.push(`${game.sim?.ice ? 'Derrete' : 'Aquece'} ${d.warm} m`); if (d.boats) o.push(`${d.boats} ${d.boats > 1 ? 'barcos' : 'barco'}, mais um por nível`); if (type === 'robotBay') o.push(`${ROBOT.cap} robôs, mais ${ROBOT.capLevel} por nível`); if (d.decor && type !== 'path') o.push(`+${num(d.decor)} de aconchego`); if (type === 'launchPad') o.push('Lança satélites', 'Nível 2: estação espacial'); if (type === 'museum') o.push('Coleções completas dão bônus'); if (type === 'seismo') o.push(`Vigia ${VOLCANO.station} m`);
   const e = d.recipes?.find((r) => r.env)?.env; for (const x of envFx(e)) o.push(x.text); return o;
 }
 /** O que uma estação muda, em frases curtas. */

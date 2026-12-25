@@ -27,6 +27,8 @@ export const U = {
   uCells: { value: null as THREE.DataTexture | null },
   /** Segunda leva por célula: r = descongelado, g = lava, b = rocha vulcânica. */
   uCells2: { value: null as THREE.DataTexture | null },
+  /** 1 em planetas gelados: em vez de ferrugem, geada. */
+  uIcy: { value: 0 },
   /** Estação: neve no chão, folhas de outono e floradas, de 0 a 1. */
   uSnow: { value: 0 }, uLeaf: { value: 0 }, uPetal: { value: 0 },
   uNoiseA: { value: null as THREE.Texture | null },

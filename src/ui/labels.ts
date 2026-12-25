@@ -7,18 +7,24 @@ import { DISEASE } from '../data/diseases';
 import { GROW } from '../data/people';
 import { ROBOT, ROBOT_ROLES } from '../data/robots';
 import { tutorTarget } from '../game/tutorial';
+import { CARGO, JUNK_NAMES } from '../data/orbit';
+import type { OrbRef } from '../render/orbitView';
+import { satName } from './orbit';
 
 /** Rótulos que seguem o mundo. DOM direto, reciclado, atualizado a cada quadro sem passar pela interface. */
 export class Labels {
   private pool = new Map<string, HTMLElement>(); private used = new Set<string>(); private htm = new WeakMap<HTMLElement, string>();
   constructor(private root: HTMLElement, private g: Game) {}
   private put(key: string, cls: string, html: string, dir: V3, lift: number, o = 1, dy = 0) {
-    const p = this.g.world.project(dir, lift); if (!p.on || p.x < -60 || p.y < -40 || p.x > innerWidth + 60 || p.y > innerHeight + 40) return;
+    this.place(key, cls, html, this.g.world.project(dir, lift), o, dy);
+  }
+  private place(key: string, cls: string, html: string, p: { x: number; y: number; on: boolean }, o = 1, dy = 0) {
+    if (!p.on || p.x < -60 || p.y < -40 || p.x > innerWidth + 60 || p.y > innerHeight + 40) return;
     let e = this.pool.get(key); if (!e) { e = document.createElement('div'); this.pool.set(key, e); this.root.appendChild(e); } if (e.className !== cls) e.className = cls; if (this.htm.get(e) !== html) { e.innerHTML = html; this.htm.set(e, html); }
     e.style.transform = `translate3d(${p.x.toFixed(1)}px,${(p.y + dy).toFixed(1)}px,0)`; e.style.opacity = String(o); e.style.display = ''; this.used.add(key);
   }
   update() {
-    const g = this.g, s = g.sim.s, d = g.world.rig.dist, now = performance.now(); this.used.clear(); const cine = !!g.intro || (!!g.ending && !g.ending.closed) || g.mode?.k === 'photo';
+    const g = this.g, s = g.sim.s, d = g.world.rig.view, now = performance.now(); this.used.clear(); const cine = !!g.intro || (!!g.ending && !g.ending.closed) || g.mode?.k === 'photo';
     if (!cine) {
       // Com muita gente, só aparecem os nomes de quem está perto do centro da vista; alertas aparecem sempre.
       const many = s.colonists.length > 8, t = g.world.rig.target, near = many && d < 60 ? new Set([...s.colonists].filter((c) => c.inside <= 0).sort((a, b) => b.pos.x * t.x + b.pos.y * t.y + b.pos.z * t.z - (a.pos.x * t.x + a.pos.y * t.y + a.pos.z * t.z)).slice(0, 9).map((c) => c.id)) : null;
@@ -30,6 +36,12 @@ export class Labels {
       for (const r of s.robots) { const sel = g.thing?.k === 'robot' && g.thing.id === r.id; if (sel || d < 46) this.put('c' + r.id, `lb who bot ${sel ? 'sel' : ''}`, `<b style="--c:${ROBOT_ROLES[r.mode].color}">${r.name}</b>${r.bat < ROBOT.low ? '<i class="bad">⚡︎</i>' : ''}`, r.pos, 1.7, 0.92); }
       for (const b of s.boats) { const sel = g.thing?.k === 'boat' && g.thing.id === b.id; if (sel || d < 90) this.put('o' + b.id, `lb who bot ${sel ? 'sel' : ''}`, `<b style="--c:#8fd3ff">${b.name}</b>`, b.pos, 3.4, 0.92); }
       if (d < 330) { g.sim.isles.forEach((q, i) => { const o = s.isles[i]; if (o && g.sim.explored[g.sim.planet.grid.cellAt(q.shore)] && (d < 170 || (g.thing?.k === 'isle' && g.thing.id === i))) this.put('i' + i, `lb poi ${o.done ? 'done' : 'known'} ${g.thing?.k === 'isle' && g.thing.id === i ? 'sel' : ''}`, `<b>${o.done ? q.def.name : 'Ilha sem nome'}</b>`, q.center, 6); }); s.volcanoes.forEach((v, i) => { if (g.sim.explored[g.sim.planet.grid.cellAt(v.d)]) this.put('v' + i, `lb poi volc ${g.thing?.k === 'volcano' && g.thing.id === i ? 'sel' : ''}`, `<b>${v.name}</b>`, v.d, 7); }); }
+      if (g.world.orbit.shown) {
+        const O = s.orbit, sky = (key: string, ref: OrbRef, n: string, c: string, sel: boolean) => { const at = g.world.orbit.at(ref); if (!at) return; const p = g.world.projectAt(at); this.place(key, `lb who bot sky ${sel ? 'sel' : ''}`, `<b style="--c:${c}">${n}</b>`, p, 0.95, -14); }, on = (r: OrbRef) => g.thing?.k === r.k && g.thing.id === r.id;
+        for (const x of O.sats) { const r: OrbRef = { k: 'sat', id: x.id }; sky('s' + x.id, r, satName(x), CARGO[x.k].color, on(r)); }
+        if (O.station) sky('station', { k: 'station', id: 0 }, O.station.name, '#ffffff', on({ k: 'station', id: 0 }));
+        if (g.thing?.k === 'junk') { const j = O.junk.find((q) => q.id === g.thing!.id); if (j) sky('junk', { k: 'junk', id: j.id }, JUNK_NAMES[j.kind], '#c3cdd0', true); }
+      }
       const hint = tutorTarget(g); if (hint) this.put('guide', 'lb hint', `<b>${hint.text}</b>`, hint.dir, 1.6);
       if (d < 135) for (const b of s.buildings) {
         const def = BUILDINGS[b.type], st = STATUS[b.status], need = b.state === 'site' ? b : b.up;

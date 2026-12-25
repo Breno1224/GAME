@@ -5,6 +5,7 @@ import { R } from '../planet/planet';
 import type { Sim } from '../sim';
 import type { Building, Colonist, Task } from '../state';
 import { deposit, face, walk, type Res } from './colonists';
+import { rollRelic } from './museum';
 import { NODE_YIELD } from './jobs';
 import { isKid, stage } from './population';
 
@@ -59,7 +60,7 @@ export function pickUp(sim: Sim, c: Colonist, t: Task, dt: number): Res {
   if (t.phase === 1) {
     c.anim = 'pick'; face(c, n.dir); t.t += dt; if (t.t < 2.6) return 'run';
     for (let k = 0; k < 2 && n.amount >= 2; k++) { const y = NODE_YIELD[n.type], r = y[n.k++ % y.length] as ResId; n.amount--; c.inv[r] = (c.inv[r] ?? 0) + 1; sim.count('gathered', r, 1); sim.bus.emit('gained', { res: r, n: 1, dir: n.dir }); }
-    t.phase = 2; return 'run';
+    rollRelic(sim, 'kids'); t.phase = 2; return 'run';
   }
   return deposit(sim, c, dt);
 }

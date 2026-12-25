@@ -18,3 +18,7 @@
 - As ilhas são calculadas a partir do terreno (`findIsles`) e podem erguer montes no fundo do mar: mudar a geração muda a ordem delas em `state.isles`.
 - `state.past` guarda retratos leves do planeta (`evolution.ts`) e `state.photos`, imagens pequenas. Os dois têm limite, para o salvamento caber no `localStorage`.
 - `npm run apk` gera o aplicativo Android (`android/`). A casca chama `window.planetReborn.back()` e `.hide()`, e oferece `window.PlanetShell.savePhoto` (galeria); as versões usam sempre a mesma `android/debug.keystore`, senão o Android recusa a atualização por cima.
+- Órbita: regras em `src/sim/systems/orbit.ts`, números e cargas em `src/data/orbit.ts`, desenho em `src/render/orbitView.ts`. Carga nova entra na lista `CARGO` e precisa de modelo em `src/render/models/space.ts`. Quem está na estação, no foguete ou em cápsula sai de `state.colonists`: para contar todo mundo, some `away(sim)`.
+- Museu: peças e coleções em `src/data/relics.ts`; cada `art` precisa de desenho em `src/ui/relicart.tsx`. Os bônus entram por `sim.mult`.
+- Aparência dos prédios: `building.look` (0 a 1) em `src/sim/systems/aging.ts`; os limites em `src/data/aging.ts` valem para a regra e para o desenho. Ferrugem, tinta e musgo ficam no shader de `src/render/models/material.ts`; as folhas, em `greenery.ts`.
+- Câmera presa a algo no céu: `rig.track` e `rig.release`. Para distância de desenho use `rig.view`, não `rig.dist`.

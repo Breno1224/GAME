@@ -19,6 +19,7 @@ import { Cost, Ic, Res } from './icons';
 import { describe, num, span, taskText } from './text';
 import { hue } from './hud';
 import { Head, IO } from './select';
+import { SkyP } from './orbit';
 
 const go = (t: Thing, dist: number) => { game.selectThing(t); const d = game.thingDir(t); if (d) game.focus(d, dist); };
 const Pic = ({ n, c }: { n: string; c?: string }) => <span class="npic" style={{ color: c }}><Ic n={n} s={34} /></span>;
@@ -26,6 +27,7 @@ export function ThingP({ t }: { t: Thing }) {
   const S = game.sim;
   if (t.k === 'robot') { const r = S.s.robots.find((x) => x.id === t.id); return r ? <RobotP r={r} /> : null; }
   if (t.k === 'boat') { const b = S.s.boats.find((x) => x.id === t.id); return b ? <BoatP b={b} /> : null; }
+  if (t.k === 'sat' || t.k === 'junk' || t.k === 'station') return <SkyP t={t} />;
   return t.k === 'isle' ? <IsleP i={t.id} /> : <VolcanoP i={t.id} />;
 }
 

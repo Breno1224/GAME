@@ -8,6 +8,10 @@ import { hash01 } from '../core/rng';
 import { buildingModel, type Model, type Part } from './models/buildings';
 import { ghostMaterial, modelMaterial, type ModelMat } from './models/material';
 import { Kit, PAL } from './models/kit';
+import { greenery, growMaterial, type GrowMat } from './models/greenery';
+import { EXHIBITS, exhibitAt, exhibitKit } from './models/space';
+import { AGING, PAINTS } from '../data/aging';
+import { ages } from '../sim/systems/aging';
 import { along, ribbon, ringGeometry, stand, surf } from './geo';
 import { U } from './shared';
 import type { V3 } from '../core/math';
@@ -18,14 +22,18 @@ const geoOf = (key: string, k: Kit) => { let g = geoCache.get(key); if (!g) geoC
 export const bodyGeo = (id: BId) => geoOf(id, buildingModel(id).body);
 export const partGeo = (id: BId, i: number) => geoOf(`${id}#${i}`, buildingModel(id).parts[i].kit);
 
-interface View { b: Building; root: THREE.Group; body: THREE.Mesh; parts: { o: THREE.Group; p: Part; t: number }[]; site?: ModelMat; level: number; rings: THREE.Mesh[]; crops?: THREE.InstancedMesh; stage?: string; born: number; run: number; model: Model }
+interface View { b: Building; root: THREE.Group; body: THREE.Mesh; parts: { o: THREE.Group; p: Part; t: number }[]; site?: ModelMat; level: number; rings: THREE.Mesh[]; crops?: THREE.InstancedMesh; stage?: string; born: number; run: number; model: Model; green?: THREE.Mesh; show?: THREE.Mesh[] }
 
 const cropKit = () => { const k = new Kit(); for (let i = 0; i < 5; i++) { const a = i * 1.257; k.cone(0.07, 0.62, 4, { x: Math.cos(a) * 0.09, z: Math.sin(a) * 0.09, rx: Math.sin(a) * 0.4, rz: -Math.cos(a) * 0.4, y: 0.28, c: i % 2 ? '#7fb84a' : '#5f9a3a', rough: 0.9 }); } k.ball(0.12, { d: 1, y: 0.56, c: '#f0b63c', rough: 0.6 }); return k; };
 
+/** Aparência no desenho: cada estágio ocupa uma faixa fixa, seja qual for o limite dele nos dados. */
+const vis = (l: number) => { const c = AGING.clean, g = AGING.green; return l < c ? (l / c) * 0.33 : l < g ? 0.33 + ((l - c) / (g - c)) * 0.27 : 0.6 + ((l - g) / (1 - g)) * 0.4; };
 export class BuildingsView {
   readonly group = new THREE.Group();
   readonly views = new Map<number, View>();
-  readonly on = modelMaterial(); private off = modelMaterial();
+  readonly on = modelMaterial(); private pool = new Map<string, ModelMat>(); private grown = new Map<number, GrowMat>();
+  /** Longe demais, as folhas não são desenhadas. */
+  near = true;
   private links = new Map<number, { l: Link; o: THREE.Group; line: THREE.Vector3[]; len: number }>();
   private beltMat: THREE.ShaderMaterial; private pipeMat: ModelMat;
   private items: THREE.InstancedMesh; private cables: THREE.LineSegments; private cableKey = '';
@@ -36,7 +44,7 @@ export class BuildingsView {
   private selRing: THREE.Mesh; private rangeRing: THREE.Mesh; private selKey = ''; private rangeKey = '';
 
   constructor(private sim: Sim) {
-    this.off.u.uGlowK.value = 0.04;
+    U.uIcy.value = sim.ice ? 1 : 0;
     this.beltMat = new THREE.ShaderMaterial({ uniforms: { uTime: U.uTime, uNight: U.uNight, uSun: U.uSun }, side: THREE.DoubleSide,
       vertexShader: 'varying vec2 vUv; varying vec3 vN; void main() { vUv = uv; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'varying vec2 vUv; varying vec3 vN; uniform float uTime, uNight; uniform vec3 uSun; void main() { float e = abs(vUv.x - 0.5) * 2.0; float c = fract(vUv.y * 0.9 - uTime * 2.6 * 0.9 + e * 0.35); vec3 col = mix(vec3(0.035, 0.04, 0.045), vec3(0.95, 0.5, 0.1), smoothstep(0.72, 0.78, c) * (1.0 - smoothstep(0.9, 0.96, c)) * step(e, 0.62) * 0.8); col = mix(col, vec3(0.42, 0.45, 0.47), step(0.84, e)); float l = 0.3 + 0.9 * max(dot(vN, uSun), 0.0) * (1.0 - uNight); gl_FragColor = vec4(col * l * 1.3, 1.0); }' });
@@ -60,6 +68,22 @@ export class BuildingsView {
     if (b.state === 'site') { v.site = modelMaterial({ site: true }); v.site.u.uH.value = model.body.height; body.material = v.site; for (const p of v.parts) p.o.visible = false; }
     if (b.type === 'field') { v.crops = new THREE.InstancedMesh(geoOf('crop', cropKit()), this.on, 60); v.crops.castShadow = true; v.crops.count = 0; root.add(v.crops); }
     this.group.add(root); this.views.set(b.id, v);
+  }
+  /** Material compartilhado por todos os prédios com a mesma idade, a mesma cor e o mesmo estado de energia. */
+  private matOf(b: Building, live: boolean): ModelMat {
+    const old = ages(b) && b.look !== undefined, k = old ? Math.round(vis(b.look!) * 24) : -1, paint = old ? b.paint ?? 0 : 0; if (live && k < 0) return this.on;
+    const key = `${+live}|${k}|${paint}`; let m = this.pool.get(key); if (m) return m; m = modelMaterial(); m.u.uGlowK.value = live ? 1 : 0.04; m.u.uAge.value = k < 0 ? -1 : k / 24; if (paint) { m.u.uPaint.value.set(PAINTS[paint].c); m.u.uPaintK.value = 1; } this.pool.set(key, m); return m;
+  }
+  /** Trepadeiras e horta: nascem na metade do caminho e crescem com a idade. */
+  private leaves(v: View) {
+    const b = v.b, look = vis(b.look ?? 0), on = this.near && look > 0.34 && ages(b); if (!on) { if (v.green) v.green.visible = false; return; }
+    if (!v.green) { const g = greenery(b.type, v.body.geometry); v.green = new THREE.Mesh(g, growMaterial()); v.green.receiveShadow = true; v.root.add(v.green); }
+    v.green.visible = v.green.geometry.attributes.position.count > 0; const k = Math.round(look * 60); let m = this.grown.get(k); if (!m) { m = growMaterial(); m.u.uAge.value = k / 60; this.grown.set(k, m); } v.green.material = m;
+  }
+  /** Peças em exposição no pátio do museu: uma a cada parte do acervo encontrada. */
+  private exhibits(v: View) {
+    const n = v.b.state === 'active' ? Math.min(EXHIBITS, Math.ceil(this.sim.s.relics.length / 3)) : 0; v.show ??= []; if (v.show.length === n) return;
+    while (v.show.length < n) { const i = v.show.length, m = new THREE.Mesh(geoOf('ex' + i, exhibitKit(i)), this.on), [x, y, z, a] = exhibitAt(i); m.position.set(x, y, z); m.rotation.y = a; m.scale.setScalar(0.95); m.castShadow = true; v.root.add(m); v.show.push(m); } while (v.show.length > n) v.root.remove(v.show.pop()!);
   }
   private remove(id: number) { const v = this.views.get(id); if (!v) return; this.group.remove(v.root); v.site?.dispose(); this.views.delete(id); }
   private addLink(l: Link) {
@@ -117,7 +141,7 @@ export class BuildingsView {
     v.born += dt; const pop = v.born < 0.5 ? 1 + Math.sin(v.born * 12) * 0.05 * (1 - v.born * 2) : 1; v.root.scale.setScalar(pop);
     const def = BUILDINGS[b.type], live = def.use || def.gen ? b.pw > 0.05 && b.status !== 'paused' && b.hp > 0 : true;
     v.run += ((b.run > 0 && live ? Math.max(0.35, b.run) : 0) - v.run) * Math.min(1, dt * 2);
-    const mat = live ? this.on : this.off; if (v.body.material !== mat) { v.body.material = mat; for (const p of v.parts) (p.o.children[0] as THREE.Mesh).material = mat; }
+    const mat = this.matOf(b, live); this.leaves(v); if (b.type === 'museum') this.exhibits(v); if (v.body.material !== mat) { v.body.material = mat; for (const p of v.parts) (p.o.children[0] as THREE.Mesh).material = mat; }
     for (const p of v.parts) {
       const s = (p.p.speed ?? 1) * (p.p.always ? 1 : v.run), o = p.o; p.t += dt * s; const t = p.t;
       switch (p.p.anim) {

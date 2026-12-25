@@ -4,16 +4,17 @@ import { CHILD, EYES, GROW, HAIRS, HAIR_STYLES, INHERIT, NAMES, PEOPLE, POP_MAX,
 import { DISEASES } from '../../data/diseases';
 import { R } from '../planet/planet';
 import type { Sim } from '../sim';
+import { away } from './orbit';
 import type { Colonist, JobCat, SkillKey } from '../state';
 
 export const stage = (c: Colonist): Stage => stageOf(c.grow);
 export const isAdult = (c: Colonist) => c.grow >= GROW;
 export const isKid = (c: Colonist) => STAGE[stage(c)].work <= 0;
 export const eats = (c: Colonist) => STAGE[stage(c)].eat;
-export const person = (sim: Sim, id: string | undefined) => (id === undefined ? undefined : sim.s.colonists.find((c) => c.id === id));
+export const person = (sim: Sim, id: string | undefined) => (id === undefined ? undefined : sim.s.colonists.find((c) => c.id === id) ?? away(sim).find((c) => c.id === id));
 
 /** Pessoas na colônia, contando quem está a caminho: pousando ou por nascer. */
-export const headcount = (sim: Sim) => sim.s.colonists.length + sim.s.pop.arrivals.length + sim.s.pop.expecting.length;
+export const headcount = (sim: Sim) => sim.s.colonists.length + away(sim).length + sim.s.pop.arrivals.length + sim.s.pop.expecting.length;
 export function beds(sim: Sim): number { let n = 0; for (const b of sim.s.buildings) if (b.state === 'active') n += Math.floor((BUILDINGS[b.type].beds ?? 0) * (1 + (b.level - 1) * 0.5)); return n; }
 function noRoom(sim: Sim): string | null {
   if (headcount(sim) >= POP_MAX) return `Limite de ${POP_MAX} pessoas`;
@@ -21,7 +22,7 @@ function noRoom(sim: Sim): string | null {
   return null;
 }
 /** Um ponto livre em volta de uma construção, voltado para fora. */
-function doorstep(sim: Sim, dir: { x: number; y: number; z: number }, r: number) {
+export function doorstep(sim: Sim, dir: { x: number; y: number; z: number }, r: number) {
   const P = sim.planet, a0 = sim.rng.range(0, 6.283);
   for (let k = 0; k < 40; k++) { const d = offsetBearing(dir, a0 + k * 2.4, (r + k * 0.28) / R); if (P.passable(P.grid.cellAt(d), sim.s.env.hydro / 100)) return d; }
   return copy(dir);
@@ -69,6 +70,7 @@ export function whyNoChild(sim: Sim, a: Colonist): string | null {
   if (expecting(sim, a)) return 'Um bebê já está a caminho';
   const wait = Math.max(a.restUntil ?? 0, b.restUntil ?? 0) - sim.s.time;
   if (wait > 0) return `Cuidando do bebê: ${Math.ceil(wait / 60)} min`;
+  if (away(sim).some((c) => c === a || c === b)) return 'Espere a volta de quem está no espaço';
   if (a.sick || b.sick) return 'Espere a recuperação de quem está doente';
   return noRoom(sim) ?? (sim.has(CHILD.cost) ? null : 'Faltam alimento, água ou fibras para o enxoval');
 }
@@ -84,7 +86,7 @@ export const bornChance = (a: Colonist, b: Colonist, id: string) => INHERIT[(a.i
 
 const mixHex = (a: string, b: string, k: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
 function birth(sim: Sim, a: Colonist, b: Colonist) {
-  const s = sim.s, g = sim.rng, used = new Set([...s.colonists.map((c) => c.name), ...Object.values(PEOPLE).map((p) => p.name)]), free = NAMES.filter((n) => !used.has(n));
+  const s = sim.s, g = sim.rng, used = new Set([...s.colonists.map((c) => c.name), ...away(sim).map((c) => c.name), ...Object.values(PEOPLE).map((p) => p.name)]), free = NAMES.filter((n) => !used.has(n));
   s.pop.born++;
   const name = free.length ? g.pick(free) : `${g.pick(NAMES)} ${s.pop.born}`;
   const home = s.buildings.filter((x) => x.state === 'active' && BUILDINGS[x.type].beds && x.type !== 'capsule')[0] ?? s.buildings.find((x) => x.type === 'capsule')!;

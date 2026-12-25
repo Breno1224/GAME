@@ -3,14 +3,14 @@ import { R } from '../../sim/planet/planet';
 import { U } from '../shared';
 
 const SKY_FRAG = /* glsl */ `
-varying vec3 vDir; uniform vec3 uCam, uSun, uSunColor, uSkyTop, uSkyHor, uLimb; uniform float uDay, uTime, uAurora, uStorm;
+varying vec3 vDir; uniform vec3 uCam, uSun, uSunColor, uSkyTop, uSkyHor, uLimb; uniform float uDay, uTime, uAurora, uStorm, uSpace;
 #define PR ${(R + 1).toFixed(1)}
 float h13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(h13(i), h13(i + vec3(1,0,0)), f.x), mix(h13(i + vec3(0,1,0)), h13(i + vec3(1,1,0)), f.x), f.y), mix(mix(h13(i + vec3(0,0,1)), h13(i + vec3(1,0,1)), f.x), mix(h13(i + vec3(0,1,1)), h13(i + vec3(1,1,1)), f.x), f.y), f.z); }
 void main() {
   vec3 d = normalize(vDir), up = normalize(uCam); float H = length(uCam), alt = H - PR;
-  float inAir = 1.0 - smoothstep(26.0, 210.0, alt);
+  float inAir = (1.0 - smoothstep(26.0, 210.0, alt)) * (1.0 - uSpace);
   // Espaço: estrelas e nebulosa.
   vec3 q = d * 210.0; vec3 c = floor(q); float s = h13(c); vec3 f = fract(q) - 0.5;
   float star = smoothstep(0.9945, 1.0, s) * smoothstep(0.42, 0.0, length(f)) * (0.6 + 0.4 * sin(uTime * 1.5 + s * 900.0));
@@ -49,7 +49,7 @@ void main() {
 /** Céu, espaço e halo atmosférico, com transição contínua do chão à órbita. */
 export class Sky {
   readonly dome: THREE.Mesh; readonly shell: THREE.Mesh;
-  readonly u = { uCam: { value: new THREE.Vector3() }, uSun: U.uSun, uSunColor: { value: new THREE.Color(1, 1, 1) }, uSkyTop: { value: new THREE.Color() }, uSkyHor: { value: new THREE.Color() }, uLimb: { value: new THREE.Color() }, uDay: { value: 1 }, uTime: U.uTime, uAurora: { value: 0 }, uStorm: U.uStorm, uShell: { value: 0 } };
+  readonly u = { uCam: { value: new THREE.Vector3() }, uSun: U.uSun, uSunColor: { value: new THREE.Color(1, 1, 1) }, uSkyTop: { value: new THREE.Color() }, uSkyHor: { value: new THREE.Color() }, uLimb: { value: new THREE.Color() }, uDay: { value: 1 }, uTime: U.uTime, uAurora: { value: 0 }, uStorm: U.uStorm, uShell: { value: 0 }, uSpace: { value: 0 } };
   constructor() {
     this.dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 4), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: this.u, fragmentShader: SKY_FRAG,
       vertexShader: 'varying vec3 vDir; void main() { vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position * 10.0, 1.0); gl_Position = p.xyww; }' }));

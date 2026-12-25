@@ -8,6 +8,7 @@ import type { Sim } from '../sim';
 import type { EnvState } from '../state';
 import { sfx } from './seasons';
 import { ash } from './volcano';
+import { orbitCool } from './orbit';
 
 export interface EnvInfo { cap: number; by: string | null; trend: number; machines: number }
 export type EnvReport = Record<EnvKey, EnvInfo>;
@@ -32,7 +33,7 @@ export const restoration = (sim: Sim) => (sim.s.ended ? 1 : INDICATORS.reduce((s
 /** Um passo do clima global. Cada indicador tem um teto imposto pelos outros. */
 export function updateEnvironment(sim: Sim, dt: number) {
   const e = sim.s.env, D = sim.def.env, info = envReport(sim), m = dt / 60, before = { ...e };
-  const fx = { air: 0, o2: 0, press: 0, mag: 0, waterQ: 0, hydro: 0, soil: 0, bio: 0, cool: 0 };
+  const fx = { air: 0, o2: 0, press: 0, mag: 0, waterQ: 0, hydro: 0, soil: 0, bio: 0, cool: orbitCool(sim) };
   for (const b of sim.s.buildings) {
     const rc = b.recipe ? RECIPES[b.recipe] : null;
     if (!rc?.env || b.run <= 0) continue;

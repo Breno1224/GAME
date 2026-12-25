@@ -8,6 +8,8 @@ import type { Sim } from '../sim';
 import type { ActiveEvent, Building, Flow, NodeS, VolcanoS } from '../state';
 import { shielded } from './colonists';
 import { hurt } from './events';
+import { sky } from './orbit';
+import { fireRelic } from './museum';
 
 const HOT = 0.35;
 /** Lugares possíveis para um vulcão, do melhor para o pior. Não depende do salvamento. */
@@ -86,7 +88,7 @@ export function updateVolcanoes(sim: Sim, dt: number) {
 }
 /** Começa a contagem. `strong` força o tamanho (usado nos testes). */
 export function begin(sim: Sim, v: VolcanoS, i: number, strong = v.p >= K.strongAt) {
-  const st = !!stationAt(sim, v), warn = st ? K.warnStation : K.warn;
+  const near = !!stationAt(sim, v), st = near || sky(sim), warn = near ? K.warnStation : st ? Math.round(K.warn * 1.6) : K.warn;
   const e: ActiveEvent = { id: 'eruption', t: 0, dur: strong ? K.dur.strong : K.dur.light, warn, warn0: warn, dir: v.d, vol: i, strong, known: st, hit: 2 };
   sim.s.events.active.push(e); sim.bus.emit('event', { e, phase: 'warn' });
   sim.toast('warn', st ? `${v.name}: erupção ${strong ? 'forte' : 'leve'} em ${warn} s` : `${v.name} está tremendo: erupção em ${warn} s`, v.d, 'volcano');
@@ -126,7 +128,7 @@ export function settle(sim: Sim, e: ActiveEvent) {
   sim.navV++;
   s.env.soil = Math.min(100, s.env.soil + (big ? 5 : 2));
   s.stats.timeline.push({ t: Math.round(s.time), what: `viu ${v.name} entrar em erupção ${big ? 'forte' : 'leve'}` });
-  sim.toast('find', `${v.name} se acalmou. A cinza adubou o solo e trouxe minério à superfície.`, v.d, 'volcano');
+  fireRelic(sim, big); sim.toast('find', `${v.name} se acalmou. A cinza adubou o solo e trouxe minério à superfície.`, v.d, 'volcano');
 }
 /** Descida mais íngreme a partir da borda da cratera, com um pouco de teimosia. */
 function path(sim: Sim, v: VolcanoS, a: number, len: number): Flow {
