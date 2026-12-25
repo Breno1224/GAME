@@ -42,7 +42,7 @@ describe('colonos', () => {
     const s = fresh(), c = s.s.colonists[0], a = offsetBearing(s.planet.base, 0.3, 12 / R), b = offsetBearing(s.planet.base, 2.4, 12 / R);
     s.order(c, { kind: 'move', dir: a }); s.order(c, { kind: 'move', dir: b }, true);
     run(s, 0.2); expect(c.queue.length).toBe(1);
-    run(s, 14); expect(angle(c.pos, b)).toBeLessThan(4 / R);
+    run(s, 8); expect(angle(c.pos, b)).toBeLessThan(4 / R); // depois de um tempo sem ordem, passeia
   });
   it('coletam o que foi marcado e levam ao estoque', () => {
     const s = fresh(), i = s.s.nodes.map((n, k) => ({ n, k })).filter((x) => x.n.type === 'tree').sort((p, q) => angle(p.n.dir, s.planet.base) - angle(q.n.dir, s.planet.base))[0].k;

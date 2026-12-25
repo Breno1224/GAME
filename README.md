@@ -2,7 +2,7 @@
 
 Jogo 3D de estratégia, sobrevivência, construção, automação e restauração planetária, para um jogador. Roda no navegador (WebGL2), em português.
 
-Alex (engenharia) e Maya (biologia) chegam a um planeta destruído. Você coleta recursos, constrói máquinas, automatiza a produção, pesquisa tecnologias e recupera o planeta. A câmera vai do chão até a órbita.
+Alex (engenharia) e Maya (biologia) chegam a um planeta destruído. Você coleta recursos, constrói máquinas, automatiza a produção, pesquisa tecnologias e recupera o planeta. Lia (medicina) e Téo (mineração) podem se juntar à dupla, as famílias têm filhos e a colônia cresce até 50 pessoas. A câmera vai do chão até a órbita.
 
 ## Jogar
 
@@ -26,6 +26,7 @@ Abra http://127.0.0.1:5173.
 | Selecionar | clique, arrastar seleciona vários | toque |
 | Dar ordem | clique direito (Shift enfileira) | toque longo |
 | Construir, pesquisar, tecnologias | B, P, T | barra inferior |
+| População, saúde | N, V | barra inferior |
 | Missões, mapa, inventário, planeta, diário, trabalho | J, M, I, G, L, O | barra inferior |
 | Pausa e velocidade | Espaço, 1, 2, 3 | barra superior |
 | Desempenho | F3 | |
@@ -38,6 +39,18 @@ Abra http://127.0.0.1:5173.
 | NEXUS-07 | Normal | 6 | contaminação e radiação de guerra |
 | HELIOS-09 | Difícil | 6 | campo magnético em colapso |
 
+Um robô termina cada campanha em cerca de 2 h de jogo só com a dupla, e em 70 a 85 min com a equipe de quatro.
+
+## Civilização
+
+- **Guia inicial:** oito passos curtos no começo da partida, conferidos pelo estado real do jogo. Dá para dispensar e refazer em Como jogar.
+- **Reforços:** Lia e Téo chegam em um módulo de descida. Cada pessoa precisa de uma cama, 10 de água e 10 de alimento.
+- **Famílias:** duas pessoas adultas sem parentesco formam uma família e podem ter filhos. O limite é de 50 pessoas.
+- **Crescimento:** bebê, criança (15 min), adolescente (45 min) e adulto (1 h 20 min), cada fase com seu próprio modelo. Bebês e crianças brincam e catam coisas pequenas; adolescentes fazem o que é leve; adultos fazem tudo.
+- **Doenças:** quatro, cada uma ligada a um problema do planeta. No Laboratório médico a equipe estuda a doença e produz a vacina.
+- **Imunidade herdada:** 40% de chance se um dos pais é imune, 80% se os dois são.
+- **Vida selvagem:** insetos, flores, borboletas, aves, peixes e sapos voltam conforme o ambiente melhora, e cada um ajuda a colônia.
+
 O jogo salva sozinho a cada minuto, por campanha, no navegador. O menu também copia e importa o salvamento como texto.
 
 ## Organização
@@ -46,9 +59,9 @@ O jogo salva sozinho a cada minuto, por campanha, no navegador. O menu também c
 | --- | --- |
 | `src/core` | matemática, sorteio com semente, barramento de eventos |
 | `src/data` | recursos, construções, receitas, tecnologias, indicadores e campanhas (só dados) |
-| `src/sim` | simulação pura, sem nada visual: tarefas, produção, energia, logística, ambiente, eventos, missões |
+| `src/sim` | simulação pura, sem nada visual: tarefas, produção, energia, logística, ambiente, eventos, missões, população, saúde |
 | `src/render` | Three.js: planeta, água, vegetação, modelos, efeitos, câmera |
-| `src/game` | controle da partida, entrada e salvamento |
+| `src/game` | controle da partida, entrada, salvamento e guia inicial |
 | `src/audio` | música e efeitos gerados por código |
 | `src/ui` | interface em Preact |
 | `tests` | testes e um robô que joga as três campanhas até o fim |

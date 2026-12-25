@@ -1,7 +1,8 @@
-import { angle, clamp, lerp, smoothstep } from '../../core/math';
+import { angle, clamp, lerp, smoothstep, type V3 } from '../../core/math';
 import { BUILDINGS, RECIPES, levelSpeed, type EnvKey } from '../../data/buildings';
 import { INDICATORS, IND } from '../../data/indicators';
 import { SPECIES, speciesOk } from '../../data/species';
+import { WILD, wildTarget } from '../../data/wild';
 import { R } from '../planet/planet';
 import type { Sim } from '../sim';
 import type { EnvState } from '../state';
@@ -35,7 +36,7 @@ export function updateEnvironment(sim: Sim, dt: number) {
     if (!rc?.env || b.run <= 0) continue;
     for (const [k, v] of Object.entries(rc.env) as [keyof typeof fx, number][]) fx[k] += v * b.run * levelSpeed(b.level);
   }
-  const magP = e.mag / 100, pressP = e.press / 100, vegP = e.veg / 100, regen = sim.mult('regen') * (sim.s.species.insect ? 1.2 : 1);
+  const magP = e.mag / 100, pressP = e.press / 100, vegP = e.veg / 100, W = sim.s.wild, regen = sim.mult('regen') * (sim.s.species.insect ? 1.2 : 1) * (1 + 0.1 * W.bird);
   const set = (k: EnvKey, rate: number, cap: number, by: string | null) => {
     let v = e[k];
     // Acima do teto o indicador recua; abaixo, avança mais devagar conforme se aproxima dele.
@@ -62,7 +63,7 @@ export function updateEnvironment(sim: Sim, dt: number) {
   const hT = 100 * smoothstep(38, 9, tBad), hP = 100 * smoothstep(38, 84, e.press), hTech = sim.tech('oceans') ? 100 : 62;
   const hMin = Math.min(hT, hP, hTech), hCap = Math.max(D.init.hydro, hMin);
   set('hydro', fx.hydro + (tBad < 20 ? 0.3 : 0), hCap, hMin === hT ? 'Temperatura global' : hMin === hP ? 'Pressão atmosférica' : 'Pesquisa: Recuperação dos oceanos');
-  set('waterQ', fx.waterQ + 0.25 * vegP - sim.eventPower('acid') * 2.5, 40 + 60 * clamp(e.air / 68), 'Qualidade atmosférica');
+  set('waterQ', fx.waterQ + 0.25 * vegP + 0.15 * W.fish - sim.eventPower('acid') * 2.5, 40 + 60 * clamp(e.air / 68), 'Qualidade atmosférica');
   const sW = 20 + 80 * clamp(e.waterQ / 62), sT = 100 * (0.3 + 0.7 * smoothstep(36, 13, tBad));
   set('soil', info.soil.machines + 0.55 * vegP * regen, Math.min(sW, sT), sW < sT ? 'Qualidade da água' : 'Temperatura global');
   // Vegetação: derivada de solo, água e temperatura, limitada pelo estágio pesquisado.
@@ -84,6 +85,12 @@ export function updateEnvironment(sim: Sim, dt: number) {
   e.rad = lerp(e.rad, radOf(D.radBase, e.mag, e.o2), 1 - Math.exp(-dt / 30));
   info.rad.by = 'Campo magnético';
 
+  // Vida selvagem: chega aos poucos quando o ambiente permite e recua se ele piora.
+  for (const d of WILD) {
+    const t = wildTarget(d, e), v = W[d.id]; if (t === v) continue;
+    W[d.id] = t > v ? Math.min(t, v + dt / 420) : Math.max(t, v - dt / 300);
+    if (v < 0.04 && W[d.id] >= 0.04) { sim.bus.emit('wild', { id: d.id }); if (!sim.s.seen.includes('wild:' + d.id)) { sim.toast('find', d.first); sim.s.stats.timeline.push({ t: Math.round(sim.s.time), what: `viu voltar: ${d.name.toLowerCase()}` }); } sim.once('wild:' + d.id); }
+  }
   if (sim.s.core.on) coreWave(sim, dt);
   for (const i of INDICATORS) info[i.key].trend = lerp(info[i.key].trend, (e[i.key] - before[i.key]) / m, 0.12);
   if (Math.floor(e.veg / 5) > Math.floor(v0 / 5) && e.veg >= 5) sim.once('green:5');
@@ -93,7 +100,7 @@ export function updateEnvironment(sim: Sim, dt: number) {
 
 /** Arbustos rebrotam das raízes: devagar no deserto, depressa em terra viva. */
 export function regrow(sim: Sim, dt: number) {
-  const k = (dt / 60) * (0.45 + (sim.s.env.veg / 100) * 4) * sim.mult('regen');
+  const k = (dt / 60) * (0.45 + (sim.s.env.veg / 100) * 4) * sim.mult('regen') * (1 + 0.3 * sim.s.wild.butterfly);
   sim.s.nodes.forEach((n, i) => {
     if (n.type !== 'bush' || n.amount >= n.max) return;
     if (n.amount > 0) { n.amount = Math.min(n.max, n.amount + k); return; }
@@ -138,14 +145,19 @@ export class LifeField {
   private cursor = 0; private cnt = 0; private land = 0; private clock = 0; private last = new Map<number, number>();
   constructor(private sim: Sim) { const n = sim.planet.grid.count; this.life = new Float32Array(n); this.boost = new Float32Array(n); }
 
-  targetAt(c: number): number {
-    const P = this.sim.planet, e = this.sim.s.env;
-    if (P.depth(c, e.hydro / 100) > 0.12) return 0;
-    const th = P.threshold[c], stage = Math.min(1, this.sim.vegStage);
-    const v = (e.veg / 100) * 1.3;
-    let t = Math.max(this.boost[c], smoothstep(th - 0.1, th + 0.12, v) * stage);
-    const w = this.sim.s.core.wave;
-    if (w > 0) { const core = this.sim.s.buildings.find((b) => b.type === 'planetCore'); if (core && angle(P.grid.dir(c), core.dir) < w * Math.PI * 1.03) t = Math.max(t, clamp(1.35 - th * 0.75)); }
+  // O que vale para o planeta inteiro é lido uma vez por varredura, não por célula.
+  private hyd = 0; private stage = 0; private vig = 0; private wave = 0; private core: V3 | null = null;
+  private sync() {
+    const s = this.sim.s; this.hyd = s.env.hydro / 100; this.stage = Math.min(1, this.sim.vegStage); this.vig = (s.env.veg / 100) * 1.3;
+    this.wave = s.core.wave * Math.PI * 1.03; this.core = s.core.wave > 0 ? s.buildings.find((b) => b.type === 'planetCore')?.dir ?? null : null;
+  }
+  targetAt(c: number): number { this.sync(); return this.at(c); }
+  private at(c: number): number {
+    const P = this.sim.planet;
+    if (P.depth(c, this.hyd) > 0.12) return 0;
+    const th = P.threshold[c];
+    let t = Math.max(this.boost[c], smoothstep(th - 0.1, th + 0.12, this.vig) * this.stage);
+    if (this.core && angle(P.grid.dir(c), this.core) < this.wave) t = Math.max(t, clamp(1.35 - th * 0.75));
     if (P.steep[c]) t *= 0.4;
     return t * (1 - 0.7 * smoothstep(8, 12, P.h[c]));
   }
@@ -172,9 +184,9 @@ export class LifeField {
       if (ch) { this.refreshBoost(); this.dirty = false; }
     }
     const n = this.life.length, k = Math.ceil(n / 20), end = Math.min(n, this.cursor + k), P = this.sim.planet;
-    const up = this.sim.s.core.on ? 0.16 : 0.05;
+    const up = this.sim.s.core.on ? 0.16 : 0.05; this.sync();
     for (let c = this.cursor; c < end; c++) {
-      const t = this.targetAt(c), v = this.life[c], d = t - v;
+      const t = this.at(c), v = this.life[c], d = t - v;
       if (d !== 0) this.life[c] = v + (d > up ? up : d < -0.03 ? -0.03 : d);
       if (P.h[c] > 0) { this.land++; if (this.life[c] > 0.22) this.cnt++; }
     }
@@ -182,5 +194,5 @@ export class LifeField {
     if (end >= n) { this.cursor = 0; this.green = this.cnt / Math.max(1, this.land); this.cnt = 0; this.land = 0; this.version++; }
   }
   /** Leva o campo direto ao alvo (início e carregamento). */
-  settle() { this.refreshBoost(); let g = 0, l = 0; for (let c = 0; c < this.life.length; c++) { this.life[c] = this.targetAt(c); if (this.sim.planet.h[c] > 0) { l++; if (this.life[c] > 0.22) g++; } } this.green = g / Math.max(1, l); this.version++; }
+  settle() { this.refreshBoost(); this.sync(); let g = 0, l = 0; for (let c = 0; c < this.life.length; c++) { this.life[c] = this.at(c); if (this.sim.planet.h[c] > 0) { l++; if (this.life[c] > 0.22) g++; } } this.green = g / Math.max(1, l); this.version++; }
 }

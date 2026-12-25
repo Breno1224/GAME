@@ -1,10 +1,12 @@
 import { expect, it } from 'vitest';
 import { play } from './bot';
 
-it('nexus: o robô joga do pouso ao final', () => {
-  const r = play('nexus', 170);
+// A dupla original dá a duração de referência, perto de 2 h; com Lia e Téo a mesma campanha fica mais curta.
+it.each([['dupla', false, 95, 165], ['equipe', true, 60, 130]] as const)('nexus: o robô joga do pouso ao final (%s)', (_n, team, min, max) => {
+  const r = play('nexus', max, undefined, team);
   expect(r.sim.s.ended).toBe(true);
   expect(r.missions.length).toBeGreaterThanOrEqual(r.sim.def.missions.length - 1);
-  expect(r.minutes).toBeGreaterThan(75);
+  expect(r.sim.s.colonists.length).toBe(team ? 4 : 2);
+  expect(r.minutes).toBeGreaterThan(min);
   for (const [k, v] of Object.entries(r.sim.s.stock)) expect(v, k).toBeGreaterThanOrEqual(0);
 }, 60000);

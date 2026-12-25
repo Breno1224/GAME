@@ -8,15 +8,26 @@ import { surf } from '../geo';
 import { Particles, type Spray } from './particles';
 import type { BuildingsView } from '../buildingsView';
 import { U } from '../shared';
+import { Kit, PAL } from '../models/kit';
+import { stand } from '../geo';
 
 const UP = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3(), T = new THREE.Vector3();
 interface Wave { mesh: THREE.Mesh; t: number; dur: number; r: number }
 interface Meteor { from: THREE.Vector3; to: THREE.Vector3; t: number; mesh: THREE.Mesh; blocked: boolean }
 
+/** Módulo de descida que traz gente nova: pousa, abre a porta e volta para a órbita. */
+const pod = () => {
+  const k = new Kit(); k.lathe([[0, 0.55], [0.95, 0.55], [1.12, 0.85], [1.0, 1.35], [0.62, 2.35], [0.34, 2.75], [0, 2.85]], 18, { c: PAL.hull, rough: 0.4, metal: 0.3 }); k.lathe([[0.3, 0.2], [1.1, 0.5], [1.14, 0.86], [0.7, 0.6]], 18, { c: '#4a3f3a', rough: 0.95 }); k.cone(0.42, 0.5, 12, { y: 0.12, rx: 0, c: PAL.dark, metal: 0.6 });
+  k.torus(0.9, 0.05, { y: 1.62, c: PAL.teal, glow: 0.9, seg: 22 }); k.torus(0.5, 0.05, { y: 2.56, c: PAL.amber, metal: 0.4, seg: 18 }); k.ring(3, 0.84, () => k.cyl(0.2, 0.2, 0.1, 12, { y: 1.95, rx: 1.2, c: '#ffe2b0', glow: 0.8, rough: 0.1 }), 1.2);
+  k.ring(4, 0.95, () => { k.box(0.1, 0.1, 0.9, { z: 0.3, y: 0.5, rx: 0.75, c: PAL.steel, metal: 0.7 }); k.cyl(0.24, 0.28, 0.08, 10, { z: 0.62, y: 0.02, c: PAL.dark, metal: 0.5 }); }, Math.PI / 4);
+  return k;
+};
+interface Lander { o: THREE.Group; door: THREE.Object3D; t: number; secs: number; d: V3; base: THREE.Vector3; up: THREE.Vector3; hit: boolean }
+
 /** Tudo o que as máquinas e o clima soltam no ar. Cada efeito nasce de um estado real da simulação. */
 export class Effects {
   readonly group = new THREE.Group(); readonly pt = new Particles();
-  private waves: Wave[] = []; private bolts: { m: THREE.Mesh; t: number }[] = []; private meteors: Meteor[] = []; private acc = new Map<string, number>(); private beam: THREE.Mesh; private shields = new Map<number, THREE.Mesh>();
+  private waves: Wave[] = []; private bolts: { m: THREE.Mesh; t: number }[] = []; private meteors: Meteor[] = []; private landers: Lander[] = []; private acc = new Map<string, number>(); private beam: THREE.Mesh; private shields = new Map<number, THREE.Mesh>();
   onFlash: (k: number, c: string) => void = () => {}; onShake: (k: number, at: THREE.Vector3) => void = () => {};
   private dome = new THREE.SphereGeometry(1, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2); private gaze = new THREE.Vector3();
   constructor(private sim: Sim, private bv: BuildingsView) {
@@ -30,7 +41,7 @@ export class Effects {
     bus.on('upgraded', ({ b }) => this.burst(b.dir, BUILDINGS[b.type].radius, '#ffcf6a'));
     bus.on('placed', ({ b }) => { if (b.state === 'site') { const r = BUILDINGS[b.type].radius; for (let i = 0; i < 16; i++) this.at(offsetBearing(b.dir, i / 16 * 6.28, r / R), 0.2, { c: U.uDust.value, add: 0, a: 0.45, n: 1, j: 0.7, size: 0.5, grow: 1.6, life: 1.3 }); } });
     bus.on('nodeGone', ({ i }) => this.at(sim.s.nodes[i].dir, 0.4, { c: U.uDust.value, add: 0, a: 0.5, n: 14, r: 0.7, j: 1.1, size: 0.5, grow: 1.5, life: 1.2 }));
-    bus.on('species', () => {}); bus.on('coreOn', ({ dir }) => { this.wave(dir, 40, 3, '#6fffd8'); this.onFlash(0.8, '#dffff4'); });
+    bus.on('landing', (e) => this.land(e.dir, e.secs)); bus.on('person', (e) => { const c = sim.s.colonists.find((x) => x.id === e.id); if (c && e.how !== 'arrived') { this.at(c.pos, 1, { c: e.how === 'born' ? '#ffb3cf' : '#ffe08a', n: 26, r: 0.5, up: 1.4, j: 1, g: -0.6, size: 0.11, life: 2.2, swirl: 1.5 }); this.wave(c.pos, 3, 1, e.how === 'born' ? '#ff9cc2' : '#ffd57a', 0.5); } }); bus.on('coreOn', ({ dir }) => { this.wave(dir, 40, 3, '#6fffd8'); this.onFlash(0.8, '#dffff4'); });
   }
   /** Emite a partir de um ponto do chão, com velocidade radial opcional. */
   at(d: V3, lift: number, o: Omit<Spray, 'p' | 'v'> & { up?: number }) { surfTo(this.sim, d, lift, A); UP.copy(A).normalize(); this.pt.emit({ ...o, p: A, v: T.copy(UP).multiplyScalar(o.up ?? 0) }); }
@@ -54,10 +65,26 @@ export class Effects {
     const to = new THREE.Vector3(); surfTo(this.sim, d, blocked ? 11 : 0.2, to); UP.copy(to).normalize(); const side = new THREE.Vector3().crossVectors(UP, new THREE.Vector3(0.3, 0.6, 0.7)).normalize();
     const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.2, 0.8), fog: false })); this.group.add(mesh); this.meteors.push({ from: to.clone().addScaledVector(UP, 60).addScaledVector(side, 34), to, t: 0, mesh, blocked });
   }
+  private land(d: V3, secs: number) {
+    const o = new THREE.Group(), at = offsetBearing(d, 0.8, 2.3 / R), body = new THREE.Mesh(pod().geo(), this.bv.on), dk = new Kit(); dk.box(0.72, 1.05, 0.09, { y: 0, z: 0.02, c: PAL.dark, metal: 0.4 }).box(0.5, 0.8, 0.12, { y: 0.12, z: 0.03, c: PAL.steel, metal: 0.5 });
+    const door = new THREE.Group(), dm = new THREE.Mesh(dk.geo(), this.bv.on); door.add(dm); door.position.set(0, 0.72, 1.02); door.rotation.x = -0.22; body.castShadow = dm.castShadow = true; o.add(body, door); stand(o, this.sim.planet, at, 0);
+    const up = o.position.clone().normalize(), fw = new THREE.Vector3(d.x - at.x, d.y - at.y, d.z - at.z), side = new THREE.Vector3(), m = new THREE.Matrix4(); fw.addScaledVector(up, -fw.dot(up)).normalize(); side.crossVectors(up, fw); o.quaternion.setFromRotationMatrix(m.makeBasis(side, up, fw));
+    this.landers.push({ o, door, t: 0, secs, d: at, base: o.position.clone(), up, hit: false }); this.group.add(o);
+  }
+  private landing(dt: number) {
+    for (const l of [...this.landers]) {
+      l.t += dt; const STAY = 13, down = Math.min(1, l.t / l.secs), out = Math.max(0, l.t - l.secs - STAY), h = 85 * (1 - down) ** 2.1 + out * out * 2.6, open = Math.min(1, Math.max(0, (l.t - l.secs) * 1.4)) * (1 - Math.min(1, Math.max(0, (l.t - l.secs - STAY + 1.5) * 1.2)));
+      l.o.position.copy(l.base).addScaledVector(l.up, h); l.door.rotation.x = -0.22 + open * 1.85; const burn = down < 1 || out > 0;
+      if (burn) { A.copy(l.o.position).addScaledVector(l.up, 0.2); this.pt.emit({ p: A, v: T.copy(l.up).multiplyScalar(-9), c: '#9fe4ff', n: 3, r: 0.18, j: 0.5, size: 0.4, grow: 0.4, life: 0.28 }); this.pt.emit({ p: A, v: T.copy(l.up).multiplyScalar(-6), c: '#ff9a4a', n: 2, r: 0.2, j: 0.9, size: 0.3, grow: 0.7, life: 0.4 }); }
+      if (burn && h < 14) { const n = this.rate('land', 40 * (1 - h / 14), dt); for (let i = 0; i < n; i++) this.at(offsetBearing(l.d, Math.random() * 6.28, (1.2 + Math.random() * 1.6) / R), 0.25, { c: U.uDust.value, add: 0, a: 0.4, n: 1, j: 2.4, up: 0.5, size: 0.8, grow: 2, life: 1.8, soft: 1 }); }
+      if (!l.hit && down >= 1) { l.hit = true; this.onShake(0.35, l.base); this.wave(l.d, 6, 0.8, '#59c8ff', 0.3); }
+      if (h > 95 && out > 0) { this.landers.splice(this.landers.indexOf(l), 1); this.group.remove(l.o); l.o.traverse((x) => { if (x instanceof THREE.Mesh) x.geometry.dispose(); }); }
+    }
+  }
   private rate(key: string, perSec: number, dt: number): number { const v = (this.acc.get(key) ?? Math.random()) + perSec * dt, n = Math.floor(v); this.acc.set(key, v - n); return Math.min(n, 12); }
 
   update(dt: number, dist: number, cam: THREE.Vector3, target: THREE.Vector3) {
-    const sim = this.sim; this.gaze.copy(cam).sub(target).normalize();
+    const sim = this.sim; this.gaze.copy(cam).sub(target).normalize(); this.landing(dt);
     const lod = dist < 90 ? 1 : dist < 190 ? 0.5 : dist < 330 ? 0.25 : 0;
     for (const b of sim.s.buildings) if (b.state === 'active' && b.run > 0.05 && lod > 0) this.machine(b, dt * Math.min(1.3, Math.max(0.5, b.run)), lod, dist);
     for (const b of sim.s.buildings) {

@@ -20,6 +20,7 @@ export class Planet {
   readonly steep: Uint8Array;
   readonly obst: Uint8Array;
   /** Nível da água por célula: vazio, cheio, e janela de enchimento em função da hidrosfera (0–1). */
+  private seaLow = 0;
   readonly wLow: Float32Array; readonly wHigh: Float32Array; readonly wT0: Float32Array; readonly wT1: Float32Array;
   readonly wKind: Uint8Array;
   /** Limiar (0–1) de vitalidade global a partir do qual cada célula reverdece. */
@@ -111,7 +112,7 @@ export class Planet {
   }
   private genSea() {
     const low = lerp(-7.2, 0, this.def.gen.dryFloor);
-    for (let i = 0; i < this.grid.count; i++) { this.wLow[i] = low; this.wHigh[i] = 0; this.wT0[i] = 0; this.wT1[i] = 1; this.wKind[i] = this.h[i] < 0 ? WATER_SEA : WATER_NONE; }
+    this.seaLow = low; for (let i = 0; i < this.grid.count; i++) { this.wLow[i] = low; this.wHigh[i] = 0; this.wT0[i] = 0; this.wT1[i] = 1; this.wKind[i] = this.h[i] < 0 ? WATER_SEA : WATER_NONE; }
   }
 
   /** Procura um platô habitável, em latitude média, perto de um antigo litoral e com continente grande ao redor. */
@@ -247,6 +248,8 @@ export class Planet {
   /** Estende o nível de cada corpo d'água às células vizinhas, para margens sem falhas na malha. */
   private dilateWater() {
     const g = this.grid;
+    // Onde outro braço cavou mais fundo depois, a lâmina antiga ficaria suspensa: ali vale o nível do mar.
+    for (let i = 0; i < g.count; i++) if (this.wKind[i] === WATER_RIVER && this.h[i] < 0 && this.wHigh[i] - this.h[i] > 1.5) { this.wLow[i] = this.seaLow; this.wHigh[i] = 0; this.wT0[i] = 0; this.wT1[i] = 1; this.wKind[i] = WATER_SEA; }
     let edge: number[] = [];
     for (let i = 0; i < g.count; i++) if (this.wKind[i] >= WATER_LAKE) edge.push(i);
     const seen = new Set(edge);

@@ -3,6 +3,8 @@ import type { ResId } from '../../data/resources';
 import type { Sim } from '../sim';
 import type { Building } from '../state';
 import { NODE_YIELD } from './jobs';
+import { doseGap } from './health';
+import { DISEASE } from '../../data/diseases';
 
 /** Ciclos guardados na entrada: uns dois minutos e meio de trabalho, para o carregador não viver na estrada. */
 export const bufferCycles = (b: Building) => (b.type === 'planetCore' || b.type === 'bioCenter' ? 1 : b.recipe ? Math.min(10, Math.max(4, Math.ceil(150 / RECIPES[b.recipe].time))) : 4);
@@ -11,7 +13,10 @@ export const outputTotal = (b: Building) => Object.values(b.out).reduce((s, n) =
 export const outputCap = (b: Building) => { const rc = b.recipe ? RECIPES[b.recipe] : null; const n = rc ? Object.values(rc.out).reduce((s, x) => s + (x ?? 0), 0) : 0; return Math.max(24, n * 8) * (1 + (b.level - 1) * 0.5); };
 
 /** Limite de estoque definido pelo jogador para o que esta máquina produz. */
+/** O limite só impede começar outro ciclo: o que já está na máquina termina, senão ela travaria pela metade. */
 export function overLimit(sim: Sim, b: Building): boolean {
+  if (b.busy) return false;
+  const vx = b.recipe ? RECIPES[b.recipe].vaccine : undefined; if (vx) return doseGap(sim, vx) <= 0;
   if (!b.limit || !b.recipe) return false;
   const outs = b.type === 'drill' ? drillOut(sim, b) : (Object.keys(RECIPES[b.recipe].out) as ResId[]);
   return outs.length > 0 && sim.s.stock[outs[0]] >= b.limit; // o primeiro produto é o principal
@@ -34,7 +39,7 @@ function wantsToRun(sim: Sim, b: Building): boolean {
   if (b.state !== 'active') return false;
   if (b.paused) { b.status = 'paused'; return false; }
   if (b.hp <= 0) { b.status = 'broken'; return false; }
-  if (!rc) { b.status = 'ok'; return !!def.use && (!!def.shield || !!def.drones || !!def.research); }
+  if (!rc) { b.status = 'ok'; return !!def.use && (!!def.shield || !!def.drones || !!def.research || b.type === 'medlab'); }
   if (b.busy) return true;
   if (b.type === 'planetCore') { if (sim.s.core.wave >= 1) { b.status = 'done'; return false; } if (!sim.s.core.on) { b.status = 'cond'; return false; } return true; }
   if (outputTotal(b) >= outputCap(b)) { b.status = 'full'; return false; }
@@ -53,6 +58,7 @@ export function demandOf(sim: Sim, b: Building): number {
   const def = BUILDINGS[b.type];
   if (!def.use || b.state !== 'active') return 0;
   const rc = b.recipe ? RECIPES[b.recipe] : null;
+  if (b.type === 'medlab') return !b.paused && b.hp > 0 ? def.use * levelPower(b.level) * (sim.s.colonists.some((c) => c.task?.b === b.id && c.task.phase === 1) ? 1 : 0.1) : 0;
   if (!wantsToRun(sim, b)) return 0;
   // Bancadas só gastam enquanto alguém trabalha nelas.
   if ((rc?.manual || (def.research && !def.drones && b.type !== 'workshop')) && !sim.s.colonists.some((c) => c.task?.b === b.id && c.task.phase === 1)) return def.use * 0.1;
@@ -73,9 +79,10 @@ export function endCycle(sim: Sim, b: Building) {
     if (n && n.amount > 0) { n.amount--; put(NODE_YIELD[n.type][0], 1); if (n.amount <= 0) sim.nodeGone(b.node!); }
   } else for (const [r, n] of Object.entries(rc.out) as [ResId, number][]) {
     let k = n;
-    if (b.type === 'field') k = Math.max(1, Math.round(n * sim.mult('crop') * (0.8 + 0.7 * Math.min(1, sim.s.env.soil / 60)) * levelSpeed(b.level)));
+    if (b.type === 'field') k = Math.max(1, Math.round(n * sim.mult('crop') * (1 + 0.15 * sim.s.wild.insect) * (0.8 + 0.7 * Math.min(1, sim.s.env.soil / 60)) * levelSpeed(b.level)));
     put(r, k);
   }
+  if (rc.vaccine) { sim.s.health.dis[rc.vaccine].doses += rc.doses ?? 1; sim.toast('info', `${rc.doses} doses prontas: ${DISEASE[rc.vaccine].name}`, b.dir, 'cross'); }
   if (rc.species) { sim.s.species[rc.species] = 1; sim.bus.emit('species', { id: rc.species }); sim.once('species:' + rc.species); }
   sim.bus.emit('cycle', { b });
 }
@@ -88,8 +95,8 @@ export function updateProduction(sim: Sim, dt: number) {
     if (!rc) { b.run = def.use ? (wantsToRun(sim, b) ? b.pw : 0) : 0; if (def.use && !b.paused && b.pw < 0.5) b.status = 'noPower'; continue; }
     if (b.type === 'field') { growField(sim, b, rc, dt); continue; }
     if (rc.manual) { // avança pelas mãos do operador, em colonists.ts
-      const op = sim.s.colonists.some((c) => c.task?.b === b.id && c.task.kind === 'operate' && c.task.phase === 1);
-      b.run = op ? 1 : 0;
+      const op = sim.s.colonists.some((c) => c.task?.b === b.id && (c.task.kind === 'operate' || c.task.kind === 'study') && c.task.phase === 1);
+      b.run = op ? 1 : 0; if (op && b.type === 'medlab') { b.status = b.pw < 0.05 ? 'noPower' : 'ok'; continue; }
       if (b.paused) b.status = 'paused'; else if (!op) b.status = overLimit(sim, b) ? 'limit' : outputTotal(b) >= outputCap(b) ? 'full' : canCycle(sim, b) || b.busy ? 'noStaff' : 'noInput';
       continue;
     }

@@ -10,6 +10,8 @@ import { startResearch, techLock } from '../src/sim/systems/research';
 import { choiceLock, choose, continueScene, poiDef } from '../src/sim/systems/exploration';
 import { activateCore } from '../src/sim/systems/environment';
 import { powerTotals } from '../src/sim/systems/power';
+import { RECRUITS } from '../src/data/people';
+import { recruit } from '../src/sim/systems/population';
 
 /** Roteiro de um jogador aplicado: b=construir, t=pesquisar, e=explorar, u=melhorar, l=esteira. */
 export const PLANS: Record<string, string> = {
@@ -32,9 +34,9 @@ for (const r of Object.values(RECIPES)) for (const o of Object.keys(r.out) as Re
 export class Bot {
   steps: string[]; done: string[] = [];
   private made: Record<string, number> = {};
-  private linkTries = 0;
+  private linkTries = 0; private med = false;
   log: string[] = [];
-  constructor(readonly sim: Sim, plan = PLANS[sim.def.id]) { this.steps = plan.trim().split(/\s+/); }
+  constructor(readonly sim: Sim, plan = PLANS[sim.def.id], readonly team = true) { this.steps = plan.trim().split(/\s+/); }
 
   /** Uma rodada de decisões, como um jogador que olha o painel a cada poucos segundos. */
   think() {
@@ -42,6 +44,9 @@ export class Bot {
     if (s.scene) { this.scene(); return; }
     this.steps = this.steps.filter((st) => { if (!this.satisfied(st)) return true; this.done.push(st); return false; });
     if (s.time < 60 && !s.nodes.some((n) => n.marked)) s.nodes.map((n) => ({ n, d: angle(n.dir, sim.planet.base) })).filter((x) => x.n.type === 'scrap').sort((a, b) => a.d - b.d).slice(0, 1).forEach((x) => { x.n.marked = true; });
+    // Pede reforços assim que há camas e provisões, e responde ao primeiro surto com um laboratório médico.
+    if (this.team && s.stock.food > 24 && s.stock.water > 24) for (const id of RECRUITS) recruit(sim, id);
+    if (this.team && !this.med && Object.values(s.health.dis).some((d) => d.seen) && sim.active('smelter').length) { this.med = true; this.steps.unshift('b:medlab'); }
     const win = this.steps.slice(0, 5);
     const need: Bag = {};
     const want = (b: Bag, k = 1) => { for (const [r, n] of Object.entries(b) as [ResId, number][]) need[r] = (need[r] ?? 0) + n * k; };
@@ -89,7 +94,7 @@ export class Bot {
       for (const x of c.slice(0, 4)) for (let j = 0; j < 14; j++) for (const r of [5.2, 6.6]) { const d = offsetBearing(x.n.dir, (j / 14) * 6.28, r / R); if (!sim.whyNot(t, d)) { const b = sim.place(t, d, 0); if (b) { b.node = x.i; this.cable(d); return b; } } }
       return null;
     }
-    for (let r = 9; r < 46; r += 1.6) for (let j = 0, n = Math.ceil(r * 1.4); j < n; j++) {
+    for (let r = 9; r < 95; r += 1.6) for (let j = 0, n = Math.ceil(r * 1.4); j < n; j++) {
       const d = offsetBearing(base, (j / n) * 6.283 + r, r / R);
       if (!sim.whyNot(t, d)) { const b = sim.place(t, d, 0); if (b && arg === 'raw') b.recipe = 'c_raw'; return b; }
     }
@@ -145,6 +150,7 @@ export class Bot {
       const opts = sim.recipesOf(b.type); let best = '', bs = 0;
       const others = s.buildings.filter((x) => x !== b && x.state === 'active' && x.recipe && !x.paused && x.type !== 'workshop').map((x) => x.recipe);
       for (const rc of opts) for (const o of Object.keys(rc.out) as ResId[]) {
+        if (b.limit && s.stock[o] >= b.limit) continue; // a máquina pararia no limite de estoque
         const inter = this.interm(o, tgt), lack = (inter - s.stock[o]) / Math.max(8, inter);
         const can = Object.entries(rc.in).every(([r, n]) => s.stock[r as ResId] + (b.in[r as ResId] ?? 0) >= (n as number));
         const sc = lack * (can ? 1 : 0.15) * (b.type === 'workshop' && others.some((q) => q && RECIPES[q].out[o]) ? 0.5 : 1);
@@ -177,9 +183,9 @@ export class Bot {
 
 export interface RunResult { sim: Sim; bot: Bot; minutes: number; missions: { t: number; what: string }[] }
 /** Joga até o fim ou até `maxMin` minutos de jogo. */
-export function play(campaign: 'eden' | 'nexus' | 'helios', maxMin = 200, onMinute?: (sim: Sim, bot: Bot, m: number) => void): RunResult {
+export function play(campaign: 'eden' | 'nexus' | 'helios', maxMin = 200, onMinute?: (sim: Sim, bot: Bot, m: number) => void, team = true): RunResult {
   const sim = new Sim(campaign); sim.headless = true; sim.begin();
-  const bot = new Bot(sim);
+  const bot = new Bot(sim, undefined, team);
   let next = 0, minute = 0;
   while (!sim.s.ended && sim.s.time < maxMin * 60) {
     if (sim.s.time >= next || sim.s.scene) { bot.think(); next = sim.s.time + 4; }

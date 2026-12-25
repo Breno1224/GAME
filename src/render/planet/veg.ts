@@ -1,22 +1,33 @@
 import * as THREE from 'three';
 import type { Sim } from '../../sim/sim';
-import { R } from '../../sim/planet/planet';
+import { R, type Planet } from '../../sim/planet/planet';
 import { hash01 } from '../../core/rng';
 import { GLSL_CELLS, patch } from '../shared';
 import { chunkLayout, facing, type Chunk } from './chunks';
 
-type Kind = 'grass' | 'flower' | 'shrub' | 'leaf' | 'pine' | 'reed';
+type Kind = 'grass' | 'flower' | 'field' | 'shrub' | 'leaf' | 'pine' | 'reed';
 interface Spec { perCell: number; minLife: number; span: number; near: number; shadow: boolean; size: number }
 /** Densidade por célula, vida mínima para nascer e distância até onde se desenha. */
 const SPEC: Record<Kind, Spec> = {
   grass: { perCell: 3.6, minLife: 0.17, span: 0.32, near: 92, shadow: false, size: 1 },
   flower: { perCell: 0.55, minLife: 0.42, span: 0.25, near: 84, shadow: false, size: 1 },
+  field: { perCell: 3.4, minLife: 0.33, span: 0.14, near: 120, shadow: false, size: 1 },
   shrub: { perCell: 0.17, minLife: 0.4, span: 0.3, near: 190, shadow: true, size: 1 },
   leaf: { perCell: 0.12, minLife: 0.56, span: 0.3, near: 1e9, shadow: true, size: 1 },
   pine: { perCell: 0.1, minLife: 0.58, span: 0.32, near: 1e9, shadow: true, size: 1 },
   reed: { perCell: 0.8, minLife: 0.24, span: 0.3, near: 80, shadow: false, size: 1 },
 };
 const KINDS = Object.keys(SPEC) as Kind[];
+/** Ruído suave sobre a esfera, de 0 a 1. */
+function noise(x: number, y: number, z: number, k: number): number {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), f = (v: number) => v * v * (3 - 2 * v), u = f(x - ix), v = f(y - iy), w = f(z - iz), h = (a: number, b: number, c: number) => hash01((ix + a) * 73 + (iy + b) * 1979 + (iz + c) * 28411, k), l = (a: number, b: number, t: number) => a + (b - a) * t;
+  return l(l(l(h(0, 0, 0), h(1, 0, 0), u), l(h(0, 1, 0), h(1, 1, 0), u), v), l(l(h(0, 0, 1), h(1, 0, 1), u), l(h(0, 1, 1), h(1, 1, 1), u), v), w);
+}
+/** Manchas onde os campos de flores se abrem: [intensidade, cor 0–1]. */
+export function meadow(P: Planet, c: number): [number, number] {
+  const p = P.grid.pos, x = p[c * 3] * R, y = p[c * 3 + 1] * R, z = p[c * 3 + 2] * R, n = noise(x / 9 + 40, y / 9 + 40, z / 9 + 40, 3) * 0.75 + noise(x / 3.4 + 90, y / 3.4 + 90, z / 3.4 + 90, 5) * 0.25;
+  return [Math.max(0, Math.min(1, (n - 0.56) / 0.07)), Math.max(0, Math.min(0.999, (noise(x / 13 + 70, y / 13 + 70, z / 13 + 70, 8) - 0.2) / 0.6))];
+}
 
 // ------------------------------------------------ geometrias (tint: 0 folha, 1 tronco, 2 flor; ao: sombra própria)
 class G {
@@ -28,14 +39,14 @@ class G {
   }
   geo() { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('tint', new THREE.Float32BufferAttribute(this.t, 2)); return g; }
 }
-function tuft(blades: number, h: number, spread: number, w: number, flowers = 0): G {
+function tuft(blades: number, h: number, spread: number, w: number, flowers = 0, fs = 0.085): G {
   const g = new G();
   for (let i = 0; i < blades; i++) {
     const a = (i / blades) * 6.283 + hash01(i, 3), r = spread * Math.sqrt(hash01(i, 5)), hh = h * (0.6 + 0.6 * hash01(i, 7)), x = Math.cos(a) * r, z = Math.sin(a) * r, lx = Math.cos(a + 0.4) * hh * 0.42, lz = Math.sin(a + 0.4) * hh * 0.42, px = -Math.sin(a) * w, pz = Math.cos(a) * w;
     const n = [Math.cos(a) * 0.25, 0.95, Math.sin(a) * 0.25], N = [n, n, n];
     g.tri([x - px, 0, z - pz], [x + px, 0, z + pz], [x + lx * 0.4 + px * 0.7, hh * 0.6, z + lz * 0.4 + pz * 0.7], N, 0, [0.45, 0.45, 0.85]);
     g.tri([x - px, 0, z - pz], [x + lx * 0.4 + px * 0.7, hh * 0.6, z + lz * 0.4 + pz * 0.7], [x + lx, hh, z + lz], N, 0, [0.45, 0.85, 1.15]);
-    if (i < flowers) { const fx = x + lx * 0.5, fy = hh * 1.12, fz = z + lz * 0.5, s = 0.085 + 0.05 * hash01(i, 9), u = [[0, 1, 0], [0, 1, 0], [0, 1, 0]]; for (let k = 0; k < 5; k++) { const b = (k / 5) * 6.283, c = b + 1; g.tri([fx, fy, fz], [fx + Math.cos(b) * s, fy + 0.03, fz + Math.sin(b) * s], [fx + Math.cos(c) * s, fy + 0.03, fz + Math.sin(c) * s], u, 2, [0.85, 1.1, 1.1]); } }
+    if (i < flowers) { const fx = x + lx * 0.5, fy = hh * 1.12, fz = z + lz * 0.5, s = fs + 0.05 * hash01(i, 9), u = [[0, 1, 0], [0, 1, 0], [0, 1, 0]]; for (let k = 0; k < 5; k++) { const b = (k / 5) * 6.283, c = b + 1; g.tri([fx, fy, fz], [fx + Math.cos(b) * s, fy + 0.03, fz + Math.sin(b) * s], [fx + Math.cos(c) * s, fy + 0.03, fz + Math.sin(c) * s], u, 2, [0.85, 1.1, 1.1]); } }
   }
   return g;
 }
@@ -54,13 +65,13 @@ function conifer(hi: boolean): G {
 function bush(): G { const g = new G(), c = new THREE.Vector3(0, 0.1, 0); [[0, 0.3, 0, 0.42], [0.34, 0.22, 0.1, 0.3], [-0.24, 0.2, 0.28, 0.32]].forEach(([x, y, z, r], i) => { const b = lump(r, 1, i + 4, 0.8); b.translate(x, y, z); g.add(b, 0, (_x, yy) => 0.45 + yy * 0.95, c); }); return g; }
 
 const VERT = /* glsl */ `
-attribute vec3 iPos; attribute vec2 iData; attribute vec2 tint; varying vec3 vTint;
-uniform float uTime, uWind, uDist, uWave; uniform vec3 uGrassA, uGrassB, uForest, uWaveDir; uniform vec3 uFlower[4]; uniform vec4 uKind;
+attribute vec3 iPos; attribute vec3 iData; attribute vec2 tint; varying vec3 vTint;
+uniform float uTime, uWind, uDist, uWave, uBloom; uniform vec3 uGrassA, uGrassB, uForest, uWaveDir; uniform vec3 uFlower[4]; uniform vec4 uKind;
 ${GLSL_CELLS}
 float vh(float n) { return fract(sin(n * 91.345) * 47453.5453); }
 vec3 vegPos(vec3 p, out vec3 nn, vec3 nIn) {
   vec3 up = normalize(iPos); float s = iData.y; vec4 cd = cellData(iData.x);
-  float grow = smoothstep(uKind.x + s * uKind.y, uKind.x + s * uKind.y + 0.16, cd.r) * (1.0 - step(0.3, cd.a));
+  float grow = smoothstep(uKind.x + s * uKind.y, uKind.x + s * uKind.y + 0.16, cd.r) * (1.0 - step(0.3, cd.a)) * smoothstep(s * 0.9, s * 0.9 + 0.1, uBloom);
   vec3 ref = abs(up.y) > 0.98 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
   vec3 ex = normalize(cross(ref, up)), ez = cross(ex, up); float a = s * 78.0, ca = cos(a), sa = sin(a);
   vec3 X = ex * ca + ez * sa, Z = ez * ca - ex * sa;
@@ -75,7 +86,7 @@ const COLOR = /* glsl */ `
   { float s = iData.y, k = vh(s + 0.13); vec3 lf = mix(uGrassA, uGrassB, k);
     if (uKind.z > 1.01) lf = mix(uForest * 1.25, mix(uForest, uGrassB, 0.6) * 1.2, k * k);
     vec3 tr = vec3(0.115, 0.062, 0.035);
-    vTint = (tint.x < 0.5 ? lf : tint.x < 1.5 ? tr : uFlower[int(floor(vh(s + 0.9) * 3.99))] * 1.15) * tint.y; }`;
+    vTint = (tint.x < 0.5 ? lf : tint.x < 1.5 ? tr : uFlower[int(floor(iData.z * 3.99))] * 0.92) * tint.y; }`;
 
 interface Batch { ch: Chunk; made: boolean; mesh: Partial<Record<Kind, THREE.Mesh>>; count: Partial<Record<Kind, number>>; order: number }
 
@@ -86,36 +97,37 @@ export class Vegetation {
   private batches: Batch[]; private hi: Partial<Record<Kind, G>> = {}; private lo: Partial<Record<Kind, G>> = {};
   private mats = {} as Record<Kind, THREE.Material>; private depth = {} as Record<Kind, THREE.Material>;
   private kinds = {} as Record<Kind, { value: THREE.Vector4 }>;
-  private lodHi = true; private lifeMax: Float32Array; private ver = -1;
+  private lodHi = true; private lifeMax: Float32Array; private ver = -1; private bloom = { value: 0 };
   private base: Record<string, THREE.InstancedBufferGeometry> = {};
   constructor(private sim: Sim) {
     const { chunks } = chunkLayout(sim.planet.grid);
     this.batches = chunks.map((ch) => ({ ch, made: false, mesh: {}, count: {}, order: 0 })); this.lifeMax = new Float32Array(chunks.length);
-    this.hi = { grass: tuft(9, 0.52, 0.55, 0.045), flower: tuft(6, 0.4, 0.4, 0.035, 5), shrub: bush(), leaf: broadleaf(true), pine: conifer(true), reed: tuft(8, 1.15, 0.34, 0.04) };
+    this.hi = { grass: tuft(9, 0.52, 0.55, 0.045), flower: tuft(6, 0.4, 0.4, 0.035, 5), field: tuft(6, 0.44, 0.52, 0.03, 6, 0.11), shrub: bush(), leaf: broadleaf(true), pine: conifer(true), reed: tuft(8, 1.15, 0.34, 0.04) };
     this.lo = { ...this.hi, leaf: broadleaf(false), pine: conifer(false) };
     for (const k of KINDS) {
       this.base['h' + k] = this.hi[k]!.geo(); this.base['l' + k] = this.lo[k]!.geo();
       const sp = SPEC[k], tree = k === 'leaf' || k === 'pine' || k === 'shrub';
-      const uKind = { value: new THREE.Vector4(sp.minLife, sp.span, k === 'leaf' ? 1.12 : k === 'pine' ? 1.18 : k === 'shrub' ? 1.05 : 1, k === 'grass' || k === 'reed' ? 0.5 : tree ? 0.02 : 0.4) };
+      const uKind = { value: new THREE.Vector4(sp.minLife, sp.span, k === 'leaf' ? 1.12 : k === 'pine' ? 1.18 : k === 'shrub' ? 1.05 : 1, k === 'grass' || k === 'reed' || k === 'field' ? 0.5 : tree ? 0.02 : 0.4) };
       this.kinds[k] = uKind;
-      const opt = { uniforms: { uKind }, vPars: VERT, vNormal: 'vec3 vegN; vec3 vegP = vegPos(position, vegN, normal); objectNormal = vegN;', vMain: `transformed = vegP; ${COLOR}`, fPars: 'varying vec3 vTint;', fColor: 'diffuseColor.rgb = vTint;', key: 'veg' };
+      const uBloom = k === 'field' ? this.bloom : { value: 9 };
+      const opt = { uniforms: { uKind, uBloom }, vPars: VERT, vNormal: 'vec3 vegN; vec3 vegP = vegPos(position, vegN, normal); objectNormal = vegN;', vMain: `transformed = vegP; ${COLOR}`, fPars: 'varying vec3 vTint;', fColor: 'diffuseColor.rgb = vTint;', key: 'veg' };
       this.mats[k] = tree ? patch(new THREE.MeshLambertMaterial(), opt)
         : patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), { ...opt, key: 'vegGrass', fNormal: 'if (!gl_FrontFacing) normal = -normal;' });
-      this.depth[k] = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), { uniforms: { uKind }, vPars: VERT, vMain: 'vec3 vegN; transformed = vegPos(position, vegN, vec3(0.0, 1.0, 0.0));', key: 'vegDepth' });
+      this.depth[k] = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), { uniforms: { uKind, uBloom }, vPars: VERT, vMain: 'vec3 vegN; transformed = vegPos(position, vegN, vec3(0.0, 1.0, 0.0));', key: 'vegDepth' });
     }
   }
   private make(b: Batch) {
     b.made = true; const P = this.sim.planet, g = P.grid, id = this.batches.indexOf(b);
-    const lists: Record<Kind, number[]> = { grass: [], flower: [], shrub: [], leaf: [], pine: [], reed: [] };
+    const lists: Record<Kind, number[]> = { grass: [], flower: [], field: [], shrub: [], leaf: [], pine: [], reed: [] };
     for (const c of b.ch.own) {
       const h = P.h[c], fd = P.finalDepth(c); if (fd > 0.12 || P.steep[c]) continue;
       const x = g.pos[c * 3], y = g.pos[c * 3 + 1], z = g.pos[c * 3 + 2], wet = fd > -1, alt = h > 9;
-      const mix = P.threshold[c], conifer = h > 4.5 || Math.abs(y) > 0.55;
+      const [md, mc] = fd > -0.2 ? [0, 0] : meadow(P, c), mix = P.threshold[c], conifer = h > 4.5 || Math.abs(y) > 0.55;
       for (const k of KINDS) {
         const sp = SPEC[k]; let n = sp.perCell;
         if (k === 'reed') { if (fd < -0.75) continue; } else if (fd > -0.2) continue;
         if (k === 'leaf') n *= conifer ? 0.25 : 1.15 - mix * 0.5; if (k === 'pine') n *= conifer ? 1.4 : 0.35;
-        if (alt && k !== 'grass') continue; if (k === 'flower' && wet) n *= 1.8;
+        if (alt && k !== 'grass') continue; if (k === 'flower' && wet) n *= 1.8; if (k === 'field') { if (md <= 0) continue; n *= md; }
         for (let i = 0; i < 6; i++) {
           if (hash01(c, KINDS.indexOf(k) * 31 + i * 7 + id) > n - i) continue;
           const u = (hash01(c, i * 13 + 1 + KINDS.indexOf(k)) - 0.5) * 1.5, v = (hash01(c, i * 17 + 5 + KINDS.indexOf(k)) - 0.5) * 1.5;
@@ -124,18 +136,18 @@ export class Vegetation {
           const fx = y * ez - z * ey, fy = z * ex - x * ez, fz = x * ey - y * ex;
           let dx = x + (ex * u + fx * v) / R, dy = y + (ey * u + fy * v) / R, dz = z + (ez * u + fz * v) / R; const q = Math.hypot(dx, dy, dz); dx /= q; dy /= q; dz /= q;
           const r = R + P.heightAt({ x: dx, y: dy, z: dz }) - 0.03;
-          lists[k].push(dx * r, dy * r, dz * r, c, hash01(c, i * 23 + 11));
+          const h1 = hash01(c, i * 23 + 11); lists[k].push(dx * r, dy * r, dz * r, c, h1, k === 'field' && hash01(c, i * 29 + 3) < 0.8 ? mc : hash01(c, i * 37 + 9));
         }
       }
     }
     for (const k of KINDS) {
-      const L = lists[k], n = L.length / 5; if (!n) continue;
-      const pos = new Float32Array(n * 3), dat = new Float32Array(n * 2);
+      const L = lists[k], n = L.length / 6; if (!n) continue;
+      const pos = new Float32Array(n * 3), dat = new Float32Array(n * 3);
       // Ordem embaralhada: cortar a contagem rareia por igual.
       const ord = Array.from({ length: n }, (_, i) => i).sort((p, q) => hash01(p, 77) - hash01(q, 77));
-      ord.forEach((o, i) => { pos.set(L.slice(o * 5, o * 5 + 3), i * 3); dat.set(L.slice(o * 5 + 3, o * 5 + 5), i * 2); });
+      ord.forEach((o, i) => { pos.set(L.slice(o * 6, o * 6 + 3), i * 3); dat.set(L.slice(o * 6 + 3, o * 6 + 6), i * 3); });
       const mesh = new THREE.Mesh(new THREE.InstancedBufferGeometry(), this.mats[k]); mesh.matrixAutoUpdate = false;
-      mesh.userData.pos = new THREE.InstancedBufferAttribute(pos, 3); mesh.userData.dat = new THREE.InstancedBufferAttribute(dat, 2); mesh.userData.n = n;
+      mesh.userData.pos = new THREE.InstancedBufferAttribute(pos, 3); mesh.userData.dat = new THREE.InstancedBufferAttribute(dat, 3); mesh.userData.n = n;
       mesh.castShadow = SPEC[k].shadow; mesh.receiveShadow = true; mesh.customDepthMaterial = this.depth[k]; mesh.visible = false;
       this.assign(mesh, k, b.ch); b.mesh[k] = mesh; this.group.add(mesh);
     }
@@ -149,7 +161,7 @@ export class Vegetation {
   update(cam: THREE.Vector3, dist: number, budget = 3) {
     const L = this.sim.life;
     if (L.version !== this.ver) { this.ver = L.version; this.batches.forEach((b, i) => { let m = 0; for (let j = 0; j < b.ch.own.length; j += 2) { const v = L.life[b.ch.own[j]]; if (v > m) m = v; } this.lifeMax[i] = m; }); }
-    this.lodHi = dist < 74;
+    this.lodHi = dist < 74; this.bloom.value = this.sim.s.wild.flower;
     const thin = dist < 200 ? 1 : dist < 330 ? 0.6 : 0.34;
     this.batches.forEach((b, i) => {
       const on = facing(b.ch, cam) && this.lifeMax[i] > 0.15;
@@ -157,7 +169,7 @@ export class Vegetation {
       if (!b.made) return;
       const d = cam.distanceTo(b.ch.center);
       for (const k of KINDS) {
-        const m = b.mesh[k]; if (!m) continue; const sp = SPEC[k];
+        const m = b.mesh[k]; if (!m) continue; const sp = SPEC[k]; if (k === 'field' && this.bloom.value < 0.01) { m.visible = false; continue; }
         m.visible = on && this.lifeMax[i] > sp.minLife && (sp.near > 1e8 || d < sp.near + 26); if (!m.visible) continue;
         if ((k === 'leaf' || k === 'pine') && m.userData.hi !== this.lodHi) this.assign(m, k, b.ch);
         const fade = sp.near > 1e8 ? thin : Math.min(1, Math.max(0.15, (sp.near + 26 - d) / 34));

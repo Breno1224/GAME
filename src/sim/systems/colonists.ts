@@ -8,15 +8,19 @@ import { bagKg, bagN, carryKg, NODE_TIME, NODE_YIELD, pack, pickJob, siteMissing
 import { canCycle, endCycle, outputCap, outputTotal, overLimit, startCycle } from './production';
 import { addResearch, labFor } from './research';
 import { openScene } from './exploration';
-import { hash01 } from '../../core/rng';
+import { STAGE } from '../../data/people';
+import { DISEASE } from '../../data/diseases';
+import { eats, isKid, stage } from './population';
+import { addStudy, studyTarget, vaccinate, vaccineFor } from './health';
+import { danger, kidNext, pickUp, play, strollTask } from './kids';
 
 const WALK = 4.5;
-type Res = 'run' | 'done' | 'fail';
+export type Res = 'run' | 'done' | 'fail';
 
-/** Eficiência 0,45–1 conforme a pior necessidade. */
+/** Eficiência conforme a pior necessidade, a saúde e a doença que a pessoa carrega. */
 export function efficiency(c: Colonist): number {
   const n = Math.min(c.needs.food, c.needs.water, c.needs.energy, c.needs.rest, c.needs.temp);
-  return 0.45 + 0.55 * clamp(n / 35) * clamp(0.5 + c.health / 120);
+  return (0.45 + 0.55 * clamp(n / 35) * clamp(0.5 + c.health / 120)) * (c.sick ? DISEASE[c.sick.id].slow : 1);
 }
 
 export function updateColonists(sim: Sim, dt: number) {
@@ -27,6 +31,7 @@ export function updateColonists(sim: Sim, dt: number) {
     if (c.retry && c.retry > 0) c.retry -= dt;
     // Autocuidado interrompe qualquer coisa quando a necessidade é urgente.
     if (c.task?.kind !== 'care' && needsCare(sim, c, false)) startCare(sim, c);
+    if (c.task?.kind === 'stroll' && Math.floor(c.task.t) !== Math.floor((c.task.t += dt))) { const j = c.queue.shift() ?? pickJob(sim, c); if (j) { c.task = j; c.path = undefined; c.pathKey = undefined; } }
     if (!c.task) next(sim, c, dt);
     if (!c.task) { c.anim = 'idle'; c.idle += dt; continue; }
     c.idle = 0;
@@ -45,13 +50,16 @@ function next(sim: Sim, c: Colonist, dt: number) {
   // Reavalia com folga: escolher tarefa é barato, mas não precisa ser a cada passo.
   if (c.idle > 0 && Math.floor(c.idle / 0.5) === Math.floor((c.idle - dt) / 0.5)) return;
   if (needsCare(sim, c, true)) { startCare(sim, c); return; }
-  c.task = pickJob(sim, c);
+  if (sim.s.health.auto) { const v = vaccineFor(sim, c), lab = v ? sim.active('medlab')[0] : undefined; if (v && lab) { c.task = { kind: 'vaccine', b: lab.id, poi: v, phase: 0, t: 0 }; return; } }
+  c.task = isKid(c) ? kidNext(sim, c) : pickJob(sim, c);
+  // Sem nada para fazer, dá uma volta pela base em vez de congelar no lugar.
+  if (!c.task && c.idle > 7) c.task = strollTask(sim, c);
 }
 
 // ---------------------------------------------------------------- necessidades
 function needs(sim: Sim, c: Colonist, dt: number) {
-  const n = c.needs, k = sim.def.needsRate, busy = c.anim !== 'idle' && c.anim !== 'rest', out = c.inside <= 0;
-  const dec = (key: NeedKey, mins: number) => { n[key] = Math.max(0, n[key] - (100 / (mins * 60)) * dt * k); };
+  const n = c.needs, ill = c.sick ? DISEASE[c.sick.id].needs : {}, k = sim.def.needsRate * eats(c), busy = c.anim !== 'idle' && c.anim !== 'rest', out = c.inside <= 0;
+  const dec = (key: NeedKey, mins: number) => { n[key] = Math.max(0, n[key] - (100 / (mins * 60)) * dt * k * (ill[key] ?? 1)); };
   if (c.anim !== 'rest') {
     dec('food', 17); dec('water', sim.eventPower('heatwave') > 0 ? 7 : 11.5); dec('rest', busy ? 14 : 19);
     if (busy) dec('energy', c.anim === 'walk' ? 17 : 10); else n.energy = Math.min(100, n.energy + dt * 1.6);
@@ -89,30 +97,43 @@ function recover(sim: Sim, c: Colonist, dt: number) {
   c.anim = 'idle';
 }
 function needsCare(sim: Sim, c: Colonist, relaxed: boolean): boolean {
+  if (isKid(c) && danger(sim)) return true; // criança não fica na tempestade
+  if (relaxed && c.sick && (c.health < 65 || sim.active('medlab').length)) return true;
   const n = c.needs, s = sim.s.stock, lim = relaxed ? 48 : 22;
   return (n.food < lim && s.food >= 1) || (n.water < lim && s.water >= 1) || n.energy < (relaxed ? 40 : 14) || n.rest < (relaxed ? 40 : 14) || n.temp < (relaxed ? 46 : 20) || c.health < (relaxed ? 60 : 30);
 }
 function startCare(sim: Sim, c: Colonist) {
   // A tarefa interrompida volta para o começo da fila.
   if (c.task && c.task.kind !== 'deposit' && c.task.order) c.queue.unshift({ ...c.task, phase: 0, t: 0 });
-  let best: Building | undefined, bs = 1e9;
-  for (const b of sim.s.buildings) if ((b.type === 'shelter' || b.type === 'capsule') && b.state === 'active') {
-    const d = angle(b.dir, c.pos) * R + (b.type === 'capsule' ? 22 : 0); if (d < bs) { bs = d; best = b; }
-  }
+  const best = restPlace(sim, c);
   c.path = undefined; c.pathKey = undefined;
   c.task = best ? { kind: 'care', b: best.id, phase: 0, t: 0 } : null;
 }
 
+/** Onde descansar: perto, sem lotar; doentes vão para o laboratório médico. */
+export function restPlace(sim: Sim, c: Colonist): Building | undefined {
+  let best: Building | undefined, bs = 1e9;
+  for (const b of sim.s.buildings) if (BUILDINGS[b.type].rest && b.state === 'active' && (b.type !== 'medlab' || c.sick)) {
+    let d = angle(b.dir, c.pos) * R + (b.type === 'capsule' ? 22 : b.type === 'medlab' ? -80 : 0);
+    for (const o of sim.s.colonists) if (o !== c && o.task?.kind === 'care' && o.task.b === b.id) d += 5;
+    if (d < bs) { bs = d; best = b; }
+  }
+  return best;
+}
+
 // ---------------------------------------------------------------- movimento
-function walk(sim: Sim, c: Colonist, to: V3, reach: number, dt: number): 'moving' | 'there' | 'blocked' {
+export function walk(sim: Sim, c: Colonist, to: V3, reach: number, dt: number): 'moving' | 'there' | 'blocked' {
   const key = `${to.x.toFixed(4)},${to.y.toFixed(4)},${to.z.toFixed(4)},${reach.toFixed(1)}`, fill = sim.s.env.hydro / 100;
   if (angle(c.pos, to) * R <= reach) { c.path = undefined; c.pathKey = undefined; face(c, to); return 'there'; }
-  if (c.pathKey !== key || c.navV !== sim.navV || !c.path) { c.path = sim.nav.find(c.pos, to, reach, fill); c.pathKey = key; c.navV = sim.navV; }
+  if (c.pathKey !== key || c.navV !== sim.navV || !c.path) {
+    if (sim.routes <= 0) { c.anim = 'idle'; return 'moving'; } // poucas rotas por passo: com muita gente, a conta se espalha
+    sim.routes--; c.path = sim.nav.find(c.pos, to, reach, fill, sim.navV); c.pathKey = key; c.navV = sim.navV;
+  }
   if (!c.path) return 'blocked';
   if (!c.path.length) { c.path = undefined; c.pathKey = undefined; return 'there'; }
   const P = sim.planet, cell = P.grid.cellAt(c.pos), wet = P.depth(cell, fill) > 0.05 ? 0.62 : 1;
-  const load = 1 - 0.18 * clamp(bagKg(c.inv) / carryKg(sim));
-  let step = WALK * (0.6 + 0.4 * efficiency(c)) * wet * load * (1 - 0.28 * clamp(sim.eventPower('sandstorm'))) * dt;
+  const load = 1 - 0.18 * clamp(bagKg(c.inv) / carryKg(sim, c));
+  let step = WALK * STAGE[stage(c)].walk * (0.6 + 0.4 * efficiency(c)) * wet * load * (1 - 0.28 * clamp(sim.eventPower('sandstorm'))) * dt;
   sim.s.stats.walked += step;
   c.anim = bagN(c.inv) ? 'carry' : 'walk';
   while (step > 0 && c.path.length) {
@@ -122,9 +143,8 @@ function walk(sim: Sim, c: Colonist, to: V3, reach: number, dt: number): 'moving
   }
   return c.path.length || angle(c.pos, to) * R > reach + 1.6 ? 'moving' : 'there';
 }
-const face = (c: Colonist, to: V3) => { if (angle(c.pos, to) > 1e-4) c.fwd = tangentTo(c.pos, to); };
-const reachOf = (b: Building) => BUILDINGS[b.type].radius + 1.7;
-/** Cada colono mira um lado diferente do alvo, para não ficarem um dentro do outro. */
+export const face = (c: Colonist, to: V3) => { if (angle(c.pos, to) > 1e-4) c.fwd = tangentTo(c.pos, to); };
+export const reachOf = (b: Building) => BUILDINGS[b.type].radius + 1.7;
 const gain = (c: Colonist, k: SkillKey, dt: number) => { c.xp[k] += dt; };
 
 // ---------------------------------------------------------------- tarefas
@@ -179,6 +199,23 @@ function run(sim: Sim, c: Colonist, t: Task, dt: number): Res {
       return 'done';
     }
     case 'care': return care(sim, c, t, dt);
+    case 'study': {
+      const b = sim.b(t.b), id = studyTarget(sim); if (!b || b.state !== 'active' || b.paused || !id) return 'done';
+      if (t.phase === 0) { const w = walk(sim, c, b.dir, reachOf(b), dt); if (w === 'blocked') return 'fail'; if (w === 'there') t.phase = 1; return 'run'; }
+      c.anim = 'work'; face(c, b.dir); t.t += dt;
+      if (b.pw < 0.05 && t.t > 1.5) { b.status = 'noPower'; return t.order ? 'run' : 'done'; }
+      addStudy(sim, id, dt * sim.skill(c, 'research') * eff * sim.speedOf(b)); gain(c, 'research', dt);
+      return !t.order && t.t > 50 ? 'done' : 'run';
+    }
+    case 'vaccine': {
+      const b = sim.b(t.b); if (!b || b.state !== 'active' || c.immune[t.poi!] || sim.s.health.dis[t.poi!].doses < 1) return 'done';
+      if (t.phase === 0) { const w = walk(sim, c, b.dir, reachOf(b), dt); if (w === 'blocked') return 'fail'; if (w === 'there') t.phase = 1; return 'run'; }
+      c.anim = 'idle'; face(c, b.dir); t.t += dt; if (t.t < 3) return 'run';
+      vaccinate(sim, c, t.poi!); return 'done';
+    }
+    case 'play': return play(sim, c, t, dt);
+    case 'pickup': return pickUp(sim, c, t, dt);
+    case 'stroll': { const w = t.phase ? 'there' : walk(sim, c, t.dir!, 1, dt); if (w === 'blocked') return 'fail'; if (w === 'moving') return 'run'; if (!t.phase) { t.phase = 1; t.dur = t.t + 4; } c.anim = 'idle'; return t.t > t.dur! ? 'done' : 'run'; }
   }
 }
 export function plantable(sim: Sim, d: V3): boolean {
@@ -187,7 +224,7 @@ export function plantable(sim: Sim, d: V3): boolean {
 }
 function fail(sim: Sim, c: Colonist, why: string): Res { sim.toast('warn', `${c.name}: ${why.charAt(0).toLowerCase()}${why.slice(1)}`, c.pos); return 'fail'; }
 
-function deposit(sim: Sim, c: Colonist, dt: number): Res {
+export function deposit(sim: Sim, c: Colonist, dt: number): Res {
   if (!bagN(c.inv)) return 'done';
   const st = sim.nearestStore(c.pos); if (!st) return 'fail';
   const w = walk(sim, c, st.dir, reachOf(st), dt);
@@ -222,10 +259,10 @@ function gather(sim: Sim, c: Colonist, t: Task, dt: number, eff: number): Res {
       const r = yields[n.k++ % yields.length];
       c.inv[r] = (c.inv[r] ?? 0) + 1; sim.count('gathered', r, 1);
       sim.bus.emit('gained', { res: r, n: 1, dir: n.dir }); sim.bus.emit('hit', { dir: n.dir, kind: n.type });
-      if (bagKg(c.inv) + RESOURCES[r].kg > carryKg(sim)) break;
+      if (bagKg(c.inv) + RESOURCES[r].kg > carryKg(sim, c)) break;
     }
     if (n.amount <= 0) sim.nodeGone(t.node!);
-    if (n.amount <= 0 || bagKg(c.inv) + RESOURCES[yields[n.k % yields.length]].kg > carryKg(sim)) { t.phase = 2; }
+    if (n.amount <= 0 || bagKg(c.inv) + RESOURCES[yields[n.k % yields.length]].kg > carryKg(sim, c)) { t.phase = 2; }
     return 'run';
   }
   const st = sim.nearestStore(c.pos); if (!st) return 'fail';
@@ -251,14 +288,14 @@ function build(sim: Sim, c: Colonist, t: Task, dt: number, eff: number): Res {
   if (t.phase === 0) { // decidir
     if (bagN(c.inv)) { t.phase = 2; return 'run'; }
     if (siteReady(b)) { t.phase = 3; return 'run'; }
-    t.bag = pack(sim, siteMissing(sim, b, c), carryKg(sim));
+    t.bag = pack(sim, siteMissing(sim, b, c), carryKg(sim, c));
     if (!bagN(t.bag)) return 'done';
     t.phase = 1; return 'run';
   }
   if (t.phase === 1) { // buscar materiais
     const st = sim.nearestStore(c.pos); if (!st) return 'fail';
     const w = walk(sim, c, st.dir, reachOf(st), dt); if (w === 'blocked') return 'fail';
-    if (w === 'there') { const got = pack(sim, t.bag!, carryKg(sim)); if (!bagN(got)) return 'done'; sim.pay(got); c.inv = got; t.bag = { ...got }; t.phase = 2; }
+    if (w === 'there') { const got = pack(sim, t.bag!, carryKg(sim, c)); if (!bagN(got)) return 'done'; sim.pay(got); c.inv = got; t.bag = { ...got }; t.phase = 2; }
     return 'run';
   }
   const w = walk(sim, c, b.dir, reachOf(b), dt);
@@ -286,7 +323,7 @@ function haul(sim: Sim, c: Colonist, t: Task, dt: number): Res {
     const w = walk(sim, c, st.dir, reachOf(st), dt); if (w === 'blocked') return 'fail';
     if (w === 'there') {
       // Recalcula na hora: a necessidade pode ter mudado no caminho.
-      const got = pack(sim, wants(sim, b, c), carryKg(sim), b); if (!bagN(got)) return 'done';
+      const got = pack(sim, wants(sim, b, c), carryKg(sim, c), b); if (!bagN(got)) return 'done';
       sim.pay(got); c.inv = got; t.bag = { ...got }; t.phase = 1;
     }
     return 'run';
@@ -308,7 +345,7 @@ function collect(sim: Sim, c: Colonist, t: Task, dt: number): Res {
   if (t.phase === 0) {
     const b = sim.b(t.b); if (!b) return 'done';
     const w = walk(sim, c, b.dir, reachOf(b), dt); if (w === 'blocked') return 'fail';
-    if (w === 'there') { c.inv = takeOut(sim, b, carryKg(sim)); if (!bagN(c.inv)) return 'done'; t.phase = 1; }
+    if (w === 'there') { c.inv = takeOut(sim, b, carryKg(sim, c)); if (!bagN(c.inv)) return 'done'; t.phase = 1; }
     return 'run';
   }
   return deposit(sim, c, dt);
@@ -326,7 +363,7 @@ function operate(sim: Sim, c: Colonist, t: Task, dt: number, eff: number): Res {
       if (t.t < need) return 'run';
       endCycle(sim, b); b.stage = 'empty';
       // Quem colhe já leva a colheita.
-      c.inv = takeOut(sim, b, carryKg(sim));
+      c.inv = takeOut(sim, b, carryKg(sim, c));
       return 'done';
     }
     return 'done';
@@ -343,13 +380,16 @@ function care(sim: Sim, c: Colonist, t: Task, dt: number): Res {
   const b = sim.b(t.b); if (!b) return 'done';
   if (t.phase === 0) { const w = walk(sim, c, b.dir, reachOf(b), dt); if (w === 'blocked') return 'fail'; if (w === 'there') { if (bagN(c.inv) && sim.isStore(b)) unload(sim, c); t.phase = 1; } return 'run'; }
   c.anim = 'rest'; c.inside = 0.4; t.t += dt;
-  const k = (b.type === 'shelter' ? 1 + (b.level - 1) * 0.35 : 0.5), n = c.needs, s = sim.s.stock;
+  const k = (BUILDINGS[b.type].rest ?? 0.5) * (1 + (b.level - 1) * 0.35), n = c.needs, s = sim.s.stock;
   const up = (key: NeedKey, v: number) => { n[key] = Math.min(100, n[key] + v * dt * k); };
   const eat = (key: 'food' | 'water', per: number) => { if (n[key] < 94 && s[key] >= 1) { const use = Math.min(s[key], dt * 1.3 * k); s[key] -= use; n[key] = Math.min(100, n[key] + use * per); return true; } return false; };
   const e = eat('food', 13), d = eat('water', 14);
   up('energy', 6.5); up('temp', 8); up('rest', n.rest < 97 ? 4.2 : 0);
   c.health = Math.min(100, c.health + dt * 2.2 * k);
   const ok = !e && !d && n.energy > 94 && n.temp > 90 && (n.rest > 92 || n.rest > 70 && t.t > 12);
+  // Doente em repouso só sai curado; criança espera a tempestade passar.
+  if (c.sick && (t.order || b.type === 'medlab' || c.health < 65)) return 'run';
+  if (isKid(c) && danger(sim)) return 'run';
   return ok && c.health > 60 ? 'done' : t.t > 70 ? 'done' : 'run';
 }
-export const jitter = (i: number) => hash01(i, 5);
+

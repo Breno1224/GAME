@@ -5,6 +5,8 @@ import { RESOURCES, type Bag, type ResId } from '../data/resources';
 import { TECHS } from '../data/techs';
 import { NODE_NAME } from '../sim/systems/jobs';
 import { IND } from '../data/indicators';
+import { DISEASE } from '../data/diseases';
+import { studyTarget } from '../sim/systems/health';
 
 export const num = (n: number, d = 0) => n.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 export const clock = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 6) * 10).padStart(2, '0')}`;
@@ -30,7 +32,9 @@ export function describe(sim: Sim, t: Task, c?: Colonist): string {
     case 'haul': return `Abastecendo: ${bn(sim, t.b)}`; case 'collect': return `Recolhendo produção: ${bn(sim, t.b)}`;
     case 'operate': { const b = sim.b(t.b); return b?.type === 'field' ? (b.stage === 'ready' ? 'Colhendo o campo' : 'Semeando o campo') : `Operando: ${bn(sim, t.b)}`; }
     case 'research': return `Pesquisando: ${sim.s.research ? TECHS[sim.s.research.id].name : 'laboratório'}`; case 'repair': return `Reparando: ${bn(sim, t.b)}`;
-    case 'explore': return `Explorando: ${sim.def.pois.find((p) => p.id === t.poi)?.name ?? 'local'}`; case 'plant': return 'Plantando uma muda'; case 'care': return c?.anim === 'rest' ? 'Descansando, comendo e bebendo' : 'Indo ao abrigo';
+    case 'explore': return `Explorando: ${sim.def.pois.find((p) => p.id === t.poi)?.name ?? 'local'}`; case 'plant': return 'Plantando uma muda'; case 'care': return c?.anim === 'rest' ? (c.sick ? 'Em repouso, recebendo cuidados' : 'Descansando, comendo e bebendo') : c?.sick ? 'Indo se tratar' : 'Indo descansar';
+    case 'study': { const id = studyTarget(sim); return `Estudando: ${id ? DISEASE[id].name : 'amostras'}`; } case 'vaccine': return `Tomando vacina: ${DISEASE[t.poi!].name}`;
+    case 'play': return { ball: 'Jogando bola', jump: 'Pulando', sit: 'Brincando no chão', wave: 'Acenando', crawl: 'Engatinhando' }[t.how as string] ?? 'Brincando'; case 'pickup': return t.phase === 2 ? 'Levando o que achou para casa' : 'Catando coisinhas'; case 'stroll': return 'Dando uma volta';
   }
 }
 const FX: Record<keyof EnvFx, string> = { air: 'ar', o2: 'oxigênio', press: 'pressão', mag: 'campo magnético', waterQ: 'qualidade da água', hydro: 'hidrosfera', soil: 'solo', bio: 'biodiversidade', cool: 'regulação térmica' };
@@ -38,7 +42,7 @@ export const envFx = (fx?: EnvFx, k = 1) => (Object.entries(fx ?? {}) as [keyof 
 /** Resumo do que uma construção faz, para o menu e o painel. */
 export function effects(type: Building['type']): string[] {
   const d = BUILDINGS[type], o: string[] = [];
-  if (d.gen) o.push(`Gera ${d.gen} kW`); if (d.storeKJ) o.push(`Guarda ${num(d.storeKJ)} kJ`); if (d.cap) o.push(`+${d.cap} de armazém`); if (d.capFluid) o.push(`+${d.capFluid} de líquidos`); if (d.shield) o.push(`Protege ${d.shield} m`); if (d.drones) o.push(`${d.drones} drones`); if (d.cooling) o.push(`Refresca ${d.cooling} m`); if (d.heal) o.push(`Recupera solo em ${d.heal} m`); if (d.research) o.push('Pesquisa');
+  if (d.gen) o.push(`Gera ${d.gen} kW`); if (d.storeKJ) o.push(`Guarda ${num(d.storeKJ)} kJ`); if (d.cap) o.push(`+${d.cap} de armazém`); if (d.capFluid) o.push(`+${d.capFluid} de líquidos`); if (d.shield) o.push(`Protege ${d.shield} m`); if (d.drones) o.push(`${d.drones} drones`); if (d.cooling) o.push(`Refresca ${d.cooling} m`); if (d.heal) o.push(`Recupera solo em ${d.heal} m`); if (d.beds) o.push(`${d.beds} camas`); if (d.research) o.push('Pesquisa');
   const e = d.recipes?.find((r) => r.env)?.env; for (const x of envFx(e)) o.push(x.text); return o;
 }
 export const envVal = (k: keyof typeof IND, v: number) => `${num(v, IND[k].dec)}${IND[k].unit === '%' ? '%' : ' °C'}`;

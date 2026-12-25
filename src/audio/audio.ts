@@ -1,5 +1,5 @@
 /** Som inteiramente sintetizado: nenhuma amostra gravada. A trilha e o ambiente respondem ao estado do planeta. */
-interface Mood { alive: number; night: number; wind: number; storm: number; danger: boolean; orbit: number; water: number; machines: number; birds: number; insects: number; wave: number; paused: boolean }
+interface Mood { alive: number; night: number; wind: number; storm: number; danger: boolean; orbit: number; water: number; machines: number; birds: number; insects: number; frogs: number; wave: number; paused: boolean }
 type Wave = OscillatorType;
 const mtof = (m: number) => 440 * 2 ** ((m - 69) / 12);
 // Do deserto (modos escuros, vazios) ao planeta vivo (acordes abertos e claros).
@@ -54,6 +54,8 @@ class AudioEngine {
       case 'thunder': this.burst(t, { d: 0.14, v: 0.6 * v, f: 3600, type: 'highpass' }); this.burst(t + 0.05, { d: 2.4, v: 0.75 * v, f: 420, to: 60, type: 'lowpass', a: 0.03 }); break; case 'impact': this.burst(t, { d: 1.3, v: 0.8 * v, f: 700, to: 50, type: 'lowpass' }); this.tone(88, t, { d: 0.9, v: 0.4 * v, to: 28 }); break;
       case 'core': [26, 38, 45].forEach((n, i) => this.tone(mtof(n), t, { d: 7, v: 0.2, a: 3, type: i ? 'sawtooth' : 'sine', to: mtof(n + 12), cut: 900, echo: 0.5 })); break;
       case 'ending': LIFE.forEach((ch, i) => ch.forEach((n) => this.tone(mtof(n), t + i * 2.6, { d: 4.4, v: 0.07, a: 0.7, type: 'triangle', echo: 0.7 }))); break;
+      case 'birth': this.seq([72, 76, 79, 84, 83, 79, 84], 0.17, { d: 0.7, v: 0.06, type: 'triangle', echo: 0.7 }); break; case 'sick': this.seq([64, 63, 58], 0.16, { d: 0.32, v: 0.07, type: 'triangle', echo: 0.3 }); break;
+      case 'landing': this.burst(t, { d: 6.2, v: 0.34, f: 900, to: 160, type: 'lowpass', a: 2.6 }); this.tone(70, t, { d: 6, v: 0.16, a: 3, to: 38 }); this.burst(t + 6, { d: 0.5, v: 0.4, f: 300, to: 60, type: 'lowpass' }); break;
       default:
     }
   }
@@ -63,9 +65,10 @@ class AudioEngine {
     this.mood = m; const c = this.ctx; if (!c || !this.on || c.state !== 'running') return; const t = c.currentTime, set = (k: string, v: number, f?: number) => { const b = this.beds[k]; b.g.gain.setTargetAtTime(v, t, 0.6); if (f) b.f.frequency.setTargetAtTime(f, t, 0.8); }, near = 1 - m.orbit, q = m.paused ? 0.3 : 1;
     set('wind', (0.035 + 0.075 * m.wind * (1 - m.alive * 0.5)) * (0.4 + near * 0.6) * q, 260 + 340 * m.wind); set('storm', Math.min(0.42, m.storm * 0.34) * near * q, 500 + 700 * m.storm); set('water', Math.max(0, m.water - 0.25) * 0.045 * near * q); set('leaves', m.alive * 0.018 * m.wind * near * q);
     this.hum?.gain.setTargetAtTime(m.machines * 0.055 * q, t, 0.5);
-    this.chirp -= dt; if (this.chirp <= 0 && !m.paused && near > 0.3) { this.chirp = 0.6 + Math.random() * 3.2; if (m.birds > 0.05 && m.night < 0.6 && Math.random() < 0.3 + m.birds) this.bird(t, m.birds * near); if (m.insects > 0.05 && m.night > 0.5) for (let i = 0; i < 5; i++) this.tone(4300 + Math.random() * 80, t + i * 0.055, { d: 0.035, v: 0.009 * near, bus: this.amb }); }
+    this.chirp -= dt; if (this.chirp <= 0 && !m.paused && near > 0.3) { this.chirp = 0.6 + Math.random() * 3.2; if (m.birds > 0.05 && m.night < 0.6 && Math.random() < 0.3 + m.birds) this.bird(t, m.birds * near); if (m.frogs > 0.05 && m.night > 0.4 && Math.random() < 0.7) this.frog(t, m.frogs * near); if (m.insects > 0.05 && m.night > 0.5) for (let i = 0; i < 5; i++) this.tone(4300 + Math.random() * 80, t + i * 0.055, { d: 0.035, v: 0.009 * near, bus: this.amb }); }
     if (t > this.next - 0.6) this.compose(Math.max(this.next, t + 0.05));
   }
+  private frog(t: number, v: number) { const b = 150 + Math.random() * 120, n = 1 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 5; k++) this.tone(b * (1 + k * 0.05), t + i * 0.34 + k * 0.026, { d: 0.05, v: 0.03 * (0.4 + v), type: 'sawtooth', cut: 900, bus: this.amb }); }
   private bird(t: number, v: number) { const b = 2300 + Math.random() * 1500, n = 2 + Math.floor(Math.random() * 4); for (let i = 0; i < n; i++) this.tone(b * (1 + Math.random() * 0.2), t + i * (0.09 + Math.random() * 0.07), { d: 0.09, v: 0.024 * (0.4 + v), to: b * (0.75 + Math.random() * 0.6), bus: this.amb, echo: 0.25 }); }
   /** Um compasso: base sustentada e notas esparsas, mais densas conforme a vida volta. */
   private compose(t: number) {

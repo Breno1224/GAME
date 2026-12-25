@@ -2,7 +2,7 @@ import type { Bag, ResId } from '../resources';
 import type { BId, EnvKey } from '../buildings';
 
 export type CampaignId = 'eden' | 'nexus' | 'helios';
-export type Who = 'alex' | 'maya' | 'iris' | 'log';
+export type Who = 'alex' | 'maya' | 'lia' | 'teo' | 'iris' | 'log';
 export interface Line { who: Who; text: string }
 
 export type NodeType =

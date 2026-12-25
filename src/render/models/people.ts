@@ -1,82 +1,129 @@
 import * as THREE from 'three';
 import type { Sim } from '../../sim/sim';
 import type { Colonist } from '../../sim/state';
+import { STAGES, type Stage } from '../../data/people';
+import { stage } from '../../sim/systems/population';
+import { hash01 } from '../../core/rng';
 import { face, surf } from '../geo';
+import { U } from '../shared';
+import { B, SIZE, makeBody, type Rig } from './body';
 import { Kit, PAL } from './kit';
 import type { ModelMat } from './material';
 
-const LOOK = {
-  alex: { suit: '#e9ecea', trim: '#ff8a3c', skin: '#c98d66', hair: '#33241c', long: false },
-  maya: { suit: '#e9ecea', trim: '#35cbb5', skin: '#8a5a3f', hair: '#1d1512', long: true },
+type Tool = 'pick' | 'axe' | 'shovel' | 'welder' | 'tablet' | 'seed' | 'crate' | 'flask';
+const mesh = (k: Kit, mat: THREE.Material) => { const m = new THREE.Mesh(k.geo(), mat); m.castShadow = true; return m; };
+const shaft = (k: Kit, l: number) => k.cyl(0.018, 0.018, l, 6, { rx: Math.PI / 2, z: l * 0.32, c: PAL.wood });
+const TOOLS: Record<Tool, () => Kit> = {
+  pick: () => shaft(new Kit(), 0.62).box(0.04, 0.4, 0.045, { y: -0.2, z: 0.48, c: PAL.steel, metal: 0.8 }), axe: () => shaft(new Kit(), 0.58).box(0.026, 0.2, 0.13, { y: -0.16, z: 0.45, c: PAL.steel, metal: 0.8 }),
+  shovel: () => shaft(new Kit(), 0.8).box(0.16, 0.022, 0.22, { y: -0.02, z: 0.68, c: PAL.steel, metal: 0.8 }), welder: () => new Kit().box(0.055, 0.075, 0.24, { z: 0.1, y: -0.04, c: PAL.amber }).ball(0.04, { z: 0.24, c: PAL.cyan, glow: 0.99, d: 1 }),
+  tablet: () => new Kit().box(0.26, 0.016, 0.19, { z: 0.1, rx: -0.5, c: PAL.dark }).box(0.23, 0.018, 0.16, { z: 0.104, y: 0.004, rx: -0.5, c: PAL.teal, glow: 0.8 }), seed: () => new Kit().cone(0.07, 0.12, 8, { z: 0.06, rx: Math.PI, y: 0.04, c: PAL.leaf }),
+  crate: () => new Kit().box(0.4, 0.3, 0.32, { c: PAL.wood2, rough: 0.8 }).box(0.42, 0.045, 0.34, { y: 0.13, c: PAL.dark }), flask: () => new Kit().cone(0.045, 0.11, 10, { y: -0.03, z: 0.05, c: PAL.cyan, glow: 0.35, rough: 0.1 }).cyl(0.014, 0.014, 0.05, 8, { y: 0.06, z: 0.05, c: PAL.white, rough: 0.1 }),
 };
-const pivot = (k: Kit, mat: THREE.Material, y = 0, x = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); if (!k.empty) { const m = new THREE.Mesh(k.geo(), mat); m.castShadow = true; g.add(m); } return g; };
-type Tool = 'pick' | 'axe' | 'shovel' | 'welder' | 'tablet' | 'seed' | 'crate';
+const geoCache = new Map<string, THREE.BufferGeometry>();
+const shared = (key: string, f: () => Kit) => { let g = geoCache.get(key); if (!g) geoCache.set(key, (g = f().geo())); return g; };
+// Capacete de vidro: só o reflexo da borda aparece, e o rosto fica à vista.
+const glass = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, uniforms: { uSun: U.uSun, uSunColor: U.uSunColor, uSky: U.uSky },
+  vertexShader: 'varying vec3 n, v, w; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); n = normalize(normalMatrix * normal); w = normalize(mat3(modelMatrix) * normal); v = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+  fragmentShader: 'varying vec3 n, v, w; uniform vec3 uSun, uSunColor, uSky; void main() { float f = pow(1.0 - abs(dot(normalize(n), v)), 2.4); vec3 r = reflect(-v, normalize(n)); float s = pow(max(0.0, dot(normalize(w), normalize(uSun))), 40.0); gl_FragColor = vec4(uSky * (0.35 + f * 0.9) + uSunColor * s * 1.4 + vec3(0.12) * max(0.0, r.y), 0.07 + f * 0.62 + s * 0.6); }',
+});
+
+const E = { shL: 0, elL: 1, shR: 2, elR: 3, thL: 4, knL: 5, thR: 6, knR: 7, spine: 8, y: 9, head: 10, outL: 11, outR: 12, twist: 13, yaw: 14, pitch: 15, splay: 16, sway: 17, nod: 18 };
+const NP = 19;
 
 class Person {
-  readonly root = new THREE.Group();
-  private hips: THREE.Group; private torso: THREE.Group; private head: THREE.Group; private helmet: THREE.Group;
-  private arm: THREE.Group[] = []; private fore: THREE.Group[] = []; private leg: THREE.Group[] = []; private shin: THREE.Group[] = [];
-  private tools = {} as Record<Tool, THREE.Group>;
-  readonly pos = new THREE.Vector3(); readonly fwd = new THREE.Vector3(1, 0, 0); private up = new THREE.Vector3();
-  private t = Math.random() * 10; private lie = 0; private pose = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; private first = true; private speed = 0;
-  constructor(readonly c: Colonist, mat: THREE.Material) {
-    const L = LOOK[c.id], S = { c: L.suit, rough: 0.7 }, T = { c: L.trim, rough: 0.55 };
-    this.hips = pivot(new Kit().box(0.36, 0.2, 0.25, { y: -0.08, ...S }).box(0.39, 0.07, 0.28, { y: 0.09, c: PAL.dark }), mat, 0.84);
-    const tk = new Kit().box(0.44, 0.52, 0.28, { y: 0.1, b: 0.08, ...S }).box(0.47, 0.09, 0.3, { y: 0.44, ...T }).box(0.2, 0.15, 0.05, { y: 0.24, z: 0.15, c: PAL.dark }).box(0.12, 0.04, 0.06, { y: 0.31, z: 0.155, c: L.trim, glow: 0.8 });
-    tk.box(0.36, 0.48, 0.18, { y: 0.14, z: -0.22, c: PAL.hull2, rough: 0.6 }).cyl(0.07, 0.07, 0.42, 10, { x: -0.1, y: 0.16, z: -0.34, ...T }).cyl(0.07, 0.07, 0.42, 10, { x: 0.1, y: 0.16, z: -0.34, ...T }).torus(0.15, 0.04, { y: 0.63, c: PAL.dark, seg: 14 });
-    this.torso = pivot(tk, mat, 0.08);
-    const hk = new Kit().ball(0.155, { y: 0.17, s: [0.94, 1.08, 1], c: L.skin, rough: 0.7 }).cyl(0.07, 0.08, 0.1, 8, { y: -0.02, c: L.skin }).ball(0.168, { y: 0.215, z: -0.025, s: [1, 0.92, 1], c: L.hair, rough: 0.9 }).box(0.04, 0.03, 0.02, { x: 0.055, y: 0.16, z: 0.142, c: '#15100d' }).box(0.04, 0.03, 0.02, { x: -0.055, y: 0.16, z: 0.142, c: '#15100d' }).ball(0.024, { y: 0.13, z: 0.157, d: 1, c: L.skin }).box(0.27, 0.12, 0.03, { y: 0.155, z: 0.12, b: 0.01, c: L.skin });
-    if (L.long) hk.ball(0.11, { y: 0.1, z: -0.16, s: [1, 1.5, 0.8], c: L.hair, rough: 0.9 }).ball(0.07, { y: -0.03, z: -0.19, s: [0.9, 1.5, 0.8], c: L.hair, rough: 0.9 }); else hk.box(0.24, 0.05, 0.1, { y: 0.29, z: 0.08, rx: -0.25, c: L.hair, rough: 0.9 });
-    this.head = pivot(hk, mat, 0.64);
-    const vk = new Kit().ball(0.25, { y: 0.17, d: 3, c: L.suit, rough: 0.4, s: [0.97, 1, 1] }).ball(0.225, { y: 0.17, z: 0.062, d: 3, s: [0.92, 0.72, 0.92], c: '#ffb457', rough: 0.05, metal: 0.8 }).torus(0.2, 0.03, { y: -0.03, ...T, seg: 18 }).box(0.05, 0.05, 0.08, { x: 0.23, y: 0.26, z: 0.1, c: PAL.white, glow: 0.9 });
-    this.helmet = pivot(vk, mat, 0); this.head.add(this.helmet); this.torso.add(this.head); this.hips.add(this.torso); this.root.add(this.hips);
-    for (const s of [-1, 1]) {
-      const a = pivot(new Kit().ball(0.1, { d: 1, ...T }).cyl(0.062, 0.075, 0.3, 8, { y: -0.3, ...S }), mat, 0.52, s * 0.29), f = pivot(new Kit().cyl(0.052, 0.062, 0.24, 8, { y: -0.25, ...S }).ball(0.07, { y: -0.29, d: 1, c: PAL.dark }), mat, -0.29);
-      a.add(f); this.torso.add(a); this.arm.push(a); this.fore.push(f);
-      const l = pivot(new Kit().cyl(0.075, 0.1, 0.4, 8, { y: -0.4, ...S }), mat, -0.02, s * 0.11), h = pivot(new Kit().ball(0.082, { d: 1, y: 0, ...T }).cyl(0.068, 0.078, 0.34, 8, { y: -0.34, ...S }).box(0.14, 0.1, 0.27, { y: -0.43, z: 0.045, c: PAL.dark }), mat, -0.4);
-      l.add(h); this.hips.add(l); this.leg.push(l); this.shin.push(h);
-    }
-    const hand = this.fore[1], mk = (n: Tool, k: Kit, parent: THREE.Object3D = hand, y = -0.3) => { const g = pivot(k, mat, y); g.visible = false; parent.add(g); this.tools[n] = g; };
-    const shaft = (k: Kit, l: number) => k.cyl(0.022, 0.022, l, 6, { rx: Math.PI / 2, z: l * 0.32, c: PAL.wood });
-    mk('pick', shaft(new Kit(), 0.85).box(0.06, 0.5, 0.06, { y: -0.25, z: 0.68, c: PAL.steel, metal: 0.8 })); mk('axe', shaft(new Kit(), 0.8).box(0.04, 0.26, 0.17, { y: -0.2, z: 0.6, c: PAL.steel, metal: 0.8 }));
-    mk('shovel', shaft(new Kit(), 0.95).box(0.2, 0.03, 0.26, { y: -0.02, z: 0.85, c: PAL.steel, metal: 0.8 })); mk('welder', new Kit().box(0.07, 0.09, 0.28, { z: 0.12, y: -0.05, c: PAL.amber }).ball(0.05, { z: 0.29, c: PAL.cyan, glow: 0.99, d: 1 }));
-    mk('tablet', new Kit().box(0.3, 0.02, 0.22, { z: 0.12, rx: -0.5, c: PAL.dark }).box(0.26, 0.022, 0.18, { z: 0.125, y: 0.004, rx: -0.5, c: PAL.teal, glow: 0.8 })); mk('seed', new Kit().cone(0.09, 0.14, 8, { z: 0.08, rx: Math.PI, y: 0.05, c: PAL.leaf }));
-    mk('crate', new Kit().box(0.44, 0.34, 0.36, { c: PAL.wood2, rough: 0.8 }).box(0.46, 0.05, 0.38, { y: 0.14, c: PAL.dark }), this.torso, 0.05); this.tools.crate.position.z = 0.42;
+  readonly root = new THREE.Group(); readonly pos = new THREE.Vector3(); readonly fwd = new THREE.Vector3(1, 0, 0);
+  private rig!: Rig; private stage!: Stage; private helmet!: THREE.Group; private tools = new Map<Tool, THREE.Mesh>(); private ball: THREE.Mesh | null = null; private up = new THREE.Vector3(); private n: number;
+  private t: number; private lie = 0; private pose = new Array<number>(NP).fill(0); private first = true; private speed = 0; private blink = 2; private h = new Array<number>(NP).fill(0); size = 1;
+  constructor(readonly c: Colonist, private mat: THREE.Material) { let n = 7; for (const x of c.id) n = (n * 31 + x.charCodeAt(0)) >>> 0; this.n = n; this.t = hash01(n, 1) * 10; this.build(stage(c)); }
+  private build(st: Stage) {
+    if (this.rig) { this.rig.mesh.geometry.dispose(); this.rig.mesh.skeleton.dispose(); this.root.clear(); this.tools.clear(); this.ball = null; }
+    this.stage = st; this.rig = makeBody(this.c.look, st, { girth: 0.95 + hash01(this.n, 2) * 0.13, sh: 0.95 + hash01(this.n, 3) * 0.1 }, this.mat); this.root.add(this.rig.mesh);
+    const hs = this.rig.f.head, r = 0.175 * hs + 0.012; this.helmet = new THREE.Group(); this.helmet.position.y = 0.118 * hs;
+    const g = new THREE.Mesh(shared('bubble', () => new Kit().ball(1, { d: 4 })), glass); g.scale.setScalar(r); g.renderOrder = 5;
+    const rim = mesh(new Kit().torus(r * 0.66, 0.02, { y: -r * 0.76, c: this.c.look.trim, seg: 22, rough: 0.45 }).box(0.03, 0.045, 0.05, { x: r * 0.98, y: -0.02, c: PAL.dark }).box(0.03, 0.045, 0.05, { x: -r * 0.98, y: -0.02, c: PAL.dark }).ball(0.012, { x: r, y: 0.015, z: 0.028, c: PAL.white, glow: 0.9, d: 1 }).ball(0.012, { x: -r, y: 0.015, z: 0.028, c: PAL.white, glow: 0.9, d: 1 }), this.mat);
+    this.helmet.add(g, rim); this.rig.bones[B.head].add(this.helmet);
   }
-  private tool(n: Tool | null) { for (const k in this.tools) this.tools[k as Tool].visible = k === n; }
+  private tool(n: Tool | null) {
+    for (const [k, m] of this.tools) m.visible = k === n; if (!n || this.tools.has(n)) return;
+    const m = new THREE.Mesh(shared(n, TOOLS[n]), this.mat); m.castShadow = true;
+    if (n === 'crate') { m.position.set(0, this.rig.f.torso * -0.28, 0.33); this.rig.bones[B.chest].add(m); } else { m.position.y = -this.rig.f.arm * 0.53; this.rig.bones[B.foreR].add(m); }
+    this.tools.set(n, m);
+  }
+  /** Bola de quem brinca: quica diante do corpo. */
+  private toy(y: number | null, z = 0.34) { if (y === null) { if (this.ball) this.ball.visible = false; return; } if (!this.ball) { this.ball = new THREE.Mesh(shared('toy', () => new Kit().ball(0.1, { c: '#ffcf3f', d: 2, rough: 0.5 }).torus(0.1, 0.012, { c: '#ff6f91', seg: 20 }).torus(0.1, 0.012, { rx: 0, c: '#5aa9ff', seg: 20 })), this.mat); this.ball.castShadow = true; this.root.add(this.ball); } this.ball.visible = true; this.ball.position.set(0, y, z); this.ball.rotation.x += 0.12; }
+
   update(sim: Sim, dt: number) {
-    const c = this.c, tgt = surf(sim.planet, c.pos), d = tgt.distanceTo(this.pos);
-    if (this.first || d > 12) { this.pos.copy(tgt); this.first = false; } else { const k = 1 - Math.exp(-dt * 10), was = this.pos.clone(); this.pos.lerp(tgt, k); this.speed += ((dt > 0 ? was.distanceTo(this.pos) / dt : 0) - this.speed) * Math.min(1, dt * 8); }
+    const c = this.c, st = stage(c); if (st !== this.stage) this.build(st);
+    const tgt = surf(sim.planet, c.pos), d = tgt.distanceTo(this.pos);
+    if (this.first || d > 12) { this.pos.copy(tgt); this.first = false; } else { const k = 1 - Math.exp(-dt * 10), px = this.pos.x, py = this.pos.y, pz = this.pos.z; this.pos.lerp(tgt, k); this.speed += ((dt > 0 ? Math.hypot(this.pos.x - px, this.pos.y - py, this.pos.z - pz) / dt : 0) - this.speed) * Math.min(1, dt * 8); }
     const hidden = c.inside > 0 && c.anim === 'rest'; this.root.visible = !hidden; if (hidden) return;
-    this.up.copy(this.pos).normalize(); this.fwd.lerp(new THREE.Vector3(c.fwd.x, c.fwd.y, c.fwd.z), 1 - Math.exp(-dt * 9)); if (this.fwd.lengthSq() < 1e-4) this.fwd.set(c.fwd.x, c.fwd.y, c.fwd.z);
-    this.root.position.copy(this.pos); face(this.root, this.up, this.fwd);
-    const moving = c.anim === 'walk' || c.anim === 'carry'; this.t += dt * (moving ? Math.max(4, this.speed * 2.35) : 1);
-    const t = this.t, s = Math.sin(t), h: number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; // [ombroE, cotE, ombroD, cotD, coxaE, joelhoE, coxaD, joelhoD, tronco, quadrilY, cabeça]
-    let tool: Tool | null = null;
-    switch (c.anim) {
-      case 'walk': h[0] = s * 0.75; h[2] = -s * 0.75; h[1] = h[3] = -0.45; h[4] = -s * 0.75; h[6] = s * 0.75; h[5] = Math.max(0, Math.cos(t)) * 0.95; h[7] = Math.max(0, -Math.cos(t)) * 0.95; h[8] = 0.09; h[9] = Math.abs(Math.cos(t)) * 0.06; break;
-      case 'carry': h[0] = h[2] = -0.85; h[1] = h[3] = -0.65; h[4] = -s * 0.6; h[6] = s * 0.6; h[5] = Math.max(0, Math.cos(t)) * 0.8; h[7] = Math.max(0, -Math.cos(t)) * 0.8; h[8] = -0.06; h[9] = Math.abs(Math.cos(t)) * 0.05; tool = 'crate'; break;
-      case 'chop': case 'mine': { const p = (t * 1.35) % 1, w = p < 0.6 ? p / 0.6 : 1 - (p - 0.6) / 0.4, e = w * w * (3 - 2 * w); h[2] = -0.55 - e * 1.75; h[3] = -0.3 - e * 0.7; h[0] = -0.6 - e * 1.4; h[1] = -0.55 - e * 0.5; h[8] = 0.34 - e * 0.5; h[4] = -0.32; h[6] = 0.25; h[5] = 0.3; h[7] = 0.12; h[9] = -0.05; tool = c.anim === 'chop' ? 'axe' : 'pick'; break; }
-      case 'dig': { const w = (Math.sin(t * 4.2) + 1) / 2; h[2] = -0.35 - w * 0.75; h[3] = -0.35; h[0] = -0.85 - w * 0.4; h[1] = -0.6; h[8] = 0.55 - w * 0.3; h[4] = -0.42; h[5] = 0.55; h[6] = 0.2; h[7] = 0.2; h[9] = -0.08; tool = 'shovel'; break; }
-      case 'build': h[2] = -1.25 + Math.sin(t * 5) * 0.14; h[3] = -0.35; h[0] = -0.9; h[1] = -0.8; h[8] = 0.16 + Math.sin(t * 1.4) * 0.06; h[4] = -0.2; h[5] = 0.25; h[6] = 0.12; tool = 'welder'; break;
-      case 'work': h[2] = -1.05 + Math.sin(t * 6) * 0.25; h[3] = -0.6; h[0] = -1.05 - Math.sin(t * 6 + 1.4) * 0.25; h[1] = -0.6; h[8] = 0.12; break;
-      case 'plant': h[2] = -1.05 + Math.sin(t * 3.4) * 0.3; h[3] = -0.25; h[0] = -0.5; h[1] = -0.7; h[8] = 0.55; h[4] = -1.35; h[5] = 1.75; h[6] = 0.12; h[7] = 1.6; h[9] = -0.37; h[10] = -0.2; tool = 'seed'; break;
-      case 'inspect': h[2] = -0.9; h[3] = -0.95; h[0] = -0.75 + Math.sin(t * 2.6) * 0.12; h[1] = -1.05; h[8] = 0.12 + Math.sin(t * 0.7) * 0.05; h[10] = 0.3 + Math.sin(t * 0.5) * 0.12; tool = 'tablet'; break;
-      case 'down': break;
-      default: h[0] = 0.05 + Math.sin(t * 1.4) * 0.03; h[2] = 0.05 - Math.sin(t * 1.4) * 0.03; h[1] = h[3] = -0.15; h[8] = Math.sin(t * 1.4) * 0.015; h[10] = Math.sin(t * 0.45) * 0.08; this.head.rotation.y = Math.sin(t * 0.33) * 0.55;
-    }
-    if (c.anim !== 'idle') this.head.rotation.y *= 0.85;
-    const k = 1 - Math.exp(-dt * 14), P = this.pose; for (let i = 0; i < 11; i++) P[i] += (h[i] - P[i]) * k;
-    this.arm[0].rotation.x = P[0]; this.fore[0].rotation.x = P[1]; this.arm[1].rotation.x = P[2]; this.fore[1].rotation.x = P[3]; this.arm[0].rotation.z = -0.1; this.arm[1].rotation.z = 0.1;
-    this.leg[0].rotation.x = P[4]; this.shin[0].rotation.x = P[5]; this.leg[1].rotation.x = P[6]; this.shin[1].rotation.x = P[7]; this.torso.rotation.x = P[8]; this.head.rotation.x = P[10] - P[8] * 0.6; this.hips.position.y = 0.88 + P[9];
-    this.lie += ((c.anim === 'down' ? 1 : 0) - this.lie) * k; if (this.lie > 0.01) { this.root.rotateX(-this.lie * 1.5); this.root.position.addScaledVector(this.up, this.lie * 0.22); }
-    this.tool(tool); this.helmet.visible = !sim.helmetsOff;
+    this.up.copy(this.pos).normalize(); this.fwd.lerp(F.set(c.fwd.x, c.fwd.y, c.fwd.z), 1 - Math.exp(-dt * 9)); if (this.fwd.lengthSq() < 1e-4) this.fwd.copy(F);
+    const i = STAGES.findIndex((s) => s.id === st), a = STAGES[i].from, b = STAGES[i + 1]?.from ?? a + 1, grow = Math.min(1, (c.grow - a) / (b - a)), [s0, s1] = SIZE[st];
+    this.size = (s0 + (s1 - s0) * grow) * (st === 'adult' ? 0.96 + hash01(this.n, 4) * 0.09 : 1);
+    this.root.position.copy(this.pos); face(this.root, this.up, this.fwd); this.root.scale.setScalar(this.size);
+    this.animate(sim, dt, st);
   }
+  private animate(sim: Sim, dt: number, st: Stage) {
+    const c = this.c, rig = this.rig, f = rig.f, h = this.h; h.fill(0);
+    const moving = c.anim === 'walk' || c.anim === 'carry' || c.anim === 'crawl', leg = f.hip * this.size; this.t += dt * (moving ? Math.max(3, (this.speed * (st === 'baby' ? 1.5 : 2.05)) / Math.max(0.24, leg)) * 0.9 : 1);
+    const t = this.t, s = Math.sin(t), co = Math.cos(t); let tool: Tool | null = null, ground: 'feet' | 'sit' | 'crawl' = 'feet', ballY: number | null = null, air = 0, ph = NaN;
+    h[E.outL] = 0.07; h[E.outR] = 0.07;
+    switch (c.anim) {
+      case 'walk': case 'carry': {
+        const q = c.anim === 'carry' ? 0.8 : 1, hop = st === 'child' ? 1.15 : 1; h[E.thL] = -s * 0.58 * q * hop - 0.1; h[E.thR] = s * 0.58 * q * hop - 0.1; h[E.knL] = 0.14 + Math.max(0, co) * 0.98 * q; h[E.knR] = 0.14 + Math.max(0, -co) * 0.98 * q; h[E.sway] = co * 0.03; h[E.spine] = 0.07; h[E.twist] = s * 0.13;
+        if (c.anim === 'carry') { h[E.shL] = h[E.shR] = -0.78; h[E.elL] = h[E.elR] = -0.72; h[E.spine] = -0.04; h[E.outL] = h[E.outR] = 0.12; h[E.twist] = 0; if (st !== 'child') tool = 'crate'; else { h[E.shR] = s * 0.4; h[E.elR] = -0.3; } }
+        else { h[E.shL] = s * 0.62; h[E.shR] = -s * 0.62; h[E.elL] = -0.35 - Math.max(0, -s) * 0.45; h[E.elR] = -0.35 - Math.max(0, s) * 0.45; }
+        ph = t; break;
+      }
+      case 'chop': case 'mine': { const p = (t * 1.35) % 1, w = p < 0.6 ? p / 0.6 : 1 - (p - 0.6) / 0.4, e = w * w * (3 - 2 * w); h[E.shR] = -0.5 - e * 1.9; h[E.elR] = -0.3 - e * 0.75; h[E.shL] = -0.65 - e * 1.5; h[E.elL] = -0.6 - e * 0.55; h[E.outL] = -0.18; h[E.spine] = 0.4 - e * 0.55; h[E.twist] = -0.2 + e * 0.35; h[E.thL] = -0.42; h[E.thR] = 0.18; h[E.knL] = 0.45; h[E.knR] = 0.3; tool = c.anim === 'chop' ? 'axe' : 'pick'; break; }
+      case 'dig': { const w = (Math.sin(t * 4.2) + 1) / 2; h[E.shR] = -0.3 - w * 0.85; h[E.elR] = -0.35; h[E.shL] = -0.85 - w * 0.45; h[E.elL] = -0.55; h[E.outL] = -0.15; h[E.spine] = 0.6 - w * 0.35; h[E.twist] = 0.25 - w * 0.4; h[E.thL] = -0.6; h[E.knL] = 0.75; h[E.thR] = -0.05; h[E.knR] = 0.5; tool = 'shovel'; break; }
+      case 'build': h[E.shR] = -1.2 + Math.sin(t * 5) * 0.14; h[E.elR] = -0.4; h[E.shL] = -0.85; h[E.elL] = -0.85; h[E.spine] = 0.18 + Math.sin(t * 1.4) * 0.06; h[E.thL] = -0.35; h[E.knL] = 0.42; h[E.thR] = 0.08; h[E.knR] = 0.12; h[E.twist] = Math.sin(t * 0.8) * 0.12; tool = 'welder'; break;
+      case 'work': h[E.shR] = -0.95 + Math.sin(t * 6) * 0.18; h[E.elR] = -0.7; h[E.shL] = -0.95 - Math.sin(t * 6 + 1.4) * 0.18; h[E.elL] = -0.7; h[E.spine] = 0.14; h[E.nod] = 0.18; h[E.sway] = Math.sin(t * 0.9) * 0.02; if (c.task?.kind === 'study') tool = 'flask'; break;
+      case 'plant': h[E.shR] = -1.0 + Math.sin(t * 3.4) * 0.3; h[E.elR] = -0.3; h[E.shL] = -0.45; h[E.elL] = -0.85; h[E.spine] = 0.5; h[E.thL] = -1.45; h[E.knL] = 1.6; h[E.thR] = -0.12; h[E.knR] = 1.75; h[E.nod] = -0.12; tool = 'seed'; break;
+      case 'pick': h[E.shR] = -0.75 + Math.sin(t * 5) * 0.28; h[E.elR] = -0.2; h[E.shL] = -0.6; h[E.elL] = -0.7; h[E.spine] = 0.62; h[E.thL] = -1.7; h[E.knL] = 2.05; h[E.thR] = -1.35; h[E.knR] = 2.0; h[E.splay] = 0.22; h[E.nod] = -0.2; break;
+      case 'inspect': h[E.shR] = -0.75; h[E.elR] = -1.0; h[E.shL] = -0.65 + Math.sin(t * 2.6) * 0.12; h[E.elL] = -1.1; h[E.outL] = -0.1; h[E.spine] = 0.08 + Math.sin(t * 0.7) * 0.05; h[E.nod] = 0.28 + Math.sin(t * 0.5) * 0.1; tool = 'tablet'; break;
+      case 'crawl': { ground = 'crawl'; h[E.pitch] = 1.32; const w = s * 0.42; h[E.shL] = -1.3 - w; h[E.shR] = -1.3 + w; h[E.elL] = h[E.elR] = -0.12; h[E.thL] = -1.32 + w * 0.8; h[E.thR] = -1.32 - w * 0.8; h[E.knL] = 1.42 - Math.max(0, w) * 0.4; h[E.knR] = 1.42 - Math.max(0, -w) * 0.4; h[E.nod] = -1.2; h[E.sway] = s * 0.02; break; }
+      case 'sit': ground = 'sit'; h[E.thL] = h[E.thR] = -1.42; h[E.knL] = 0.55; h[E.knR] = 0.75; h[E.splay] = 0.42; h[E.spine] = 0.16 + Math.sin(t * 1.3) * 0.05; h[E.shL] = -0.85 + Math.sin(t * 4.1) * 0.3; h[E.shR] = -0.85 + Math.sin(t * 4.1 + 1.9) * 0.3; h[E.elL] = h[E.elR] = -0.6; h[E.nod] = (st === 'baby' ? -0.18 : 0.12) + Math.sin(t * 0.8) * 0.2; h[E.yaw] = Math.sin(t * 0.5) * 0.4; break;
+      case 'jump': { const p = (t * 1.5) % 1, u = p < 0.7 ? Math.sin((p / 0.7) * Math.PI) : 0, sq = p >= 0.7 ? Math.sin(((p - 0.7) / 0.3) * Math.PI) : 0; air = u * 0.26; h[E.thL] = h[E.thR] = -0.25 - sq * 0.65 - u * 0.25; h[E.knL] = h[E.knR] = 0.35 + sq * 1.05 + u * 0.4; h[E.shL] = h[E.shR] = -0.2 - u * 0.5; h[E.outL] = h[E.outR] = 0.5 + u * 1.5; h[E.elL] = h[E.elR] = -0.35; h[E.spine] = sq * 0.3; h[E.nod] = -u * 0.2; break; }
+      case 'ball': { const p = (t * 1.25) % 1, q = Math.abs(Math.sin(p * Math.PI)); ballY = 0.1 + (1 - q) * f.hip * 0.95; h[E.shR] = -0.95 + (1 - q) * -0.12 + q * 0.3; h[E.elR] = -0.35 - (1 - q) * 0.35; h[E.shL] = -0.5; h[E.elL] = -0.6; h[E.spine] = 0.22; h[E.thL] = -0.32; h[E.thR] = -0.22; h[E.knL] = 0.5 + q * 0.15; h[E.knR] = 0.4 + q * 0.15; h[E.nod] = 0.25; break; }
+      case 'wave': h[E.shR] = -0.3; h[E.outR] = 2.5 + Math.sin(t * 7) * 0.28; h[E.elR] = -0.25; h[E.shL] = 0.05; h[E.elL] = -0.25; h[E.sway] = Math.sin(t * 3.5) * 0.03; h[E.nod] = -0.08; break;
+      case 'down': break;
+      default: { // em pé: respira, troca o peso de perna, olha em volta
+        const w = Math.sin(t * 0.38); h[E.shL] = 0.04 + Math.sin(t * 1.4) * 0.03; h[E.shR] = 0.04 - Math.sin(t * 1.4) * 0.03; h[E.elL] = -0.2; h[E.elR] = -0.24; h[E.spine] = 0.015 + Math.sin(t * 1.4) * 0.014; h[E.sway] = w * 0.03; h[E.thL] = -Math.max(0, w) * 0.16; h[E.knL] = Math.max(0, w) * 0.3; h[E.thR] = -Math.max(0, -w) * 0.16; h[E.knR] = Math.max(0, -w) * 0.3; h[E.nod] = -0.08 + Math.sin(t * 0.45) * 0.07; h[E.yaw] = Math.sin(t * 0.33 + this.n) * 0.55;
+      }
+    }
+    // Doente: ombros caídos e, parado, uma tosse de tempos em tempos.
+    if (c.sick && c.anim !== 'down') { h[E.spine] += 0.13; h[E.nod] += 0.16; const p = (t * 0.22 + hash01(this.n, 5)) % 1; if (!moving && c.anim === 'idle' && p < 0.2) { const q = Math.abs(Math.sin(t * 9)) * 0.12; h[E.shR] = -0.95; h[E.elR] = -1.85; h[E.outR] = -0.28; h[E.spine] += 0.12 + q; h[E.nod] += 0.1 + q; } }
+
+    const k = 1 - Math.exp(-dt * 13), P = this.pose, bn = rig.bones; for (let i = 0; i < NP; i++) P[i] += (h[i] - P[i]) * k;
+    const legs = moving && !Number.isNaN(ph) ? h : P; // o passo segue o chão sem atraso
+    bn[B.armL].rotation.set(P[E.shL], 0, -P[E.outL]); bn[B.armR].rotation.set(P[E.shR], 0, P[E.outR]); bn[B.foreL].rotation.x = P[E.elL]; bn[B.foreR].rotation.x = P[E.elR];
+    const thL = legs[E.thL], thR = legs[E.thR], knL = legs[E.knL], knR = legs[E.knR], pit = P[E.pitch], sp = P[E.splay];
+    bn[B.legL].rotation.set(thL, 0, -sp); bn[B.legR].rotation.set(thR, 0, sp); bn[B.shinL].rotation.x = knL; bn[B.shinR].rotation.x = knR;
+    // Pés acompanham o chão, com a ponta caindo quando a perna vai para trás.
+    const ft = (th: number, kn: number) => (ground === 'crawl' ? 0.5 : ground === 'sit' ? 0.1 : -(th + kn + pit) * 0.92 + (moving ? Math.max(0, kn - 0.35) * 0.55 - Math.max(0, -th - 0.35) * 0.45 : 0)); bn[B.footL].rotation.x = ft(thL, knL); bn[B.footR].rotation.x = ft(thR, knR);
+    bn[B.spine].rotation.set(P[E.spine] * 0.5, P[E.twist] * 0.5, 0); bn[B.chest].rotation.set(P[E.spine] * 0.5, P[E.twist] * 0.5, 0); bn[B.head].rotation.set(P[E.nod] - P[E.spine] * 0.55, P[E.yaw] - P[E.twist] * 0.8, 0);
+    // Altura do quadril: a perna mais comprida toca o chão, qualquer que seja a pose.
+    const down = (th: number, kn: number) => rig.L1 * Math.cos(th + pit) + rig.L2 * Math.cos(th + kn + pit), y = ground === 'sit' ? 0.075 * f.limb + 0.02 : ground === 'crawl' ? rig.L1 * 0.96 + 0.045 * f.limb : Math.max(down(thL, knL), down(thR, knR)) + rig.foot;
+    bn[B.hips].position.set(P[E.sway] * f.hip, (moving ? y : bn[B.hips].position.y + (y - bn[B.hips].position.y) * Math.min(1, k * 1.6)) + air, 0); bn[B.hips].rotation.set(pit, -P[E.twist] * 0.35, moving ? P[E.sway] * 0.9 : 0);
+    this.blink -= dt; const eye = this.blink < 0 ? 0.12 : 1; if (this.blink < -0.12) this.blink = 1.6 + ((this.t * 7.3) % 1) * 3.4; bn[B.eyes].scale.y = c.anim === 'down' ? 0.1 : eye;
+    this.lie += ((c.anim === 'down' ? 1 : 0) - this.lie) * k; if (this.lie > 0.01) { this.root.rotateX(-this.lie * 1.5); this.root.position.addScaledVector(this.up, this.lie * 0.2 * this.size); }
+    this.tool(tool); this.toy(ballY); this.helmet.visible = !sim.helmetsOff;
+  }
+  dispose() { this.rig.mesh.geometry.dispose(); this.rig.mesh.skeleton.dispose(); }
 }
-/** Alex e Maya: corpo articulado, ferramentas e capacetes que saem quando o ar permite. */
+const F = new THREE.Vector3();
+/** A colônia inteira: nasce, chega, cresce e muda de corpo conforme a simulação. */
 export class PeopleView {
-  readonly group = new THREE.Group(); readonly list: Person[];
-  constructor(private sim: Sim, mat: ModelMat) { this.list = sim.s.colonists.map((c) => new Person(c, mat)); for (const p of this.list) this.group.add(p.root); }
-  update(dt: number) { for (const p of this.list) p.update(this.sim, dt); }
-  get(id: string) { return this.list.find((p) => p.c.id === id)!; }
+  readonly group = new THREE.Group(); readonly list: Person[] = [];
+  constructor(private sim: Sim, private mat: ModelMat) { this.sync(); }
+  private sync() {
+    const s = this.sim.s.colonists; if (this.list.length === s.length && this.list.every((p, i) => p.c === s[i])) return;
+    for (const p of this.list.filter((x) => !s.includes(x.c))) { p.dispose(); this.group.remove(p.root); }
+    const old = new Map(this.list.map((p) => [p.c, p])); this.list.length = 0;
+    for (const c of s) { const p = old.get(c) ?? new Person(c, this.mat); this.list.push(p); if (!p.root.parent) this.group.add(p.root); }
+  }
+  update(dt: number) { this.sync(); for (const p of this.list) p.update(this.sim, dt); }
+  get(id: string) { return this.list.find((p) => p.c.id === id); }
 }

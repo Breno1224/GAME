@@ -30,7 +30,7 @@ export const eden: CampaignDef = {
     { who: 'iris', text: 'Pouso concluído. Eden-01. Temperatura externa: cinquenta e oito graus. Vida detectada: duas pessoas. Vocês.' },
     { who: 'alex', text: 'A cápsula aguentou, mas não decola mais. Então é aqui.' },
     { who: 'maya', text: 'Olha essas árvores. Morreram de pé. Tinha uma floresta inteira onde a gente está pisando.' },
-    { who: 'iris', text: 'Sugestão: abrigo antes do meio-dia. Selecione alguém com o botão esquerdo e clique com o direito em uma árvore seca para começar.' },
+    { who: 'iris', text: 'Sugestão: abrigo antes do meio-dia. Há madeira, pedra e fibra a poucos passos daqui.' },
   ],
   missions: [
     {
@@ -39,7 +39,7 @@ export const eden: CampaignDef = {
         { o: { k: 'gather', res: 'wood', n: 40 } }, { o: { k: 'gather', res: 'stone', n: 24 } }, { o: { k: 'gather', res: 'fiber', n: 12 } },
         { o: { k: 'build', id: 'shelter', n: 1 } },
       ],
-      intro: [], tip: 'Arraste com o botão esquerdo para selecionar os dois. Shift enfileira ordens.',
+      intro: [], tip: 'Em Trabalho, defina metas de estoque: a equipe coleta sozinha o que faltar.',
       outro: [
         { who: 'alex', text: 'Quatro paredes tortas e um teto. Já morei em lugar pior.' },
         { who: 'maya', text: 'Achei sementes nos arbustos. Dormentes, não mortas. Elas estavam esperando.' },

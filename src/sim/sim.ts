@@ -8,7 +8,7 @@ import type { CampaignDef, Line } from '../data/campaigns/types';
 import { CAMPAIGNS } from '../data/campaigns';
 import { Planet, R } from './planet/planet';
 import { Nav } from './planet/nav';
-import type { Building, Colonist, GameState, JobCat, Link, SimEvents, SkillKey, Task } from './state';
+import type { Building, Colonist, GameState, Link, SimEvents, SkillKey, Task } from './state';
 import { updateColonists } from './systems/colonists';
 import { DEFAULT_LIMIT, updateProduction } from './systems/production';
 import { updatePower, rebuildNets, type Net } from './systems/power';
@@ -18,6 +18,12 @@ import { updateEnvironment, regrow, LifeField, startOf } from './systems/environ
 import { updateEvents } from './systems/events';
 import { checkMissions, startMission } from './systems/missions';
 import { reveal, updateExploration } from './systems/exploration';
+import { beds, isAdult, stage, updatePopulation } from './systems/population';
+import { blankDiseases, pickVaccine, studied, updateHealth } from './systems/health';
+import { FOUNDERS, GROW, PEOPLE, STAGE, type PersonDef } from '../data/people';
+import { OUTBREAK } from '../data/diseases';
+import { WILD_IDS, type Wild } from '../data/wild';
+import { COMMON } from '../data/chatter';
 
 export const DAY = 480;
 export const STEP = 0.1;
@@ -35,6 +41,8 @@ export class Sim {
   /** Exploração por célula (0–255): névoa sobre o que ninguém viu. */
   explored: Uint8Array;
   navV = 1;
+  /** Rotas que ainda podem ser calculadas neste passo. */
+  routes = 4;
   netDirty = true;
   private acc = 0;
   private tick = 0;
@@ -51,6 +59,7 @@ export class Sim {
     if (saved) {
       // O planeta limpo fornece as jazidas originais; o salvamento guarda só a diferença.
       this.s = { ...this.s, ...saved, nodes: this.s.nodes };
+      this.migrate(saved);
       for (const [i, amount, marked, k] of nodeDiff) { const n = this.s.nodes[i]; if (n) { n.amount = amount; n.marked = !!marked; n.k = k; } }
     }
     this.rng = new Rng(this.s.rng);
@@ -62,7 +71,7 @@ export class Sim {
       this.life.settle();
     } else {
       this.place('capsule', this.planet.base, 0.6, true);
-      for (const id of ['alex', 'maya'] as const) this.s.colonists.push(this.makeColonist(id));
+      FOUNDERS.forEach((id, i) => this.s.colonists.push(this.fromDef(PEOPLE[id], offsetBearing(this.planet.base, i ? 2.2 : 0.9, 5.6 / R))));
       this.life.settle();
     }
     this.blockStatics();
@@ -82,23 +91,34 @@ export class Sim {
       techs: [], research: null, techQueue: [], finds: [],
       pois: Object.fromEntries(d.pois.map((p) => [p.id, p.known ? 'signal' : 'hidden'])),
       scene: null, logs: [], mission: -1, missionDone: false, goals: [], missionT: 0, species: {},
+      wild: Object.fromEntries(WILD_IDS.map((w) => [w, 0])) as Wild,
+      pop: { arrivals: [], expecting: [], born: 0, auto: false },
+      health: { dis: blankDiseases(), next: OUTBREAK.first, auto: true, focus: null },
+      tutorial: 0,
       events: { active: [], next: d.events.first }, seen: [],
       stats: { gathered: {}, produced: {}, built: {}, run: {}, walked: 0, maxKw: 0, orbit: false, timeline: [] },
       core: { on: false, wave: 0 }, ended: false, history: [],
     };
   }
-  private makeColonist(id: 'alex' | 'maya'): Colonist {
-    const alex = id === 'alex';
-    const pos = offsetBearing(this.planet.base, alex ? 0.9 : 2.2, 5.6 / R);
-    const prio: Record<JobCat, number> = alex
-      ? { build: 3, haul: 2, craft: 3, research: 1, farm: 1, gather: 2, repair: 3 }
-      : { build: 2, haul: 2, craft: 1, research: 3, farm: 3, gather: 2, repair: 1 };
+  /** Ficha em branco de uma pessoa, com necessidades em dia. */
+  blank(id: string, name: string, pos: V3): Omit<Colonist, 'look' | 'apt'> {
     return {
-      id, name: alex ? 'Alex' : 'Maya', role: alex ? 'Engenharia e construção' : 'Biologia e recuperação ambiental',
-      pos, fwd: tangentTo(pos, offsetBearing(pos, 2, 0.05)),
-      needs: { food: 82, water: 78, energy: 100, rest: 92, temp: 88 }, health: 100, inv: {}, task: null, queue: [], prio,
+      id, name, role: STAGE.baby.name, pos, fwd: tangentTo(pos, offsetBearing(pos, 2, 0.05)),
+      grow: GROW, sick: null, immune: {}, resist: {},
+      needs: { food: 82, water: 78, energy: 100, rest: 92, temp: 88 }, health: 100, inv: {}, task: null, queue: [],
+      prio: { build: 2, haul: 2, craft: 2, research: 2, farm: 2, gather: 2, repair: 2, health: 2 },
       xp: { build: 0, craft: 0, gather: 0, research: 0, farm: 0 }, anim: 'idle', inside: 0, down: 0, idle: 0,
     };
+  }
+  fromDef(d: PersonDef, pos: V3): Colonist { return { ...this.blank(d.id, d.name, pos), role: d.role, look: { ...d.look }, apt: { ...d.apt }, prio: { ...d.prio } }; }
+  /** Salvamentos antigos não conheciam famílias, doenças nem vida selvagem: completa o que falta. */
+  private migrate(saved: Partial<GameState>) {
+    const s = this.s;
+    if (saved.tutorial === undefined) s.tutorial = -1;
+    if (!saved.health) s.health.next = s.time + 240;
+    s.health.dis = { ...blankDiseases(), ...s.health.dis };
+    s.wild = { ...this.fresh().wild, ...s.wild };
+    s.colonists = s.colonists.map((c) => { const d = PEOPLE[c.id] ?? PEOPLE.alex, base = this.fromDef(d, c.pos); return { ...base, ...c, prio: { ...base.prio, ...c.prio }, xp: { ...base.xp, ...c.xp } }; });
   }
   /** Começa a campanha: diálogo de abertura e primeira missão. */
   begin() {
@@ -117,9 +137,10 @@ export class Sim {
   step() {
     const s = this.s, dt = STEP;
     s.time += dt; s.missionT += dt; this.tick++;
-    updateColonists(this, dt);
+    this.routes = 4; updateColonists(this, dt);
     updateLogistics(this, dt);
     updateProduction(this, dt);
+    if (this.tick % 10 === 8) { updatePopulation(this, dt * 10); updateHealth(this, dt * 10); if (this.tick % 50 === 8) for (const b of this.active('medlab')) pickVaccine(this, b); }
     if (this.tick % 5 === 0) { updatePower(this, dt * 5); updateResearch(this); }
     if (this.tick % 5 === 2) { updateExploration(this); checkMissions(this); }
     if (this.tick % 10 === 4) { updateEnvironment(this, dt * 10); updateEvents(this, dt * 10); }
@@ -180,7 +201,7 @@ export class Sim {
   tech(id: string) { return this.s.techs.includes(id); }
   mult(k: 'gather' | 'carry' | 'build' | 'crop' | 'speed' | 'regen'): number { let m = 1; for (const t of this.s.techs) m *= TECHS[t].effects?.[k] ?? 1; return m; }
   get vegStage() { let v = 0; for (const t of this.s.techs) v = Math.max(v, TECHS[t].veg ?? 0); return v; }
-  recipesOf(type: BId): Recipe[] { return (BUILDINGS[type].recipes ?? []).filter((r) => !r.tech || this.tech(r.tech)); }
+  recipesOf(type: BId): Recipe[] { return (BUILDINGS[type].recipes ?? []).filter((r) => (!r.tech || this.tech(r.tech)) && (!r.vaccine || studied(this, r.vaccine))); }
   unlocked(type: BId) { const t = BUILDINGS[type].tech; return !t || this.tech(t); }
   isStore(b: Building) { return b.state === 'active' && !!BUILDINGS[b.type].cap; }
   nearestStore(d: V3): Building | undefined {
@@ -188,10 +209,9 @@ export class Sim {
     for (const b of this.s.buildings) if (this.isStore(b)) { const q = angle(b.dir, d); if (q < bd) { bd = q; best = b; } }
     return best;
   }
-  skill(c: Colonist, k: SkillKey): number {
-    const base = c.id === 'alex' ? { build: 1.35, craft: 1.3, gather: 1.1, research: 0.85, farm: 0.85 } : { build: 0.9, craft: 0.9, gather: 1, research: 1.35, farm: 1.4 };
-    return base[k] * (1 + 0.06 * this.skillLevel(c, k));
-  }
+  skill(c: Colonist, k: SkillKey): number { return c.apt[k] * (STAGE[stage(c)].work || 0.3) * (1 + 0.06 * this.skillLevel(c, k)); }
+  get adults() { return this.s.colonists.filter(isAdult); }
+  get beds() { return beds(this); }
   skillLevel(c: Colonist, k: SkillKey) { return Math.min(5, Math.floor(Math.sqrt(c.xp[k] / 80))); }
   speedOf(b: Building) { return levelSpeed(b.level) * (b.hp < 40 ? 0.6 : 1); }
 
@@ -337,11 +357,16 @@ export class Sim {
 
   // ------------------------------------------------------------ ordens
   order(c: Colonist, t: Omit<Task, 'phase' | 't'>, append = false) {
-    if (c.down > 0) return;
+    if (c.down > 0 || !this.canDo(c, t.kind)) return;
     const task: Task = { ...t, phase: 0, t: 0, order: true };
     if (append) { c.queue.push(task); return; }
     c.queue = [task];
     if (c.task) this.drop(c);
+  }
+  /** Crianças só brincam; adolescentes fazem o que é leve; adultos fazem tudo. */
+  canDo(c: Colonist, k: Task['kind']): boolean {
+    const st = stage(c); if (st === 'adult' || k === 'care' || k === 'vaccine') return true;
+    return st === 'teen' && ['move', 'gather', 'haul', 'collect', 'operate', 'plant', 'deposit', 'stroll'].includes(k);
   }
   /** Interrompe a tarefa atual. O que estiver nas mãos é levado ao depósito antes da próxima. */
   drop(c: Colonist) { c.task = null; c.path = undefined; c.pathKey = undefined; }
@@ -358,7 +383,7 @@ export class Sim {
   /** Falas únicas disparadas por um acontecimento. */
   once(key: string) {
     if (this.s.seen.includes(key)) return; this.s.seen.push(key);
-    const c = this.def.chatter.find((x) => x.when === key); if (c) this.say(c.lines);
+    const c = this.def.chatter.find((x) => x.when === key) ?? COMMON.find((x) => x.when === key); if (c) this.say(c.lines);
   }
   worldPos(d: V3, up = 0): V3 { const h = R + this.planet.heightAt(d) + up; return { x: d.x * h, y: d.y * h, z: d.z * h }; }
   frame = frame;

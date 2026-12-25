@@ -12,6 +12,20 @@ export class Nav {
     this.g = new Float32Array(n); this.from = new Int32Array(n); this.stamp = new Uint32Array(n); this.closed = new Uint32Array(n);
     this.hk = new Float32Array(n * 2); this.hv = new Int32Array(n * 2);
   }
+  /** Água (0 seco, 1 raso, 2 fundo) e região ligada por terra, refeitos quando a água ou as construções mudam. */
+  private wet: Uint8Array | null = null; private zone: Int32Array | null = null; private fill = -9; private ver = -1;
+  private open(c: number) { return !this.planet.steep[c] && !this.planet.obst[c] && this.wet![c] < 2; }
+  private refresh(fill: number, ver: number) {
+    if (this.wet && Math.abs(fill - this.fill) < 0.002 && ver === this.ver) return;
+    const P = this.planet, n = P.grid.count, wet = (this.wet ??= new Uint8Array(n)), zone = (this.zone ??= new Int32Array(n));
+    if (Math.abs(fill - this.fill) >= 0.002) { this.fill = fill; for (let c = 0; c < n; c++) { const d = P.wHigh[c] <= P.h[c] ? 0 : P.depth(c, fill); wet[c] = d >= 0.75 ? 2 : d > 0.05 ? 1 : 0; } }
+    this.ver = ver; zone.fill(0); const q = this.from, nbr = P.grid.nbr; let id = 0;
+    for (let i = 0; i < n; i++) {
+      if (zone[i] || !this.open(i)) continue;
+      let head = 0, tail = 0; q[tail++] = i; zone[i] = ++id;
+      while (head < tail) { const c = q[head++]; for (let k = 0; k < 6; k++) { const m = nbr[c * 6 + k]; if (m >= 0 && !zone[m] && this.open(m)) { zone[m] = id; q[tail++] = m; } } }
+    }
+  }
   private push(k: number, v: number) {
     let i = this.hn++; const K = this.hk, V = this.hv;
     while (i > 0) { const p = (i - 1) >> 1; if (K[p] <= k) break; K[i] = K[p]; V[i] = V[p]; i = p; }
@@ -32,11 +46,15 @@ export class Nav {
   }
 
   /** Caminho de `a` até ficar a no máximo `reach` unidades de `b`. Devolve pontos, ou null se não houver rota. */
-  find(a: V3, b: V3, reach: number, fill: number): V3[] | null {
+  find(a: V3, b: V3, reach: number, fill: number, ver = 0): V3[] | null {
     const P = this.planet, grid = P.grid, pos = grid.pos;
     if (angle(a, b) * R <= reach) return [];
     let start = grid.cellAt(a);
-    if (!P.passable(start, fill)) { const f = this.freeNear(a, fill); if (f < 0) return null; start = f; }
+    this.refresh(fill, ver);
+    if (!this.open(start)) { const f = grid.within(a, 14 / R).find((c) => this.open(c)); if (f === undefined) return null; start = f; }
+    // Sem ligação por terra, nem procura. Com caminho livre e seco à vista, vai direto.
+    const z = this.zone![start], hit = this.zone![grid.cellAt(b)] === z || grid.within(b, (reach + 0.6) / R).some((c) => this.zone![c] === z); if (!hit) return null;
+    const L = angle(a, b) * R; if (L < 70) { const stop = slerp(a, b, Math.max(0, (L - reach * 0.96) / L)); if (this.open(grid.cellAt(stop)) && this.clear(a, stop, true)) return [stop]; }
     const g = ++this.gen; this.hn = 0;
     this.g[start] = 0; this.stamp[start] = g; this.from[start] = -1;
     const hDist = (c: number) => { const dx = pos[c * 3] - b.x, dy = pos[c * 3 + 1] - b.y, dz = pos[c * 3 + 2] - b.z; return Math.sqrt(dx * dx + dy * dy + dz * dz) * R; };
@@ -49,9 +67,9 @@ export class Nav {
       if (hDist(c) <= reach) { end = c; break; }
       for (let k = 0; k < 6; k++) {
         const n = grid.nbr[c * 6 + k];
-        if (n < 0 || this.closed[n] === g || !P.passable(n, fill)) continue;
+        if (n < 0 || this.closed[n] === g || !this.open(n)) continue;
         const dx = pos[c * 3] - pos[n * 3], dy = pos[c * 3 + 1] - pos[n * 3 + 1], dz = pos[c * 3 + 2] - pos[n * 3 + 2];
-        const wet = P.depth(n, fill) > 0.05 ? 1.8 : 1;
+        const wet = this.wet![n] ? 1.8 : 1;
         const w = this.g[c] + Math.sqrt(dx * dx + dy * dy + dz * dz) * R * wet + Math.abs(P.h[n] - P.h[c]) * 0.8;
         if (this.stamp[n] === g && w >= this.g[n]) continue;
         this.stamp[n] = g; this.g[n] = w; this.from[n] = c;
@@ -67,16 +85,16 @@ export class Nav {
     let cur = a, i = 0;
     while (i < pts.length - 1) {
       let j = Math.min(pts.length - 1, i + 28);
-      while (j > i + 1 && !this.clear(cur, pts[j], fill)) j = i + Math.max(1, Math.floor((j - i) * 0.6));
+      while (j > i + 1 && !this.clear(cur, pts[j])) j = i + Math.max(1, Math.floor((j - i) * 0.6));
       if (j <= i) j = i + 1;
       out.push(pts[j]); cur = pts[j]; i = j;
     }
     if (!out.length) out.push(pts[pts.length - 1]);
     return out;
   }
-  private clear(a: V3, b: V3, fill: number): boolean {
-    const L = angle(a, b) * R, n = Math.ceil(L / 0.7);
-    for (let i = 1; i < n; i++) if (!this.planet.passable(this.planet.grid.cellAt(slerp(a, b, i / n)), fill)) return false;
+  private clear(a: V3, b: V3, dry = false): boolean {
+    const L = angle(a, b) * R, n = Math.ceil(L / 0.7), g = this.planet.grid;
+    for (let i = 1; i < n; i++) { const c = g.cellAt(slerp(a, b, i / n)); if (!this.open(c) || (dry && this.wet![c])) return false; }
     return true;
   }
 }

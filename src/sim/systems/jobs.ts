@@ -7,6 +7,8 @@ import type { Sim } from '../sim';
 import type { Building, Colonist, JobCat, Task } from '../state';
 import { bufferCycles, canCycle, inputRoom, outputTotal, overLimit } from './production';
 import { labFor } from './research';
+import { studyTarget } from './health';
+import { stage } from './population';
 
 export const NODE_YIELD: Record<NodeType, ResId[]> = {
   tree: ['wood'], bush: ['fiber', 'fiber', 'fiber', 'seeds'], rock: ['stone'], sand: ['sand'], soil: ['soil'],
@@ -24,7 +26,7 @@ export const NODE_TIME: Record<NodeType, number> = {
 
 export const bagKg = (b: Bag) => (Object.entries(b) as [ResId, number][]).reduce((s, [r, n]) => s + n * RESOURCES[r].kg, 0);
 export const bagN = (b: Bag) => Object.values(b).reduce((s, n) => s + (n ?? 0), 0);
-export const carryKg = (sim: Sim) => 26 * sim.mult('carry');
+export const carryKg = (sim: Sim, c?: Colonist) => 26 * sim.mult('carry') * (c && stage(c) !== 'adult' ? 0.6 : 1);
 
 /** O que já está a caminho de uma construção, para ninguém levar em dobro. */
 export function incoming(sim: Sim, id: number, except?: object): Bag {
@@ -82,25 +84,40 @@ export function wants(sim: Sim, b: Building, except?: object): Bag {
   return out;
 }
 
+const RAW = new Set<ResId>(Object.values(NODE_YIELD).flat());
+/** Metas do jogador somadas ao que as obras em andamento pedem e só se consegue coletando. */
+export function demand(sim: Sim): Bag {
+  const out: Bag = { ...sim.s.targets }, sites: Bag = {};
+  for (const b of sim.s.buildings) if (b.state === 'site' || b.up) for (const [r, n] of Object.entries(siteMissing(sim, b)) as [ResId, number][]) if (RAW.has(r)) sites[r] = (sites[r] ?? 0) + n;
+  for (const r of Object.keys(sites) as ResId[]) out[r] = Math.max(out[r] ?? 0, Math.min(sites[r]!, sim.capOf(r)));
+  return out;
+}
+
+/** O que um adolescente já ajuda a fazer. */
+const LIGHT = new Set<JobCat>(['haul', 'gather', 'farm']);
+/** Gente demais na mesma obra só atrapalha. */
+const CREW = 5;
 interface Cand { task: Task; cat: JobCat; score: number }
 
 /** Escolhe a próxima tarefa automática de um colono, por prioridade e distância. */
 export function pickJob(sim: Sim, c: Colonist): Task | null {
-  const s = sim.s, kg = carryKg(sim);
+  const s = sim.s, kg = carryKg(sim, c);
   let best: Cand | null = null;
   const T = (kind: Task['kind'], x: Partial<Task>): Task => ({ kind, phase: 0, t: 0, ...x });
   const offer = (cat: JobCat, d: { x: number; y: number; z: number }, make: () => Task | null, bonus = 0) => {
-    const p = c.prio[cat]; if (!p) return;
+    const p = c.prio[cat]; if (!p || (teen && !LIGHT.has(cat))) return;
     const score = p * 100 + bonus - Math.min(90, angle(c.pos, d) * R * 0.6);
     if (best && score <= best.score) return;
     const task = make(); if (task) best = { task, cat, score };
   };
-  const other = s.colonists.find((x) => x !== c);
-  const taken = (kind: Task['kind'], key: number) => other?.task?.kind === kind && (other.task.b === key || other.task.node === key);
+  // Quem já está em cada tarefa: ninguém disputa a mesma bancada nem a mesma jazida.
+  const busy = new Map<string, number>(), at = (kind: string, key: number | undefined) => { if (key !== undefined) busy.set(kind + key, (busy.get(kind + key) ?? 0) + 1); };
+  for (const x of s.colonists) if (x !== c && x.task) at(x.task.kind, x.task.b ?? x.task.node);
+  const taken = (kind: Task['kind'], key: number) => (busy.get(kind + key) ?? 0) > 0, teen = stage(c) === 'teen';
 
   for (const b of s.buildings) {
     const def = BUILDINGS[b.type];
-    if (b.state === 'site' || b.up) {
+    if ((b.state === 'site' || b.up) && (busy.get('build' + b.id) ?? 0) < CREW) {
       offer('build', b.dir, () => {
         if (siteReady(b)) return T('build', { b: b.id });
         const bag = pack(sim, siteMissing(sim, b), kg);
@@ -118,7 +135,7 @@ export function pickJob(sim: Sim, c: Colonist): Task | null {
       // Não leva migalhas: só vale a viagem se completar ao menos um ciclo ou for combustível.
       if (rc && bagN(bag) && !def.fuel) { const ok = (Object.entries(bag) as [ResId, number][]).some(([r, n]) => n >= (rc.in[r] ?? 1) || (b.in[r] ?? 0) + n >= (rc.in[r] ?? 1)); if (!ok) return null; }
       return bagN(bag) ? T('haul', { b: b.id, bag }) : null;
-    }, (def.fuel ? 40 : 0) + (b.prio - 2) * 25 + (b.status === 'noInput' ? 15 : 0));
+    }, (def.fuel ? 40 : 0) + (b.prio - 2) * 25 + (b.status === 'noInput' ? 40 : 0));
     // Retirar produção
     const outN = outputTotal(b);
     if (outN >= 1 && !taken('collect', b.id) && !s.drones.some((d) => d.job?.kind === 'collect' && d.job.b === b.id)) {
@@ -131,14 +148,15 @@ export function pickJob(sim: Sim, c: Colonist): Task | null {
     const rc = b.recipe ? RECIPES[b.recipe] : null;
     if (rc?.manual && !b.paused && !taken('operate', b.id)) {
       if (b.type === 'field') { if (b.stage === 'ready' || (b.stage === 'empty' && canCycle(sim, b))) offer('farm', b.dir, () => T('operate', { b: b.id }), b.stage === 'ready' ? 40 : 25); }
-      else if ((canCycle(sim, b) || b.busy) && !overLimit(sim, b)) offer('craft', b.dir, () => T('operate', { b: b.id }));
+      else if ((canCycle(sim, b) || b.busy) && !overLimit(sim, b)) offer(b.type === 'medlab' ? 'health' : 'craft', b.dir, () => T('operate', { b: b.id }));
     }
+    if (b.type === 'medlab' && !b.paused && b.hp > 0 && !taken('study', b.id) && studyTarget(sim)) offer('health', b.dir, () => T('study', { b: b.id }), 25);
     if (def.research && !taken('research', b.id) && labFor(sim, b)) offer('research', b.dir, () => T('research', { b: b.id }), def.id === 'lab' ? 10 : 0);
   }
   // Coleta marcada e metas de estoque
   if (c.prio.gather) {
-    const need = new Set<ResId>(); let urge = 0;
-    for (const [r, n] of Object.entries(s.targets) as [ResId, number][]) if (n > 0 && s.stock[r] < n) { need.add(r); urge = Math.max(urge, 1 - s.stock[r] / n); }
+    const need = new Set<ResId>(), goal = demand(sim); let urge = 0;
+    for (const [r, n] of Object.entries(goal) as [ResId, number][]) if (n > 0 && s.stock[r] < n) { need.add(r); urge = Math.max(urge, 1 - s.stock[r] / n); }
     let bi = -1, bs = -1e9;
     s.nodes.forEach((n, i) => {
       if (n.amount <= 0) return;
@@ -147,11 +165,11 @@ export function pickJob(sim: Sim, c: Colonist): Task | null {
       if (!want || !main.some((r) => s.stock[r] < sim.capOf(r))) return;
       const d = angle(n.dir, c.pos) * R; if (!n.marked && d > 150) return;
       // Entre as metas, primeiro o que está mais em falta.
-      const lack = Math.max(0, ...main.map((r) => (need.has(r) ? 1 - s.stock[r] / s.targets[r]! : 0)));
-      const q = want * 40 + lack * 45 - d + (other?.task?.kind === 'gather' && other.task.node === i ? -12 : 0);
+      const lack = Math.max(0, ...main.map((r) => (need.has(r) ? 1 - s.stock[r] / goal[r]! : 0)));
+      const q = want * 40 + lack * 45 - d + -12 * Math.min(4, busy.get('gather' + i) ?? 0);
       if (q > bs) { bs = q; bi = i; }
     });
-    if (bi >= 0) offer('gather', s.nodes[bi].dir, () => T('gather', { node: bi }), s.nodes[bi].marked ? 30 : urge * 45);
+    if (bi >= 0) offer('gather', s.nodes[bi].dir, () => T('gather', { node: bi }), s.nodes[bi].marked ? 30 : urge * 35);
   }
   return best ? (best as Cand).task : null;
 }

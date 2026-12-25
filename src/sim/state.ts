@@ -2,18 +2,22 @@ import type { V3 } from '../core/math';
 import type { Bag, ResId } from '../data/resources';
 import type { BId } from '../data/buildings';
 import type { CampaignId, EventId, Line } from '../data/campaigns/types';
+import type { Look } from '../data/people';
+import type { Wild, WildId } from '../data/wild';
 
-export type JobCat = 'build' | 'haul' | 'craft' | 'research' | 'farm' | 'gather' | 'repair';
+export type JobCat = 'build' | 'haul' | 'craft' | 'research' | 'farm' | 'gather' | 'repair' | 'health';
 export const JOB_NAMES: Record<JobCat, string> = {
-  build: 'Construir', haul: 'Transportar', craft: 'Operar oficina', research: 'Pesquisar', farm: 'Cultivar', gather: 'Coletar', repair: 'Reparar',
+  build: 'Construir', haul: 'Transportar', craft: 'Operar oficina', research: 'Pesquisar', farm: 'Cultivar', gather: 'Coletar', repair: 'Reparar', health: 'Cuidar da saúde',
 };
-export type TaskKind = 'move' | 'gather' | 'build' | 'haul' | 'collect' | 'operate' | 'research' | 'repair' | 'explore' | 'plant' | 'care' | 'deposit';
+export type TaskKind = 'move' | 'gather' | 'build' | 'haul' | 'collect' | 'operate' | 'research' | 'repair' | 'explore' | 'plant' | 'care' | 'deposit' | 'study' | 'vaccine' | 'play' | 'pickup' | 'stroll';
 
 export interface Task {
   kind: TaskKind;
   /** Construção, jazida ou local alvo (id numérico) ou ponto de interesse (texto). */
   b?: number; node?: number; poi?: string; dir?: V3;
   bag?: Bag;
+  /** Duração e jeito de brincar. */
+  dur?: number; how?: Colonist['anim'];
   phase: number; t: number;
   /** Ordem direta do jogador: tem precedência e repete até o fim. */
   order?: boolean;
@@ -24,8 +28,20 @@ export type SkillKey = 'build' | 'craft' | 'gather' | 'research' | 'farm';
 export const SKILL_NAMES: Record<SkillKey, string> = { build: 'Construção', craft: 'Engenharia', gather: 'Coleta', research: 'Pesquisa', farm: 'Biologia' };
 
 export interface Colonist {
-  id: 'alex' | 'maya'; name: string; role: string;
+  id: string; name: string; role: string;
   pos: V3; fwd: V3;
+  look: Look;
+  /** Aptidão natural por habilidade; os filhos herdam a média dos pais. */
+  apt: Record<SkillKey, number>;
+  /** Segundos de crescimento, até GROW (vida adulta). */
+  grow: number;
+  /** Quem nasceu aqui guarda os pais; `partner` é o par com quem forma família. */
+  parents?: [string, string]; partner?: string; restUntil?: number;
+  sick: { id: string; t: number; dur: number } | null;
+  /** Imunidade permanente: por vacina ou de nascença. */
+  immune: Record<string, 'vac' | 'born'>;
+  /** Defesa passageira de quem já teve a doença: vale até este instante. */
+  resist: Record<string, number>;
   needs: Record<NeedKey, number>;
   health: number;
   inv: Bag;
@@ -33,7 +49,7 @@ export interface Colonist {
   prio: Record<JobCat, number>;
   xp: Record<SkillKey, number>;
   /** Animação corrente, lida pelo visual. */
-  anim: 'idle' | 'walk' | 'chop' | 'mine' | 'dig' | 'build' | 'work' | 'plant' | 'carry' | 'rest' | 'down' | 'inspect';
+  anim: 'idle' | 'walk' | 'chop' | 'mine' | 'dig' | 'build' | 'work' | 'plant' | 'carry' | 'rest' | 'down' | 'inspect' | 'jump' | 'ball' | 'sit' | 'crawl' | 'pick' | 'wave';
   inside: number;
   down: number;
   idle: number;
@@ -67,7 +83,8 @@ export interface Drone { id: number; hub: number; pos: V3; alt: number; job: { k
 export interface NodeS { type: import('../data/campaigns/types').NodeType; dir: V3; cell: number; amount: number; max: number; marked: boolean; k: number }
 export interface EnvState { temp: number; air: number; o2: number; press: number; mag: number; waterQ: number; hydro: number; soil: number; bio: number; rad: number; veg: number; cool: number }
 export interface ActiveEvent { id: EventId; t: number; dur: number; warn: number; dir?: V3; hit?: number }
-export interface Scene { poi: string; step: number; who: 'alex' | 'maya'; result?: { text: string; gain?: Bag; hurt?: number } }
+export interface DiseaseS { seen: boolean; study: number; doses: number; cases: number }
+export interface Scene { poi: string; step: number; who: string; result?: { text: string; gain?: Bag; hurt?: number } }
 export type PoiState = 'hidden' | 'signal' | 'known' | 'done';
 export interface LogEntry { poi: string; place: string; title: string; author: string; text: string; t: number }
 
@@ -90,6 +107,12 @@ export interface GameState {
   logs: LogEntry[];
   mission: number; missionDone: boolean; goals: number[]; missionT: number;
   species: Record<string, number>;
+  /** Fauna e flores que voltam por conta própria. */
+  wild: Wild;
+  pop: { arrivals: { id: string; eta: number; dir: V3 | null }[]; expecting: { a: string; b: string; t: number }[]; born: number; auto: boolean };
+  health: { dis: Record<string, DiseaseS>; next: number; auto: boolean; focus: string | null };
+  /** Passo do tutorial inicial; -1 = concluído ou dispensado. */
+  tutorial: number;
   events: { active: ActiveEvent[]; next: number };
   seen: string[];
   stats: {
@@ -122,6 +145,12 @@ export interface SimEvents {
   event: { e: ActiveEvent; phase: 'warn' | 'start' | 'end' };
   strike: { dir: V3; kind: 'lightning' | 'meteor'; blocked: boolean };
   species: { id: string };
+  wild: { id: WildId };
+  /** Cápsula de reforço a caminho do solo: o visual anima a descida. */
+  landing: { id: string; dir: V3; secs: number };
+  person: { id: string; how: 'arrived' | 'born' | 'grown' };
+  sick: { id: string; disease: string };
+  studied: { disease: string };
   coreOn: { dir: V3 };
   ended: object;
   cycle: { b: Building };

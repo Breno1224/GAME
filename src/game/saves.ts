@@ -24,7 +24,7 @@ export function deleteGame(c: CampaignId, slot: string) { storage.del(`save:${c}
 export function listSaves(c: CampaignId): SlotInfo[] {
   return storage.keys().filter((k) => k.startsWith(`info:${c}:`)).map((k) => { try { return JSON.parse(storage.get(k)!) as SlotInfo; } catch { return null; } }).filter((x): x is SlotInfo => !!x).sort((a, b) => b.at - a.at);
 }
-export interface Settings { music: number; sfx: number; voice: boolean; shadows: boolean; effects: number; vegetation: number; resolution: number; bloom: boolean; pan: number; diag: boolean; seenHelp: boolean }
-const DEF: Settings = { music: 0.5, sfx: 0.7, voice: false, shadows: true, effects: 1, vegetation: 1, resolution: 1, bloom: true, pan: 1, diag: false, seenHelp: false };
+export interface Settings { music: number; sfx: number; voice: boolean; shadows: boolean; effects: number; vegetation: number; resolution: number; bloom: boolean; pan: number; diag: boolean; seenHelp: boolean; /** O guia inicial já foi concluído ou dispensado neste navegador. */ guided: boolean }
+const DEF: Settings = { music: 0.5, sfx: 0.7, voice: false, shadows: true, effects: 1, vegetation: 1, resolution: 1, bloom: true, pan: 1, diag: false, seenHelp: false, guided: false };
 export const settings: Settings = (() => { try { return { ...DEF, ...JSON.parse(storage.get('settings') ?? '{}') }; } catch { return { ...DEF }; } })();
 export const saveSettings = () => storage.set('settings', JSON.stringify(settings));

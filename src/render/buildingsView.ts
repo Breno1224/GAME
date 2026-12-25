@@ -24,7 +24,7 @@ const cropKit = () => { const k = new Kit(); for (let i = 0; i < 5; i++) { const
 export class BuildingsView {
   readonly group = new THREE.Group();
   readonly views = new Map<number, View>();
-  private on = modelMaterial(); private off = modelMaterial();
+  readonly on = modelMaterial(); private off = modelMaterial();
   private links = new Map<number, { l: Link; o: THREE.Group; line: THREE.Vector3[]; len: number }>();
   private beltMat: THREE.ShaderMaterial; private pipeMat: ModelMat;
   private items: THREE.InstancedMesh; private cables: THREE.LineSegments; private cableKey = '';

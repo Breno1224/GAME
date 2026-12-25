@@ -1,4 +1,5 @@
 import type { Bag, ResId } from './resources';
+import { DISEASES } from './diseases';
 
 export type EnvKey = 'temp' | 'air' | 'o2' | 'press' | 'mag' | 'waterQ' | 'hydro' | 'soil' | 'bio' | 'rad';
 /** Efeito por minuto de operação plena, em pontos do indicador. `cool` é capacidade de regulação térmica. */
@@ -17,6 +18,8 @@ export interface Recipe {
   /** Estágio máximo de vegetação plantado por este ciclo. */
   veg?: number;
   minHydro?: number;
+  /** Produz doses de vacina contra esta doença, depois de estudada. */
+  vaccine?: string; doses?: number;
 }
 
 export type BCat = 'basicas' | 'industriais' | 'ambientais' | 'avancadas' | 'logistica';
@@ -25,7 +28,7 @@ export const BCAT_NAMES: Record<BCat, string> = {
 };
 
 export type BId =
-  | 'capsule' | 'shelter' | 'depot' | 'workshop' | 'collector' | 'field' | 'generator' | 'lab'
+  | 'capsule' | 'shelter' | 'home' | 'medlab' | 'depot' | 'workshop' | 'collector' | 'field' | 'generator' | 'lab'
   | 'sawmill' | 'drill' | 'smelter' | 'factory' | 'refinery' | 'batteryPlant' | 'powerPlant'
   | 'purifier' | 'airPurifier' | 'o2gen' | 'soilStation' | 'composter' | 'greenhouse' | 'reforest' | 'tempControl' | 'carbon' | 'condenser' | 'tank'
   | 'magGen' | 'atmoCore' | 'terraTower' | 'fusion' | 'climate' | 'bioCenter' | 'planetCore'
@@ -54,6 +57,10 @@ export interface BDef {
   shield?: number;
   cooling?: number;
   drones?: number;
+  /** Camas: limitam quantas pessoas a colônia recebe. */
+  beds?: number;
+  /** Lugar onde a equipe descansa e se trata; o valor é o ritmo de recuperação. */
+  rest?: number;
   research?: number;
   maxLevel?: number;
   unique?: boolean;
@@ -65,9 +72,14 @@ const R = (id: string, name: string, time: number, inp: Bag, out: Bag, extra: Pa
 
 const list: BDef[] = [
   { id: 'capsule', name: 'Cápsula de pouso', cat: 'basicas', noBuild: true, unique: true, desc: 'O que restou da viagem. Armazena, abriga em emergência e gera um fio de energia.',
-    cost: {}, time: 1, radius: 3.1, height: 4.4, cap: 120, capFluid: 60, gen: 4, genKind: 'steady', storeKJ: 300, maxLevel: 1 },
+    cost: {}, time: 1, radius: 3.1, height: 4.4, cap: 120, capFluid: 60, gen: 4, genKind: 'steady', storeKJ: 300, maxLevel: 1, beds: 2, rest: 0.5 },
   { id: 'shelter', name: 'Abrigo', cat: 'basicas', desc: 'Dormir, comer, beber e escapar do calor. A equipe se recupera duas vezes mais rápido que na cápsula.',
-    cost: { wood: 30, stone: 20, fiber: 10 }, time: 26, radius: 3, height: 3, maxLevel: 3 },
+    cost: { wood: 30, stone: 20, fiber: 10 }, time: 26, radius: 3, height: 3, maxLevel: 3, beds: 4, rest: 1 },
+  { id: 'home', name: 'Moradia familiar', cat: 'basicas', desc: 'Casa de verdade, com quintal. Cada uma dá lugar para mais oito pessoas na colônia.',
+    cost: { planks: 20, bricks: 14, fiber: 10, glass: 3 }, time: 34, radius: 3.5, height: 4.4, maxLevel: 3, beds: 8, rest: 1.15, hint: 'Melhorar a casa aumenta as camas.' },
+  { id: 'medlab', name: 'Laboratório médico', cat: 'basicas', desc: 'Estuda as doenças que aparecem, produz vacinas e trata doentes três vezes mais rápido.',
+    cost: { planks: 14, bricks: 10, glass: 6, fiber: 8 }, time: 34, radius: 3.3, height: 4.2, use: 4, staff: 1, rest: 1.2, maxLevel: 3, hint: 'Uma doença só pode ser estudada depois do primeiro caso.',
+    recipes: DISEASES.map((d) => R('vx_' + d.id, `Vacina: ${d.name}`, 16, { water: 2, food: 1, glass: 1 }, {}, { manual: true, vaccine: d.id, doses: 3 })) },
   { id: 'depot', name: 'Depósito', cat: 'basicas', desc: 'Amplia o armazenamento e encurta o caminho dos carregamentos.',
     cost: { wood: 24, stone: 12 }, time: 18, radius: 3, height: 3.2, cap: 150, capFluid: 20, maxLevel: 3 },
   { id: 'workshop', name: 'Oficina', cat: 'basicas', desc: 'Bancada manual: tábuas, placas, peças. Também desenvolve pesquisas de nível 1 e 2.',

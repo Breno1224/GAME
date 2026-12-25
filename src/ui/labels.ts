@@ -3,6 +3,9 @@ import { BUILDINGS } from '../data/buildings';
 import { RESOURCES } from '../data/resources';
 import { STATUS } from './text';
 import type { V3 } from '../core/math';
+import { DISEASE } from '../data/diseases';
+import { GROW } from '../data/people';
+import { tutorTarget } from '../game/tutorial';
 
 /** Rótulos que seguem o mundo. DOM direto, reciclado, atualizado a cada quadro sem passar pela interface. */
 export class Labels {
@@ -16,7 +19,14 @@ export class Labels {
   update() {
     const g = this.g, s = g.sim.s, d = g.world.rig.dist, now = performance.now(); this.used.clear(); const cine = !!g.intro || (!!g.ending && !g.ending.closed);
     if (!cine) {
-      for (const c of s.colonists) { const sel = g.colonists.has(c.id), low = Math.min(...Object.values(c.needs)); if (d < 150 || sel) this.put('c' + c.id, `lb who ${c.id} ${sel ? 'sel' : ''}`, `<b>${c.name}</b>${c.down > 0 ? '<i class="bad">inconsciente</i>' : low < 16 ? '<i class="bad">!</i>' : ''}`, c.pos, 2.9, d > 110 ? 0.85 : 1); }
+// Com muita gente, só aparecem os nomes de quem está perto do centro da vista; alertas aparecem sempre.
+      const many = s.colonists.length > 8, t = g.world.rig.target, near = many && d < 60 ? new Set([...s.colonists].filter((c) => c.inside <= 0).sort((a, b) => b.pos.x * t.x + b.pos.y * t.y + b.pos.z * t.z - (a.pos.x * t.x + a.pos.y * t.y + a.pos.z * t.z)).slice(0, 9).map((c) => c.id)) : null;
+      for (const c of s.colonists) {
+        const sel = g.colonists.has(c.id), low = Math.min(...Object.values(c.needs)), alert = c.down > 0 ? '<i class="bad">inconsciente</i>' : c.sick ? `<i class="sick" style="background:${DISEASE[c.sick.id].color}">+</i>` : low < 16 ? '<i class="bad">!</i>' : '';
+        const name = sel || (many ? near?.has(c.id) : d < 150); if (!name && !(alert && d < 150)) continue; const kid = c.grow < GROW;
+        this.put('c' + c.id, `lb who ${sel ? 'sel' : ''} ${kid ? 'kid' : ''}`, `${name ? `<b style="--c:${c.look.trim}">${c.name}</b>` : ''}${alert}`, c.pos, 0.55 + 2.3 * (kid ? 0.35 + 0.65 * (c.grow / GROW) : 1), d > 110 ? 0.85 : 1);
+      }
+      const hint = tutorTarget(g); if (hint) this.put('guide', 'lb hint', `<b>${hint.text}</b>`, hint.dir, 1.6);
       if (d < 135) for (const b of s.buildings) {
         const def = BUILDINGS[b.type], st = STATUS[b.status], need = b.state === 'site' ? b : b.up;
         if (need) { const keys = Object.entries(need.cost), n = keys.reduce((a, [, x]) => a + x!, 0), got = Object.values(need.got).reduce((a, x) => a + (x ?? 0), 0), full = got >= n; this.put('b' + b.id, 'lb site', `<span class="pbar"><i style="width:${((full ? need.progress : got / Math.max(1, n)) * 100).toFixed(0)}%" class="${full ? 'w' : ''}"></i></span><small>${full ? 'obra' : 'materiais'} ${full ? Math.round(need.progress * 100) + '%' : `${got}/${n}`}</small>`, b.dir, def.height + 0.8); }
