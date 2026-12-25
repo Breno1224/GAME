@@ -8,6 +8,7 @@ import { DISEASE } from '../../data/diseases';
 import { sfx } from './seasons';
 import { ash, stationAt } from './volcano';
 import { addRobot, robotCap } from './robots';
+import { hiveRate, pollination } from './hives';
 
 /** Ciclos guardados na entrada: uns dois minutos e meio de trabalho, para o carregador não viver na estrada. */
 export const bufferCycles = (b: Building) => (b.type === 'planetCore' || b.type === 'bioCenter' || b.type === 'robotBay' ? 1 : b.recipe ? Math.min(10, Math.max(4, Math.ceil(150 / RECIPES[b.recipe].time))) : 4);
@@ -26,7 +27,7 @@ export function overLimit(sim: Sim, b: Building): boolean {
   return outs.length > 0 && sim.s.stock[outs[0]] >= b.limit; // o primeiro produto é o principal
 }
 /** Limites iniciais: a colônia não gasta tudo em um item só. O jogador muda no painel da máquina. */
-export const DEFAULT_LIMIT: Partial<Record<Building['type'], number>> = { workshop: 30, sawmill: 60, drill: 90, smelter: 50, factory: 40, refinery: 40, batteryPlant: 24, field: 90, greenhouse: 110, composter: 40 };
+export const DEFAULT_LIMIT: Partial<Record<Building['type'], number>> = { workshop: 30, sawmill: 60, drill: 90, smelter: 50, factory: 40, refinery: 40, batteryPlant: 24, field: 90, greenhouse: 110, composter: 40, hive: 60 };
 export function drillOut(sim: Sim, b: Building): ResId[] { const n = b.node !== undefined && b.node >= 0 ? sim.s.nodes[b.node] : null; return n && n.amount > 0 ? [NODE_YIELD[n.type][0]] : []; }
 export const canCycle = (sim: Sim, b: Building): boolean => {
   if (!b.recipe) return false;
@@ -85,7 +86,8 @@ export function endCycle(sim: Sim, b: Building) {
     if (n && n.amount > 0) { n.amount--; put(NODE_YIELD[n.type][0], 1); if (n.amount <= 0) sim.nodeGone(b.node!); }
   } else for (const [r, n] of Object.entries(rc.out) as [ResId, number][]) {
     let k = n;
-    if (b.type === 'field') k = Math.max(1, Math.round(n * sim.mult('crop') * (r === 'food' ? sfx(sim, 'yield') : 1) * (1 + 0.15 * sim.s.wild.insect) * (0.8 + 0.7 * Math.min(1, sim.s.env.soil / 60)) * levelSpeed(b.level)));
+    if (b.type === 'field') k = Math.max(1, Math.round(n * sim.mult('crop') * (r === 'food' ? sfx(sim, 'yield') : 1) * (1 + 0.15 * sim.s.wild.insect) * (0.8 + 0.7 * Math.min(1, sim.s.env.soil / 60)) * levelSpeed(b.level) * pollination(sim, b)));
+    else if (b.type === 'greenhouse') { const q = n * pollination(sim, b); k = Math.floor(q) + (q % 1 > 0 && sim.rng.chance(q % 1) ? 1 : 0); }
     put(r, k);
   }
   if (rc.vaccine) { sim.s.health.dis[rc.vaccine].doses += rc.doses ?? 1; sim.toast('info', `${rc.doses} doses prontas: ${DISEASE[rc.vaccine].name}`, b.dir, 'cross'); }
@@ -108,8 +110,8 @@ export function updateProduction(sim: Sim, dt: number) {
       continue;
     }
     if (!wantsToRun(sim, b)) { b.run = 0; continue; }
-    const pw = def.use ? b.pw : 1;
-    if (pw < 0.05) { b.status = 'noPower'; b.run = 0; continue; }
+    const pw = def.use ? b.pw : b.type === 'hive' ? hiveRate(sim, b) : 1;
+    if (pw < 0.05) { b.status = def.use ? 'noPower' : 'idle'; b.run = 0; continue; }
     if (!b.busy && rc.robot && overLimit(sim, b)) { b.status = 'done'; b.run = pw; continue; } // só recarregando
     if (!b.busy) startCycle(b);
     b.status = 'ok'; b.run = pw;

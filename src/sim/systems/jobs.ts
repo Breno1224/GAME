@@ -9,6 +9,7 @@ import { bufferCycles, canCycle, inputRoom, outputTotal, overLimit } from './pro
 import { labFor } from './research';
 import { studyTarget } from './health';
 import { stage } from './population';
+import { autoKeep } from './auto';
 
 export const NODE_YIELD: Record<NodeType, ResId[]> = {
   tree: ['wood'], bush: ['fiber', 'fiber', 'fiber', 'seeds'], rock: ['stone'], sand: ['sand'], soil: ['soil'],
@@ -90,9 +91,10 @@ export function wants(sim: Sim, b: Building, except?: object): Bag {
 }
 
 const RAW = new Set<ResId>(Object.values(NODE_YIELD).flat());
-/** Metas do jogador somadas ao que as obras em andamento pedem e só se consegue coletando. */
+/** Metas do jogador e da coleta automática, somadas ao que as obras em andamento pedem e só se consegue coletando. */
 export function demand(sim: Sim): Bag {
-  const out: Bag = { ...sim.s.targets }, sites: Bag = {};
+  const out: Bag = { ...sim.s.targets }, sites: Bag = {}, auto = autoKeep(sim);
+  for (const r of Object.keys(auto) as ResId[]) out[r] = Math.max(out[r] ?? 0, auto[r]!);
   for (const b of sim.s.buildings) if (b.state === 'site' || b.up) for (const [r, n] of Object.entries(siteMissing(sim, b)) as [ResId, number][]) if (RAW.has(r)) sites[r] = (sites[r] ?? 0) + n;
   for (const r of Object.keys(sites) as ResId[]) out[r] = Math.max(out[r] ?? 0, Math.min(sites[r]!, sim.capOf(r)));
   return out;
@@ -143,7 +145,7 @@ export function pickJob(sim: Sim, c: Colonist): Task | null {
     }, (def.fuel ? 40 : 0) + (b.prio - 2) * 25 + (b.status === 'noInput' ? 40 : 0));
     // Retirar produção
     const outN = outputTotal(b);
-    if (outN >= 1 && !taken('collect', b.id) && !s.drones.some((d) => d.job?.kind === 'collect' && d.job.b === b.id)) {
+    if (outN >= 1 && b.type !== 'cableStation' && !taken('collect', b.id) && !s.drones.some((d) => d.job?.kind === 'collect' && d.job.b === b.id)) {
       const kinds = (Object.keys(b.out) as ResId[]).filter((r) => (b.out[r] ?? 0) >= 1 && !linked(sim, b, 'out', r) && s.stock[r] < sim.capOf(r));
       const n = kinds.reduce((q, r) => q + (b.out[r] ?? 0), 0);
       const low = kinds.some((r) => s.stock[r] < 6);

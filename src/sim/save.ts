@@ -21,6 +21,7 @@ export function serialize(sim: Sim): SaveData {
   const O = state.orbit;
   for (const c of [...state.colonists, ...state.robots, ...(O.station?.crew ?? []), ...(O.rocket?.aboard ?? []), ...O.pods.flatMap((p) => p.crew ?? [])]) { delete c.path; delete c.pathKey; }
   for (const b of state.boats) delete b.path;
+  for (const l of state.legends) delete l.path;
   return { v: 1, campaign: sim.s.campaign, savedAt: Date.now(), state, nodes: diff, explored: packBits(sim.explored) };
 }
 export function deserialize(d: SaveData): Sim {

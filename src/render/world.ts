@@ -25,13 +25,20 @@ import { Clouds } from './fx/clouds';
 import { VolcanoFx } from './fx/volcanoFx';
 import { OrbitView, type OrbRef } from './orbitView';
 import { IceCaps, PathsView, RobotsView, SeaView } from './lifeViews';
+import { BalloonView, CableView, FallsView } from './skyViews';
+import { LegendsView } from './legendsView';
+import { WindView } from './windView';
+import { flagMesh, paintFlag } from './flag';
+import { LEGEND, type LegendId } from '../data/legends';
+import { beast } from './models/legendModels';
+import { cableH, shapeOf } from '../sim/systems/cable';
 import { season } from '../sim/systems/seasons';
 import { SEASON } from '../data/seasons';
 import { surf } from './geo';
 import { BUILDINGS, type BId } from '../data/buildings';
 import type { V3 } from '../core/math';
 
-const c1v = new THREE.Vector3(), tmp = new THREE.Vector3(), c1 = new THREE.Color(), c2 = new THREE.Color();
+const up1 = new THREE.Vector3(), c1v = new THREE.Vector3(), tmp = new THREE.Vector3(), c1 = new THREE.Color(), c2 = new THREE.Color();
 let ground: ReturnType<typeof groundTextures> | null = null;
 
 export class World {
@@ -42,7 +49,7 @@ export class World {
   readonly sun = new THREE.DirectionalLight(0xffffff, 3);
   readonly hemi = new THREE.HemisphereLight(0xffffff, 0x886644, 1);
   readonly cells: CellTexture; readonly terrain: Terrain; readonly water: Water; readonly sky = new Sky(); readonly veg: Vegetation; readonly nodes: NodesView; readonly buildings: BuildingsView; readonly people: PeopleView; readonly pois: PoisView; readonly fauna: FaunaView; readonly fx: Effects; readonly ambient = new Ambient(); readonly clouds: Clouds;
-  readonly sea: SeaView; readonly robots: RobotsView; readonly paths: PathsView; readonly caps: IceCaps; readonly volcano: VolcanoFx; readonly orbit: OrbitView; private seaV = 0; private seasonFirst = true;
+  readonly sea: SeaView; readonly robots: RobotsView; readonly paths: PathsView; readonly caps: IceCaps; readonly volcano: VolcanoFx; readonly orbit: OrbitView; readonly falls: FallsView; readonly cable: CableView; readonly balloons: BalloonView; readonly legends: LegendsView; readonly wind: WindView; private seaV = 0; private seasonFirst = true;
   veil = 0; private modelMat = modelMaterial(); private flash = 0; private off: (() => void)[] = []; quality = { shadows: true, effects: 1 };
   private skyDead = new THREE.Color(); private skyAlive = new THREE.Color(); private limbDead = new THREE.Color(); private limbAlive = new THREE.Color();
   private envKey = ''; private pmrem: THREE.PMREMGenerator; private envScene = new THREE.Scene(); private envMat: THREE.ShaderMaterial; private envRT: THREE.WebGLRenderTarget | null = null;
@@ -58,9 +65,11 @@ export class World {
     this.skyDead.set(L.skyDead); this.skyAlive.set(L.skyAlive); this.limbDead.set(L.limbDead); this.limbAlive.set(L.limbAlive); U.uSunColor.value.set(L.sun);
     this.post = new Post(this.renderer);
     this.cells = new CellTexture(sim); this.terrain = new Terrain(sim); this.water = new Water(sim); this.veg = new Vegetation(sim); this.nodes = new NodesView(sim); this.buildings = new BuildingsView(sim); this.people = new PeopleView(sim, this.modelMat); this.pois = new PoisView(sim, this.modelMat, U.uTime); this.fauna = new FaunaView(sim); this.fx = new Effects(sim, this.buildings); this.clouds = new Clouds(sim.def.gen.seed); this.sea = new SeaView(sim, this.modelMat); this.robots = new RobotsView(sim, this.modelMat); this.paths = new PathsView(sim, this.modelMat); this.caps = new IceCaps(sim); this.volcano = new VolcanoFx(sim, this.fx); this.orbit = new OrbitView(sim, this.modelMat, this.fx);
+    paintFlag(sim.s.flag); this.off.push(sim.bus.on('flag', () => paintFlag(sim.s.flag)));
+    this.falls = new FallsView(sim, this.modelMat, this.water.uAmb); this.cable = new CableView(sim, this.modelMat); this.balloons = new BalloonView(sim, this.modelMat); this.legends = new LegendsView(sim); this.wind = new WindView(sim);
     this.scene.fog = new THREE.Fog(0xffffff, 60, 400);
     const s = this.sun; s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.06; s.shadow.radius = 3;
-    this.scene.add(this.sky.dome, this.sky.shell, this.terrain.group, this.water.group, this.veg.group, this.nodes.group, this.buildings.group, this.people.group, this.pois.group, this.fauna.group, this.fx.group, this.ambient.mesh, this.clouds.mesh, this.sea.group, this.robots.group, this.paths.mesh, this.caps.group, this.orbit.group, s, s.target, this.hemi);
+    this.scene.add(this.sky.dome, this.sky.shell, this.terrain.group, this.water.group, this.veg.group, this.nodes.group, this.buildings.group, this.people.group, this.pois.group, this.fauna.group, this.fx.group, this.ambient.mesh, this.clouds.mesh, this.sea.group, this.robots.group, this.paths.mesh, this.caps.group, this.orbit.group, this.falls.group, this.cable.group, this.balloons.group, this.legends.group, this.wind.mesh, s, s.target, this.hemi);
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envMat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: new THREE.Color() }, b: { value: new THREE.Color() }, c: { value: new THREE.Color() }, k: { value: 1 } },
       vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -136,6 +145,7 @@ export class World {
   frame(dt: number, sdt = dt) {
     this.time += sdt; U.uTime.value = this.time % 1000;
     const t = this.rig.target;
+    this.balloons.update(sdt, this.time, this.fx.pt); this.legends.update(sdt, this.time, this.rig.view, this.rig.cam.position, this.fx.pt, this.quality.effects);
     this.orbit.update(sdt, this.rig.cam.position, this.rig.space); // antes da câmera, que pode estar acompanhando um satélite
     this.rig.update(dt, this.sim.planet.heightAt(t));
     U.uDist.value = this.rig.view; U.uFlat.value = lerp(1, 0.42, smoothstep(210, 430, this.rig.view)); this.nodes.group.visible = this.rig.view < 380; U.uTarget.value.copy(t);
@@ -143,7 +153,7 @@ export class World {
     this.atmosphere();
     this.terrain.update(this.rig.cam.position, this.rig.view); this.water.update(this.rig.cam.position, this.rig.view);
     this.veg.update(this.rig.cam.position, this.rig.view); this.nodes.update(sdt, t, this.rig.view, this.time); this.buildings.near = this.rig.view < 150 && this.quality.effects > 0.3; this.buildings.update(sdt, this.time);
-    this.people.update(sdt); this.pois.update(); this.fauna.update(sdt, t, this.rig.view, this.time, this.rig.cam.position); this.sea.update(sdt, this.time, this.rig.view, this.fx.pt); this.robots.update(sdt, this.fx.pt); this.caps.update(sdt); this.volcano.update(sdt, this.rig.view); this.fx.update(sdt, this.rig.view, this.rig.cam.position, t);
+    this.people.update(sdt); this.pois.update(); this.fauna.update(sdt, t, this.rig.view, this.time, this.rig.cam.position); this.sea.update(sdt, this.time, this.rig.view, this.fx.pt); this.robots.update(sdt, this.fx.pt); this.caps.update(sdt); this.falls.update(sdt, this.rig.view, this.rig.cam.position, this.fx.pt, this.quality.effects); this.cable.update(sdt); this.wind.update(sdt, t, this.rig.view); this.volcano.update(sdt, this.rig.view); this.fx.update(sdt, this.rig.view, this.rig.cam.position, t);
     // Só há duas lanternas no terreno: ficam com quem está mais perto do centro da vista.
     const tg = this.rig.target, lit = this.people.list.filter((p) => p.root.visible).map((p) => ({ p, d: p.pos.x * tg.x + p.pos.y * tg.y + p.pos.z * tg.z })).sort((a, b) => b.d - a.d); for (let i = 0; i < 2; i++) { const p = lit[i]?.p; U.uLamp.value[i].set(p?.pos.x ?? 0, p?.pos.y ?? 0, p?.pos.z ?? 0, p ? 1 : 0); }
     const core = this.sim.s.core; if (core.on) { const b = this.sim.s.buildings.find((x) => x.type === 'planetCore'); if (b) U.uWaveDir.value.set(b.dir.x, b.dir.y, b.dir.z); U.uWave.value = core.wave; } else U.uWave.value = -1;
@@ -193,16 +203,20 @@ export class World {
     at(b); p.normalize(); return { x: p.x, y: p.y, z: p.z };
   }
   /** O que está sob o cursor: pessoa, construção, local histórico ou recurso. */
-  pick(x: number, y: number): { colonist?: string; building?: number; poi?: string; node?: number; robot?: string; boat?: number; volcano?: number; isle?: number; orb?: OrbRef } | null {
+  pick(x: number, y: number): { colonist?: string; building?: number; poi?: string; node?: number; robot?: string; boat?: number; volcano?: number; isle?: number; orb?: OrbRef; legend?: LegendId; balloon?: number; fall?: number; cable?: number } | null {
     const r = this.aim(x, y), px = this.rig.unitsPerPx(this.canvas.clientHeight), v = new THREE.Vector3(); let best = 1e9, out: ReturnType<World['pick']> = null;
     const near = (p: THREE.Vector3, rad: number) => { const t = r.direction.dot(tmp.copy(p).sub(r.origin)); return t > 0 && r.distanceSqToPoint(p) < rad * rad ? t : -1; };
     for (const q of this.orbit.targets()) { if (this.eclipsed(q.p)) continue; const t = near(q.p, Math.max(q.r, px * 20)); if (t > 0 && t < best) { best = t - 2; out = { orb: q.ref }; } } if (out) return out;
+    for (const q of this.legends.targets()) { const t = near(q.p, Math.max(q.r * 0.8, px * 22)); if (t > 0 && t < best) { best = t; out = { legend: q.id }; } }
+    for (const q of this.balloons.list.values()) { up1.copy(q.o.position).normalize(); for (const [h, r1] of [[0.6, 1.4], [8, 3.9]]) { const t = near(v.copy(q.o.position).addScaledVector(up1, h), Math.max(r1, px * 18)); if (t > 0 && t < best) { best = t; out = { balloon: q.b.id }; } } }
     for (const p of this.people.list) if (p.root.visible) { v.copy(p.pos).addScaledVector(tmp.copy(p.pos).normalize(), 0.9 * p.size); const t = near(v, Math.max(1, px * 16)); if (t > 0 && t - 3 < best) { best = t - 3; out = { colonist: p.c.id }; } }
     for (const p of this.robots.list) { v.copy(p.pos).addScaledVector(tmp.copy(p.pos).normalize(), 0.7); const t = near(v, Math.max(0.9, px * 16)); if (t > 0 && t - 3 < best) { best = t - 3; out = { robot: p.r.id }; } }
     for (const p of this.sea.boats.values()) { const t = near(p.pos, Math.max(2, px * 20)); if (t > 0 && t - 3 < best) { best = t - 3; out = { boat: p.b.id }; } }
     for (const w of this.buildings.views.values()) { const b = BUILDINGS[w.b.type]; v.copy(surf(this.sim.planet, w.b.dir, b.height * 0.35)); if (near(v, Math.max(b.radius, b.height * 0.55) + 0.5) < 0) continue; const h = this.ray.intersectObject(w.body, false)[0]; const t = h ? h.distance : near(surf(this.sim.planet, w.b.dir, 0.3), b.radius); if (t > 0 && t < best) { best = t; out = { building: w.b.id }; } }
     for (const p of this.sim.planet.pois) { if (this.sim.s.pois[p.def.id] === 'hidden') continue; const t = near(surf(this.sim.planet, p.dir, 1), Math.max((p.def.radius ?? 5) * 0.85, px * 18)); if (t > 0 && t < best) { best = t; out = { poi: p.def.id }; } }
     this.sim.isles.forEach((q, i) => { if (!this.sim.explored[this.sim.planet.grid.cellAt(q.shore)]) return; const t = near(surf(this.sim.planet, q.center, 0.6), Math.max(4, px * 18)); if (t > 0 && t < best) { best = t; out = { isle: i }; } });
+    for (const q of this.falls.targets()) { const t = near(q.p, Math.max(q.r, px * 18)); if (t > 0 && t < best) { best = t; out = { fall: q.i }; } }
+    if (!out) for (const l of this.sim.s.lines) { const a = this.sim.b(l.a)?.dir, b = this.sim.b(l.b)?.dir; if (!a || !b) continue; const s = shapeOf(this.sim, l), n = Math.ceil(l.len / 2); for (let i = 1; i < n; i++) { const t = i / n; v.set(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t).normalize().multiplyScalar(R + cableH(s, t) - 0.6); const u = near(v, Math.max(1.5, px * 12)); if (u > 0 && u < best) { best = u; out = { cable: l.id }; } } }
     if (!out) this.sim.s.volcanoes.forEach((q, i) => { const t = near(surf(this.sim.planet, q.d, -2), Math.max(9, px * 18)); if (t > 0 && t < best) { best = t + 6; out = { volcano: i }; } });
     if (this.rig.view < 210) this.sim.s.nodes.forEach((n, i) => { if (n.amount <= 0 || Math.abs(n.dir.x - this.rig.target.x) > 0.9) return; const t = near(surf(this.sim.planet, n.dir, n.type === 'tree' ? 1.4 : 0.6), Math.max(1.35, px * 9)); if (t > 0 && t < best - 0.6) { best = t; out = { node: i }; } });
     return out;
@@ -226,11 +240,28 @@ export class World {
     return cv.toDataURL('image/jpeg', q);
   }
   private thumbCache = new Map<string, string>();
+  /** Fotografa uma cena avulsa com a mesma luz e os mesmos materiais do jogo e devolve a imagem com fundo transparente. */
+  private shoot(sc: THREE.Scene, cam: THREE.Camera, W: number, H: number, night: number): string {
+    const rt = new THREE.WebGLRenderTarget(W, H, { samples: 4, type: THREE.UnsignedByteType }), n = U.uNight.value, al = U.uAlive.value; U.uNight.value = night; U.uAlive.value = 0; const prev = this.renderer.getRenderTarget(), cc = this.renderer.getClearColor(new THREE.Color()), ca = this.renderer.getClearAlpha();
+    this.renderer.setClearColor(0, 0); this.renderer.setRenderTarget(rt); this.renderer.clear(); this.renderer.render(sc, cam); const px = new Uint8Array(W * H * 4); this.renderer.readRenderTargetPixels(rt, 0, 0, W, H, px); this.renderer.setRenderTarget(prev); this.renderer.setClearColor(cc, ca); U.uNight.value = n; U.uAlive.value = al;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const cx = cv.getContext('2d')!, im = cx.createImageData(W, H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const a = ((H - 1 - y) * W + x) * 4, b = (y * W + x) * 4; for (let c = 0; c < 3; c++) im.data[b + c] = 255 * Math.pow(px[a + c] / 255, 1 / 2.2); im.data[b + 3] = px[a + 3]; }
+    cx.putImageData(im, 0, 0); rt.dispose(); return cv.toDataURL();
+  }
+  /** Retrato de um animal lendário, para o painel. */
+  portrait(id: LegendId): string {
+    const hit = this.thumbCache.get('leg:' + id); if (hit) return hit; const b = beast(id, this.sim.def.id, modelMaterial()), sc = new THREE.Scene(), g = new THREE.Group(); g.add(b.rig.mesh); sc.add(g); b.rig.mesh.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(b.rig.mesh, true), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), k = new THREE.DirectionalLight('#fff0dc', 2.6), rim = new THREE.DirectionalLight('#9fd4ff', 1.6); k.position.set(6, 8, 7); rim.position.set(-6, 5, -7); sc.add(k, rim, new THREE.HemisphereLight('#d8ebff', '#5a4a50', 1.5)); sc.environment = this.scene.environment; sc.environmentIntensity = 0.7;
+    const sea = LEGEND[id].realm === 'sea', sky = LEGEND[id].realm === 'sky', v = sky ? new THREE.Vector3(0.5, 1.05, 0.72) : sea ? new THREE.Vector3(1, 0.42, 0.5) : new THREE.Vector3(0.82, 0.24, 0.78), W = 420, H = 300, cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200); cam.position.copy(c).addScaledVector(v.normalize(), 60); cam.lookAt(c); cam.updateMatrixWorld();
+    // Enquadra pelos cantos da caixa vistos da câmera.
+    let mx = 0, my = 0; const q = new THREE.Vector3(); for (let i = 0; i < 8; i++) { q.set(i & 1 ? s.x : 0, i & 2 ? s.y : 0, i & 4 ? s.z : 0).add(box.min).applyMatrix4(cam.matrixWorldInverse); mx = Math.max(mx, Math.abs(q.x)); my = Math.max(my, Math.abs(q.y)); } const h = Math.max(my, (mx * H) / W) * 0.94; cam.top = h; cam.bottom = -h; cam.right = (h * W) / H; cam.left = -cam.right; cam.updateProjectionMatrix();
+    const url = this.shoot(sc, cam, W, H, 0.3); this.thumbCache.set('leg:' + id, url); return url;
+  }
   /** Miniatura 3D de uma construção, renderizada com o mesmo modelo do jogo. */
   thumb(id: BId): string {
     const hit = this.thumbCache.get(id); if (hit) return hit;
     const S = 132, rt = new THREE.WebGLRenderTarget(S, S, { samples: 4, type: THREE.UnsignedByteType }), sc = new THREE.Scene(), g = new THREE.Group(), mat = this.modelMat, m = buildingModel(id), def = BUILDINGS[id];
-    g.add(new THREE.Mesh(bodyGeo(id), mat)); m.parts.forEach((p, i) => { const o = new THREE.Mesh(partGeo(id, i), mat); o.position.set(...p.at); g.add(o); }); sc.add(g);
+    g.add(new THREE.Mesh(bodyGeo(id), mat)); m.parts.forEach((p, i) => { const o = new THREE.Mesh(partGeo(id, i), mat); o.position.set(...p.at); g.add(o); }); if (id === 'banner') { const f = flagMesh(2.4); f.position.set(0.06, 3.78, 0); g.add(f); } sc.add(g);
     const k = new THREE.DirectionalLight('#fff3e0', 2.5); k.position.set(5, 9, 6); const h = new THREE.HemisphereLight('#cfe6ff', '#5a4a40', 1.5); sc.add(k, h); sc.environment = this.scene.environment; sc.environmentIntensity = 0.7;
     const H = Math.max(def.height, 1.5), r = Math.max(def.radius * 1.12, H * 0.62), cam = new THREE.OrthographicCamera(-r, r, r, -r, 0.1, 90); cam.position.set(18, 17, 22); cam.lookAt(0, H * 0.42, 0);
     const n = U.uNight.value, al = U.uAlive.value; U.uNight.value = 0.25; U.uAlive.value = 0; const prev = this.renderer.getRenderTarget(), cc = this.renderer.getClearColor(new THREE.Color()), ca = this.renderer.getClearAlpha();

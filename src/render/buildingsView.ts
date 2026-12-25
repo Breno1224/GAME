@@ -16,13 +16,16 @@ import { along, ribbon, ringGeometry, stand, surf } from './geo';
 import { U } from './shared';
 import type { V3 } from '../core/math';
 import { VOLCANO } from '../data/volcano';
+import { CABLE } from '../data/cable';
+import { windAt } from '../sim/systems/wind';
+import { flagMesh } from './flag';
 
 const geoCache = new Map<string, THREE.BufferGeometry>();
 const geoOf = (key: string, k: Kit) => { let g = geoCache.get(key); if (!g) geoCache.set(key, (g = k.geo())); return g; };
 export const bodyGeo = (id: BId) => geoOf(id, buildingModel(id).body);
 export const partGeo = (id: BId, i: number) => geoOf(`${id}#${i}`, buildingModel(id).parts[i].kit);
 
-interface View { b: Building; root: THREE.Group; body: THREE.Mesh; parts: { o: THREE.Group; p: Part; t: number }[]; site?: ModelMat; level: number; rings: THREE.Mesh[]; crops?: THREE.InstancedMesh; stage?: string; born: number; run: number; model: Model; green?: THREE.Mesh; show?: THREE.Mesh[] }
+interface View { b: Building; root: THREE.Group; body: THREE.Mesh; parts: { o: THREE.Group; p: Part; t: number }[]; site?: ModelMat; level: number; rings: THREE.Mesh[]; crops?: THREE.InstancedMesh; stage?: string; born: number; run: number; model: Model; green?: THREE.Mesh; flag?: THREE.Mesh; show?: THREE.Mesh[] }
 
 const cropKit = () => { const k = new Kit(); for (let i = 0; i < 5; i++) { const a = i * 1.257; k.cone(0.07, 0.62, 4, { x: Math.cos(a) * 0.09, z: Math.sin(a) * 0.09, rx: Math.sin(a) * 0.4, rz: -Math.cos(a) * 0.4, y: 0.28, c: i % 2 ? '#7fb84a' : '#5f9a3a', rough: 0.9 }); } k.ball(0.12, { d: 1, y: 0.56, c: '#f0b63c', rough: 0.6 }); return k; };
 
@@ -57,15 +60,16 @@ export class BuildingsView {
     for (const b of sim.s.buildings) this.add(b);
     for (const l of sim.s.links) this.addLink(l);
     sim.bus.on('placed', ({ b }) => this.add(b)); sim.bus.on('removed', ({ b }) => this.remove(b.id));
-    sim.bus.on('built', ({ b }) => { const v = this.views.get(b.id); if (v) { v.body.material = this.on; v.site?.dispose(); v.site = undefined; v.born = 0; for (const p of v.parts) p.o.visible = true; } });
+    sim.bus.on('built', ({ b }) => { const v = this.views.get(b.id); if (v) { v.body.material = this.on; v.site?.dispose(); v.site = undefined; v.born = 0; for (const p of v.parts) p.o.visible = true; if (v.flag) v.flag.visible = true; } });
     sim.bus.on('linked', ({ l }) => this.addLink(l)); sim.bus.on('unlinked', ({ l }) => { const v = this.links.get(l.id); if (v) { this.group.remove(v.o); this.links.delete(l.id); } });
   }
   private add(b: Building) {
-    const model = buildingModel(b.type), root = new THREE.Group(); stand(root, this.sim.planet, b.dir, b.rot);
+    const model = buildingModel(b.type), root = new THREE.Group(); stand(root, this.sim.planet, b.dir, b.rot, b.lift ?? 0);
     const body = new THREE.Mesh(bodyGeo(b.type), this.on); body.castShadow = body.receiveShadow = true; root.add(body);
     const v: View = { b, root, body, parts: [], level: 0, rings: [], born: 9, run: 0, model };
     model.parts.forEach((p, i) => { const o = new THREE.Group(), m = new THREE.Mesh(partGeo(b.type, i), this.on); m.castShadow = true; o.position.set(...p.at); o.add(m); root.add(o); v.parts.push({ o, p, t: hash01(b.id, i) * 9 }); });
     if (b.state === 'site') { v.site = modelMaterial({ site: true }); v.site.u.uH.value = model.body.height; body.material = v.site; for (const p of v.parts) p.o.visible = false; }
+    if (b.type === 'banner') { const f = flagMesh(2.4); f.position.set(0.06, 3.78, 0); root.add(f); v.flag = f; f.visible = b.state !== 'site'; }
     if (b.type === 'field') { v.crops = new THREE.InstancedMesh(geoOf('crop', cropKit()), this.on, 60); v.crops.castShadow = true; v.crops.count = 0; root.add(v.crops); }
     this.group.add(root); this.views.set(b.id, v);
   }
@@ -109,10 +113,10 @@ export class BuildingsView {
     const g = new THREE.Group(), m = buildingModel(type); g.add(new THREE.Mesh(bodyGeo(type), this.ghostMat)); m.parts.forEach((p, i) => { const o = new THREE.Mesh(partGeo(type, i), this.ghostMat); o.position.set(...p.at); g.add(o); }); g.traverse((o) => { o.renderOrder = 8; });
     this.ghost = g; this.overlay.add(g);
   }
-  moveGhost(d: V3 | null, rot: number, ok: boolean) {
+  moveGhost(d: V3 | null, rot: number, ok: boolean, lift = 0) {
     if (!this.ghost) return; this.ghost.visible = !!d; if (!d) { this.range(null); return; }
-    stand(this.ghost, this.sim.planet, d, rot); this.ghostMat.uniforms.uC.value.set(ok ? '#5dffb0' : '#ff5a4a');
-    const def = BUILDINGS[this.ghostType!]; this.range(d, def.heal ?? def.shield ?? def.warm ?? def.cooling ?? (this.ghostType === 'seismo' ? VOLCANO.station : def.drones ? 75 : 0), ok ? '#6ff0a8' : '#ff7a5a');
+    stand(this.ghost, this.sim.planet, d, rot, lift); this.ghostMat.uniforms.uC.value.set(ok ? '#5dffb0' : '#ff5a4a');
+    const def = BUILDINGS[this.ghostType!]; this.range(d, def.heal ?? def.shield ?? def.warm ?? def.cooling ?? (this.ghostType === 'seismo' ? VOLCANO.station : this.ghostType === 'cableStation' ? CABLE.max : def.pollen ?? (def.drones ? 75 : 0)), ok ? '#6ff0a8' : '#ff7a5a');
     this.select(d, def.radius + 0.3, ok ? '#6ff0a8' : '#ff5a4a');
   }
   select(d: V3 | null, r = 3, c = '#6ff0d8') {
@@ -153,7 +157,7 @@ export class BuildingsView {
         case 'rock': o.rotation.x = Math.sin(t) * (p.p.amp ?? 0.3) * (0.35 + 0.65 * Math.min(1, sim.wind)); break;
         case 'flame': { const a = (p.p.amp ?? 0.1) * (0.6 * Math.sin(t) + 0.4 * Math.sin(t * 2.3)), w = Math.min(1, v.run * 2); o.visible = w > 0.03; o.scale.set((1 - a * 0.5) * w, (1 + a) * w, (1 - a * 0.5) * w); o.rotation.y = t * 0.2; break; }
         case 'swing': { const a = p.p.amp ?? 8, h = Math.min(1, v.run * 2); o.position.set(Math.sin(t) * a * h, p.p.at[1] + h * 2.2 + Math.sin(t * 3.1) * 0.3 * h, Math.sin(t * 1.7 + 1) * a * h); o.rotation.y = t; break; }
-        case 'wind': o.rotation.z += dt * sim.wind * 3.4; break;
+        case 'wind': o.rotation.z += b.paused || b.hp <= 0 ? 0 : dt * Math.min(2.2, windAt(sim, b.dir)) * 3.4 * (p.p.speed ?? 1); break;
         case 'sun': { const inv = v.root.quaternion.clone().invert(), d = U.uSun.value.clone().applyQuaternion(inv); if (d.y > 0.1) { o.rotation.y = Math.atan2(d.x, d.z); (o.children[0] as THREE.Mesh).rotation.x = Math.min(0.95, Math.acos(Math.min(1, d.y))); } break; }
       }
     }
@@ -169,7 +173,7 @@ export class BuildingsView {
   /** Fios em catenária entre construções da mesma rede. */
   private rebuildCables() {
     const pos: number[] = [], P = this.sim.planet;
-    const top = (b: Building) => surf(P, b.dir, b.type === 'pylon' ? 5.6 : Math.min(3.4, BUILDINGS[b.type].height * 0.72));
+    const top = (b: Building) => surf(P, b.dir, (b.lift ?? 0) + (b.type === 'pylon' ? 5.6 : Math.min(3.4, BUILDINGS[b.type].height * 0.72)));
     for (const [i, j] of this.sim.cables) {
       const a = this.sim.b(i), b = this.sim.b(j); if (!a || !b) continue; const p = top(a), q = top(b), L = p.distanceTo(q), n = 12, prev = new THREE.Vector3(), c = new THREE.Vector3(); prev.copy(p);
       for (let k = 1; k <= n; k++) { const t = k / n; c.copy(p).lerp(q, t); const r = p.length() * (1 - t) + q.length() * t - Math.sin(t * Math.PI) * Math.min(1.3, L * 0.07); c.normalize().multiplyScalar(r); pos.push(prev.x, prev.y, prev.z, c.x, c.y, c.z); prev.copy(c); }

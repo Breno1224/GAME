@@ -7,6 +7,8 @@ import { meltOf } from '../sim/systems/ice';
 
 /** Globo pequeno pintado em 2D a partir dos retratos guardados na partida: terreno, água, verde e gelo de cada momento. */
 const TW = 256, TH = 128;
+/** Inclinação do globo em relação a quem olha. */
+export const TILT = 0.32;
 const hex = (s: string) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
 export interface Frame { env: Record<string, number>; rest: number; life: Float32Array }
 export const frameOf = (s: Snap): Frame => ({ env: s.env, rest: s.rest, life: unpackLife(s.life) });
@@ -27,7 +29,7 @@ export class Globe {
       const la = Math.PI * (0.5 - (y + 0.5) / TH), lo = 2 * Math.PI * ((x + 0.5) / TW), c = Math.cos(la), d = { x: Math.cos(lo) * c, y: Math.sin(la), z: Math.sin(lo) * c }, i = y * TW + x; this.cell[i] = g.cellAt(d);
       this.dust[i] = noise(d.x * 7 + 20, d.y * 7 + 20, d.z * 7 + 20) - 0.5; this.cloud[i] = noise(d.x * 3 + 9, d.y * 5.5 + 9, d.z * 3 + 9) * 0.65 + noise(d.x * 8 + 30, d.y * 12 + 30, d.z * 8 + 30) * 0.35;
     }
-    const n = size, r = n / 2 - 2, tilt = 0.32, ct = Math.cos(tilt), st = Math.sin(tilt); this.lon = new Float32Array(n * n); this.lat = new Float32Array(n * n).fill(-1); this.lit = new Float32Array(n * n); this.rim = new Float32Array(n * n); this.alpha = new Uint8ClampedArray(n * n); this.im = new ImageData(n, n);
+    const n = size, r = n / 2 - 2, ct = Math.cos(TILT), st = Math.sin(TILT); this.lon = new Float32Array(n * n); this.lat = new Float32Array(n * n).fill(-1); this.lit = new Float32Array(n * n); this.rim = new Float32Array(n * n); this.alpha = new Uint8ClampedArray(n * n); this.im = new ImageData(n, n);
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
       const X = (x + 0.5 - n / 2) / r, Y = (n / 2 - y - 0.5) / r, q = X * X + Y * Y, i = y * n + x; if (q > 1.02) continue; const Z = Math.sqrt(Math.max(0, 1 - q)), y2 = Y * ct + Z * st * 0.999, z2 = Z * ct - Y * st;
       this.lat[i] = clamp((0.5 - Math.asin(clamp(y2, -1, 1)) / Math.PI) * TH - 0.5, 0, TH - 1.001); this.lon[i] = (Math.atan2(X, z2) / (2 * Math.PI) + 1) * TW;

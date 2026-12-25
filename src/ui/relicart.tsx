@@ -5,6 +5,7 @@ type Part = [tone: string, path: string, width?: number];
 const o = (x: number, y: number, r: number, q = r) => `M${x - r} ${y}a${r} ${q} 0 1 0 ${r * 2} 0a${r} ${q} 0 1 0 ${-r * 2} 0z`;
 const box = (x: number, y: number, w: number, h: number, r = 2) => `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${2 * r - w}a${r} ${r} 0 0 1 ${-r} ${-r}v${2 * r - h}a${r} ${r} 0 0 1 ${r} ${-r}z`;
 const ART: Record<RelicArt, Part[]> = {
+  feather: [['c', 'M50 8q-22 2-31 19t-8 29q14-4 25-15T50 8z'], ['l', 'M50 8q-20 8-28 23T11 56q2-20 10-31T50 8z'], ['-w', 'M9 59Q24 32 48 11', 2.5], ['g', 'M40 15q5 0 6 5-5 1-7-1t1-4z'], ['b', 'M34 23q6 0 8 6-6 2-9-1t1-5z'], ['-d', 'M24 36l11-1M18 45l10-1M28 28l-8-2M22 37l-7-1', 2]],
   boots: [['c', 'M8 14h15v20l11 8q4 3 3 9H8z'], ['d', 'M8 48h30v5H8z'], ['l', 'M8 14h15v5H8z'], ['-k', 'M23 26l-6 1M23 32l-6 1', 2], ['c', 'M42 29h8v11l6 4q2 2 2 7H42z'], ['d', 'M42 49h17v4H42z'], ['l', 'M42 29h8v4h-8z']],
   jar: [['b', box(16, 17, 32, 38, 8)], ['w', box(19, 9, 26, 8, 3)], ['c', 'M20 38q6-5 12 0t12 0v9a5 5 0 0 1-5 5H25a5 5 0 0 1-5-5z'], ['-n', 'M27 38v-9M32 40V26M37 38v-8', 3], ['-w', 'M22 24v9', 3]],
   lamp: [['d', box(20, 46, 24, 8, 2)], ['g', 'M23 22h18l3 24H20z'], ['w', o(32, 35, 6, 8)], ['c', 'M20 16h24l-3 7H23z'], ['-d', 'M24 16q8-14 16 0', 3]],

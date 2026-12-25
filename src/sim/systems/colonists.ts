@@ -18,6 +18,10 @@ import { comfort } from './decor';
 import { iceLock } from './ice';
 import { isRobot } from './robots';
 import { ROBOT } from '../../data/robots';
+import { board, planRide, riding } from './cable';
+import { aboardStep, boardTask } from './balloon';
+import { greetTask } from './legends';
+import { HONEY } from './hives';
 
 const WALK = 4.5;
 export type Res = 'run' | 'done' | 'fail';
@@ -26,13 +30,15 @@ export type Res = 'run' | 'done' | 'fail';
 export function efficiency(c: Colonist): number {
   if (isRobot(c)) return 1;
   const n = Math.min(c.needs.food, c.needs.water, c.needs.energy, c.needs.rest, c.needs.temp);
-  return (0.45 + 0.55 * clamp(n / 35) * clamp(0.5 + c.health / 120)) * (c.sick ? DISEASE[c.sick.id].slow : 1);
+  return (0.45 + 0.55 * clamp(n / 35) * clamp(0.5 + c.health / 120)) * (c.sick ? DISEASE[c.sick.id].slow : 1) * (c.sweet ? HONEY.work : 1);
 }
 
 export function updateColonists(sim: Sim, dt: number) {
   for (const c of sim.s.colonists) {
     needs(sim, c, dt);
     if (c.down > 0) { recover(sim, c, dt); continue; }
+    if (c.aboard !== undefined) { aboardStep(c); continue; }
+    if (c.via?.ph === 2 && riding(sim, c)) continue;
     if (c.inside > 0) c.inside = Math.max(0, c.inside - dt);
     if (c.retry && c.retry > 0) c.retry -= dt;
     // Autocuidado interrompe qualquer coisa quando a necessidade é urgente.
@@ -66,6 +72,7 @@ function next(sim: Sim, c: Colonist, dt: number) {
 function needs(sim: Sim, c: Colonist, dt: number) {
   const n = c.needs, ill = c.sick ? DISEASE[c.sick.id].needs : {}, k = sim.def.needsRate * eats(c), busy = c.anim !== 'idle' && c.anim !== 'rest', out = c.inside <= 0, cozy = 1 - 0.16 * comfort(sim);
   const dec = (key: NeedKey, mins: number) => { n[key] = Math.max(0, n[key] - (100 / (mins * 60)) * dt * k * (ill[key] ?? 1)); };
+  if (c.sweet) c.sweet = Math.max(0, c.sweet - dt);
   if (c.anim !== 'rest') {
     dec('food', 17 / cozy); dec('water', (sim.eventPower('heatwave') > 0 ? 7 : 11.5) / sfx(sim, 'thirst')); dec('rest', (busy ? 14 : 19) / cozy);
     if (busy) dec('energy', c.anim === 'walk' ? 17 : 10); else n.energy = Math.min(100, n.energy + dt * 1.6);
@@ -82,7 +89,7 @@ function needs(sim: Sim, c: Colonist, dt: number) {
   if (zero) c.health = Math.max(0, c.health - dt * 0.55 * zero);
   else if (c.health < 100) c.health = Math.min(100, c.health + dt * (out ? 0.12 : 1.4));
   if (c.health <= 0 && c.down <= 0) {
-    c.down = 28; c.anim = 'down'; c.queue = []; c.task = null; c.path = undefined; c.inv = {};
+    c.down = 28; c.anim = 'down'; c.queue = []; c.task = null; c.path = undefined; c.inv = {}; c.via = undefined; c.up = undefined;
     sim.toast('bad', `${c.name} desmaiou. A cápsula ativou o resgate de emergência.`, c.pos);
   }
 }
@@ -130,10 +137,20 @@ export function restPlace(sim: Sim, c: Colonist): Building | undefined {
 // ---------------------------------------------------------------- movimento
 export function walk(sim: Sim, c: Colonist, to: V3, reach: number, dt: number): 'moving' | 'there' | 'blocked' {
   const key = `${to.x.toFixed(4)},${to.y.toFixed(4)},${to.z.toFixed(4)},${reach.toFixed(1)}`, fill = sim.s.env.hydro / 100;
-  if (angle(c.pos, to) * R <= reach) { c.path = undefined; c.pathKey = undefined; face(c, to); return 'there'; }
+  if (angle(c.pos, to) * R <= reach) { c.path = undefined; c.pathKey = undefined; c.via = undefined; face(c, to); return 'there'; }
+  if (c.via && c.via.key !== key) c.via = undefined;
+  if (c.via) { // vai até a estação, espera a cabine e deixa o cabo fazer o resto
+    const st = sim.b(c.via.from); if (!st) { c.via = undefined; return 'moving'; } if (c.via.ph === 1) { board(sim, c); return 'moving'; }
+    const w = go(sim, c, st.dir, reachOf(st), dt, key + '*', false); if (w === 'there' && c.via) c.via.ph = 1; else if (w === 'blocked') c.via = undefined; return 'moving';
+  }
+  return go(sim, c, to, reach, dt, key, true);
+}
+function go(sim: Sim, c: Colonist, to: V3, reach: number, dt: number, key: string, ride: boolean): 'moving' | 'there' | 'blocked' {
+  const fill = sim.s.env.hydro / 100; if (angle(c.pos, to) * R <= reach) { c.path = undefined; c.pathKey = undefined; face(c, to); return 'there'; }
   if (c.pathKey !== key || c.navV !== sim.navV || !c.path) {
     if (sim.routes <= 0) { c.anim = 'idle'; return 'moving'; } // poucas rotas por passo: com muita gente, a conta se espalha
     sim.routes--; c.path = sim.nav.find(c.pos, to, reach, fill, sim.navV); c.pathKey = key; c.navV = sim.navV;
+    if (ride && sim.s.lines.length && planRide(sim, c, to, reach, c.path, key)) { c.path = undefined; c.pathKey = undefined; return 'moving'; }
   }
   if (!c.path) return 'blocked';
   if (!c.path.length) { c.path = undefined; c.pathKey = undefined; return 'there'; }
@@ -150,7 +167,7 @@ export function walk(sim: Sim, c: Colonist, to: V3, reach: number, dt: number): 
   return c.path.length || angle(c.pos, to) * R > reach + 1.6 ? 'moving' : 'there';
 }
 export const face = (c: Colonist, to: V3) => { if (angle(c.pos, to) > 1e-4) c.fwd = tangentTo(c.pos, to); };
-export const reachOf = (b: Building) => BUILDINGS[b.type].radius + 1.7;
+export const reachOf = (b: Building) => BUILDINGS[b.type].radius + (b.lift ? 11 : 1.7);
 const gain = (c: Colonist, k: SkillKey, dt: number) => { c.xp[k] += dt; };
 
 // ---------------------------------------------------------------- tarefas
@@ -220,6 +237,8 @@ export function run(sim: Sim, c: Colonist, t: Task, dt: number): Res {
       vaccinate(sim, c, t.poi!); return 'done';
     }
     case 'charge': return 'done';
+    case 'fly': return boardTask(sim, c, t, dt);
+    case 'greet': return greetTask(sim, c, t, dt);
     case 'play': return play(sim, c, t, dt);
     case 'pickup': return pickUp(sim, c, t, dt);
     case 'stroll': { const w = t.phase ? 'there' : walk(sim, c, t.dir!, 1, dt); if (w === 'blocked') return 'fail'; if (w === 'moving') return 'run'; if (!t.phase) { t.phase = 1; t.dur = t.t + 4; } c.anim = 'idle'; return t.t > t.dur! ? 'done' : 'run'; }
@@ -236,12 +255,12 @@ export function deposit(sim: Sim, c: Colonist, dt: number): Res {
   const st = sim.nearestStore(c.pos); if (!st) return 'fail';
   const w = walk(sim, c, st.dir, reachOf(st), dt);
   if (w === 'blocked') { c.inv = {}; return 'fail'; }
-  if (w === 'there') { unload(sim, c); return 'done'; }
+  if (w === 'there') { unload(sim, c, st); return 'done'; }
   return 'run';
 }
-function unload(sim: Sim, c: Colonist) {
+function unload(sim: Sim, c: Colonist, st?: Building) {
   let lost = false;
-  for (const [r, n] of Object.entries(c.inv) as [ResId, number][]) if (sim.addStock(r, n) < n) lost = true;
+  for (const [r, n] of Object.entries(c.inv) as [ResId, number][]) if (sim.storeAt(st, r, n) < n) lost = true;
   if (lost) sim.toast('warn', 'Armazém cheio: parte da carga foi descartada. Construa um depósito.');
   c.inv = {};
 }
@@ -277,7 +296,7 @@ function gather(sim: Sim, c: Colonist, t: Task, dt: number, eff: number): Res {
   const w = walk(sim, c, st.dir, reachOf(st), dt);
   if (w === 'blocked') { unload(sim, c); return 'fail'; }
   if (w === 'there') {
-    unload(sim, c);
+    unload(sim, c, st);
     if (n.amount > 0) { if (t.order && !c.queue.length) { t.phase = 0; return 'run'; } return 'done'; }
     // Recurso esgotado sob ordem direta: segue para o vizinho do mesmo tipo.
     if (t.order && !c.queue.length) { const nx = sameNear(sim, t.node!); if (nx >= 0) { t.node = nx; t.phase = 0; return 'run'; } }
@@ -386,14 +405,16 @@ function operate(sim: Sim, c: Colonist, t: Task, dt: number, eff: number): Res {
 }
 function care(sim: Sim, c: Colonist, t: Task, dt: number): Res {
   const b = sim.b(t.b); if (!b) return 'done';
-  if (t.phase === 0) { const w = walk(sim, c, b.dir, reachOf(b), dt); if (w === 'blocked') return 'fail'; if (w === 'there') { if (bagN(c.inv) && sim.isStore(b)) unload(sim, c); t.phase = 1; } return 'run'; }
+  if (t.phase === 0) { const w = walk(sim, c, b.dir, reachOf(b), dt); if (w === 'blocked') return 'fail'; if (w === 'there') { if (bagN(c.inv) && sim.isStore(b)) unload(sim, c, b); t.phase = 1; } return 'run'; }
   c.anim = 'rest'; c.inside = 0.4; t.t += dt;
   const k = (BUILDINGS[b.type].rest ?? 0.5) * (1 + (b.level - 1) * 0.35) * (1 + 0.4 * comfort(sim)) * sim.mult('rest'), n = c.needs, s = sim.s.stock;
   const up = (key: NeedKey, v: number) => { n[key] = Math.min(100, n[key] + v * dt * k); };
   const eat = (key: 'food' | 'water', per: number) => { if (n[key] < 94 && s[key] >= 1) { const use = Math.min(s[key], dt * 1.3 * k); s[key] -= use; n[key] = Math.min(100, n[key] + use * per); return true; } return false; };
-  const e = eat('food', 13), d = eat('water', 14);
+  const hungry = n.food < 90, e = eat('food', 13), d = eat('water', 14);
+  // Uma colherada de mel por refeição.
+  if (hungry && e && !isRobot(c) && !(c.sweet && c.sweet > HONEY.secs * 0.4) && s.honey >= 1) { s.honey -= 1; c.sweet = HONEY.secs; }
   up('energy', 6.5); up('temp', 8); up('rest', n.rest < 97 ? 4.2 : 0);
-  c.health = Math.min(100, c.health + dt * 2.2 * k);
+  c.health = Math.min(100, c.health + dt * 2.2 * k * (c.sweet ? HONEY.heal : 1));
   const ok = !e && !d && n.energy > 94 && n.temp > 90 && (n.rest > 92 || n.rest > 70 && t.t > 12);
   // Doente em repouso só sai curado; criança espera a tempestade passar.
   if (c.sick && (t.order || b.type === 'medlab' || c.health < 65)) return 'run';

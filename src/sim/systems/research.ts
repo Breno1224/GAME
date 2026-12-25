@@ -1,3 +1,4 @@
+import { scoutFall } from './falls';
 import { BUILDINGS } from '../../data/buildings';
 import { TECHS, TECH_IDS } from '../../data/techs';
 import type { Sim } from '../sim';
@@ -43,7 +44,7 @@ export function addResearch(sim: Sim, n: number) {
 }
 export function finishTech(sim: Sim, id: string) {
   const s = sim.s; if (sim.tech(id)) return;
-  s.techs.push(id); s.research = null;
+  s.techs.push(id); s.research = null; if (id === 'hydro') scoutFall(sim);
   s.stats.timeline.push({ t: Math.round(s.time), what: `pesquisou ${TECHS[id].name}` });
   for (const b of s.buildings) if (!b.recipe && BUILDINGS[b.type].recipes) b.recipe = sim.recipesOf(b.type)[0]?.id ?? null;
   sim.life.dirty = true;

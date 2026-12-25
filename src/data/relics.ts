@@ -1,9 +1,9 @@
 import type { CampaignId } from './campaigns/types';
 import type { MultKey } from './techs';
 
-export type SetId = 'ruins' | 'isles' | 'fire' | 'sea' | 'kids' | 'orbit' | 'ours';
+export type SetId = 'ruins' | 'isles' | 'fire' | 'sea' | 'kids' | 'orbit' | 'ours' | 'myth';
 /** Desenho da peça no museu. */
-export type RelicArt = 'boots' | 'jar' | 'lamp' | 'paper' | 'disc' | 'eye' | 'model' | 'medal' | 'cup' | 'radio' | 'cards' | 'key' | 'plant' | 'bubble' | 'ticket' | 'drawing' | 'tape' | 'lever' | 'coil' | 'toy' | 'pot' | 'net' | 'book' | 'wheel' | 'bench' | 'stone' | 'glass' | 'bottle' | 'compass' | 'shell' | 'marble' | 'button' | 'glove' | 'camera' | 'flask' | 'plate' | 'cloth' | 'wheat' | 'shoe' | 'flower' | 'pin' | 'helmet';
+export type RelicArt = 'boots' | 'jar' | 'lamp' | 'paper' | 'disc' | 'eye' | 'model' | 'medal' | 'cup' | 'radio' | 'cards' | 'key' | 'plant' | 'bubble' | 'ticket' | 'drawing' | 'tape' | 'lever' | 'coil' | 'toy' | 'pot' | 'net' | 'book' | 'wheel' | 'bench' | 'stone' | 'glass' | 'bottle' | 'compass' | 'shell' | 'marble' | 'button' | 'feather' | 'glove' | 'camera' | 'flask' | 'plate' | 'cloth' | 'wheat' | 'shoe' | 'flower' | 'pin' | 'helmet';
 export interface SetDef { id: SetId; name: string; icon: string; color: string; from: string; bonus: { k: MultKey; v: number; text: string } }
 
 /** Coleções. Completar uma, com o museu aberto, dá o bônus para sempre. */
@@ -15,6 +15,7 @@ export const SETS: SetDef[] = [
   { id: 'kids', name: 'Bolsos de criança', icon: 'heart', color: '#ff9cc2', from: 'As crianças acham enquanto brincam', bonus: { k: 'rest', v: 1.2, text: 'Descanso 20% mais rápido' } },
   { id: 'orbit', name: 'O que ficou lá em cima', icon: 'rocket', color: '#b79bff', from: 'Recolha lixo espacial com o rebocador', bonus: { k: 'rocket', v: 0.75, text: 'Foguetes 25% mais baratos' } },
   { id: 'ours', name: 'Nossa história', icon: 'flag', color: '#7cc95a', from: 'Momentos marcantes da colônia', bonus: { k: 'build', v: 1.15, text: 'Obras 15% mais rápidas' } },
+  { id: 'myth', name: 'Lendas e vozes', icon: 'legend', color: '#8dffd6', from: 'Encontre os animais lendários e ouça o rádio à noite', bonus: { k: 'regen', v: 1.2, text: 'A natureza se regenera 20% mais rápido' } },
 ];
 export const SET = Object.fromEntries(SETS.map((s) => [s.id, s])) as Record<SetId, SetDef>;
 
@@ -100,6 +101,14 @@ export const RELICS: RelicDef[] = [
   { id: 'h_shoe', set: 'ours', name: 'Primeiro sapatinho', art: 'shoe', c: '#7fd0ff', text: 'Durou três semanas antes de ficar pequeno. É o menor objeto do museu e o mais visitado.', how: 'Receba a primeira criança nascida aqui.' },
   { id: 'h_pin', set: 'ours', name: 'Pino da torre', art: 'pin', c: '#ffb648', text: 'Segurava o primeiro foguete no chão. Foi puxado com a mão, porque o botão não funcionou.', how: 'Lance um foguete.' },
   { id: 'h_helmet', set: 'ours', name: 'Capacete aposentado', art: 'helmet', c: '#ece7dc', text: 'Riscado, embaçado e com cheiro de suor. Ninguém mais precisa dele para respirar. É para isso que serve um museu.', how: 'Devolva ao planeta um ar respirável.' },
+  // Lendas e rádio
+  { id: 'l_turtle', set: 'myth', only: 'eden', name: 'Folha do casco', art: 'plant', c: '#8fd070', text: 'Caiu das costas de Dona Serra enquanto ela bocejava. Está em um copo de água há semanas e já tem raiz.', how: 'Vá ao encontro da lendária de terra.' },
+  { id: 'l_stag', set: 'myth', only: 'nexus', name: 'Flor acesa', art: 'flower', c: '#a9e6ff', text: 'Presente de Galhada-de-Luz. À noite, dispensa a lâmpada da vitrine.', how: 'Vá ao encontro do lendário de terra.' },
+  { id: 'l_lion', set: 'myth', only: 'helios', name: 'Pétala morna', art: 'feather', c: '#ffc95a', text: 'Da juba de Juba-de-Sol. Continua a trinta e seis graus. Os visitantes fazem fila para encostar a mão no vidro.', how: 'Vá ao encontro do lendário de terra.' },
+  { id: 'l_fox', set: 'myth', only: 'boreas', name: 'Tufo de aurora', art: 'coil', c: '#8dffd6', text: 'Pelo de Cauda-de-Aurora, ou talvez um pedaço de céu. O laboratório devolveu com um bilhete: "Não sabemos. É lindo."', how: 'Vá ao encontro da lendária de terra.' },
+  { id: 'l_whale', set: 'myth', name: 'Craca com estrela', art: 'shell', c: '#6fd6ff', text: 'Desprendeu-se da Velha Maré durante o encontro. Quem encosta o ouvido escuta um trecho do canto, sempre um diferente.', how: 'Vá ao encontro da lendária do mar.' },
+  { id: 'l_bird', set: 'myth', name: 'Pena de Arrebol', art: 'feather', c: '#ff9d6b', text: 'Muda de cor com a hora. A equipe parou de usar relógio perto desta vitrine.', how: 'Vá ao encontro da lendária do céu.' },
+  { id: 'l_radio', set: 'myth', name: 'Fita da última transmissão', art: 'tape', c: '#ffd57a', text: 'A gravação completa, do primeiro "boa noite" ao último. Na etiqueta, escrita à mão: "Para quem vier depois".', how: 'Ouça a história do rádio até o fim.' },
 ];
 export const RELIC = Object.fromEntries(RELICS.map((r) => [r.id, r])) as Record<string, RelicDef>;
 /** Chance por limpeza de água, por achado de criança e por pedaço de lixo espacial. */

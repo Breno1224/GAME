@@ -8,6 +8,9 @@ import { IND } from '../data/indicators';
 import { DISEASE } from '../data/diseases';
 import { studyTarget } from '../sim/systems/health';
 import { CARGO } from '../data/orbit';
+import { BALLOON } from '../data/balloon';
+import { CABLE } from '../data/cable';
+import { LEGEND, type LegendId } from '../data/legends';
 import { ROBOT } from '../data/robots';
 import { VOLCANO } from '../data/volcano';
 import type { SeasonDef } from '../data/seasons';
@@ -27,7 +30,7 @@ export const STATUS: Record<BStatus, { t: string; c: 'ok' | 'idle' | 'warn' | 'b
 };
 const bn = (sim: Sim, id?: number) => { const b = sim.b(id); return b ? BUILDINGS[b.type].name : 'construção'; };
 export function taskText(sim: Sim, c: Colonist): string {
-  if (c.down > 0) return 'Inconsciente, em recuperação'; const t = c.task; return t ? describe(sim, t, c) : 'À disposição';
+  if (c.down > 0) return 'Inconsciente, em recuperação'; if (c.aboard !== undefined) return `No balão ${sim.s.balloons.find((b) => b.id === c.aboard)?.name ?? ''}`.trim(); if (c.via) return 'Viajando de teleférico'; const t = c.task; return t ? describe(sim, t, c) : 'À disposição';
 }
 export function describe(sim: Sim, t: Task, c?: Colonist): string {
   switch (t.kind) {
@@ -39,7 +42,8 @@ export function describe(sim: Sim, t: Task, c?: Colonist): string {
     case 'research': return `Pesquisando: ${sim.s.research ? TECHS[sim.s.research.id].name : 'laboratório'}`; case 'repair': return `Reparando: ${bn(sim, t.b)}`;
     case 'explore': return `Explorando: ${sim.def.pois.find((p) => p.id === t.poi)?.name ?? 'local'}`; case 'plant': return 'Plantando uma muda'; case 'care': return c?.anim === 'rest' ? (c.sick ? 'Em repouso, recebendo cuidados' : 'Descansando, comendo e bebendo') : c?.sick ? 'Indo se tratar' : 'Indo descansar';
     case 'study': { const id = studyTarget(sim); return `Estudando: ${id ? DISEASE[id].name : 'amostras'}`; } case 'vaccine': return `Tomando vacina: ${DISEASE[t.poi!].name}`;
-    case 'play': return { ball: 'Jogando bola', jump: 'Pulando', sit: 'Brincando no chão', wave: 'Acenando', crawl: 'Engatinhando' }[t.how as string] ?? 'Brincando'; case 'pickup': return t.phase === 2 ? 'Levando o que achou para casa' : 'Catando coisinhas'; case 'stroll': return 'Dando uma volta'; case 'charge': return 'Recarregando a bateria';
+    case 'play': return { ball: 'Jogando bola', jump: 'Pulando', sit: 'Brincando no chão', wave: 'Acenando', crawl: 'Engatinhando' }[t.how as string] ?? 'Brincando'; case 'pickup': return t.phase === 2 ? 'Levando o que achou para casa' : 'Catando coisinhas'; case 'stroll': return 'Dando uma volta';
+    case 'fly': return 'Embarcando no balão'; case 'greet': return `Indo ao encontro de ${LEGEND[t.poi as LegendId]?.name ?? 'um animal lendário'}`; case 'charge': return 'Recarregando a bateria';
   }
 }
 const FX: Record<keyof EnvFx, string> = { air: 'ar', o2: 'oxigênio', press: 'pressão', mag: 'campo magnético', waterQ: 'qualidade da água', hydro: 'hidrosfera', soil: 'solo', bio: 'biodiversidade', cool: 'regulação térmica' };
@@ -49,6 +53,7 @@ export function effects(type: Building['type']): string[] {
   const d = BUILDINGS[type], o: string[] = [];
   if (d.gen) o.push(`Gera ${d.gen} kW`); if (d.storeKJ) o.push(`Guarda ${num(d.storeKJ)} kJ`); if (d.cap) o.push(`+${d.cap} de armazém`); if (d.capFluid) o.push(`+${d.capFluid} de líquidos`); if (d.shield) o.push(`Protege ${d.shield} m`); if (d.drones) o.push(`${d.drones} drones`); if (d.cooling) o.push(`${d.warm ? 'Aquece quem está a' : 'Refresca'} ${d.cooling} m`); if (d.heal) o.push(`Recupera solo em ${d.heal} m`); if (d.beds) o.push(`${d.beds} camas`); if (d.research) o.push('Pesquisa');
   if (d.warm) o.push(`${game.sim?.ice ? 'Derrete' : 'Aquece'} ${d.warm} m`); if (d.boats) o.push(`${d.boats} ${d.boats > 1 ? 'barcos' : 'barco'}, mais um por nível`); if (type === 'robotBay') o.push(`${ROBOT.cap} robôs, mais ${ROBOT.capLevel} por nível`); if (d.decor && type !== 'path') o.push(`+${num(d.decor)} de aconchego`); if (type === 'launchPad') o.push('Lança satélites', 'Nível 2: estação espacial'); if (type === 'museum') o.push('Coleções completas dão bônus'); if (type === 'seismo') o.push(`Vigia ${VOLCANO.station} m`);
+  if (d.pollen) o.push(`Poliniza ${d.pollen} m`); if (type === 'balloonPad') o.push(`${BALLOON.seats} lugares, mais um por nível`); if (type === 'cableStation') o.push(`Cabos de até ${CABLE.max} m`); if (d.offshore) o.push('Cabe no mar raso');
   const e = d.recipes?.find((r) => r.env)?.env; for (const x of envFx(e)) o.push(x.text); return o;
 }
 /** O que uma estação muda, em frases curtas. */

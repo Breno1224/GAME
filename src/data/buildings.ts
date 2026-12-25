@@ -37,6 +37,7 @@ export type BId =
   | 'magGen' | 'atmoCore' | 'terraTower' | 'fusion' | 'climate' | 'bioCenter' | 'planetCore'
   | 'solar' | 'wind' | 'bank' | 'pylon' | 'droneHub' | 'shieldTower'
   | 'launchPad' | 'museum'
+  | 'windBig' | 'waterWheel' | 'hydro' | 'hive' | 'balloonPad' | 'cableStation' | 'antenna'
   | 'harbor' | 'robotBay' | 'seismo' | 'brazier' | 'heatTower' | 'sunMirror'
   | 'path' | 'garden' | 'bench' | 'lamp' | 'banner' | 'statue' | 'fountain' | 'playground';
 
@@ -50,7 +51,7 @@ export interface BDef {
   /** Potência em kW: positiva consome, em `gen` produz. */
   use?: number;
   gen?: number;
-  genKind?: 'fuel' | 'sun' | 'wind' | 'steady' | 'fusion';
+  genKind?: 'fuel' | 'sun' | 'wind' | 'steady' | 'fusion' | 'water';
   fuel?: { res: ResId; secs: number }[];
   storeKJ?: number;
   recipes?: Recipe[];
@@ -80,6 +81,12 @@ export interface BDef {
   ice?: boolean;
   /** Queima combustível mesmo sem a rede pedir energia. */
   always?: boolean;
+  /** Pode ficar em água rasa, perto da margem. */
+  offshore?: boolean;
+  /** Alcance da polinização: campos e estufas até aqui rendem mais. */
+  pollen?: number;
+  /** Precisa de água corrente por perto: margem de rio ou cachoeira. */
+  water?: 'river' | 'fall';
   /** Barcos atracados no nível 1. */
   boats?: number;
 }
@@ -98,6 +105,8 @@ const list: BDef[] = [
     recipes: DISEASES.map((d) => R('vx_' + d.id, `Vacina: ${d.name}`, 16, { water: 2, food: 1, glass: 1 }, {}, { manual: true, vaccine: d.id, doses: 3 })) },
   { id: 'museum', name: 'Museu', cat: 'basicas', unique: true, maxLevel: 1, desc: 'Expõe o que a equipe acha em ruínas, ilhas, vulcões e na órbita. Cada coleção completa ensina algo à colônia para sempre.',
     cost: { planks: 20, bricks: 18, glass: 10 }, time: 34, radius: 3.4, height: 4.7, decor: 5, hint: 'O que já foi encontrado entra em exposição assim que as portas abrem.' },
+  { id: 'antenna', name: 'Antena de rádio', cat: 'basicas', unique: true, maxLevel: 1, desc: 'De dia, só chiado. À noite, vozes de muito longe: uma história em capítulos, recados úteis e música.',
+    cost: { planks: 8, parts: 3, electronics: 1 }, time: 14, radius: 1.3, height: 8.4, use: 0.5, hint: 'Sintonize ao anoitecer pelo botão Rádio.' },
   { id: 'depot', name: 'Depósito', cat: 'basicas', desc: 'Amplia o armazenamento e encurta o caminho dos carregamentos.',
     cost: { wood: 24, stone: 12 }, time: 18, radius: 3, height: 3.2, cap: 150, capFluid: 20, maxLevel: 3 },
   { id: 'workshop', name: 'Oficina', cat: 'basicas', desc: 'Bancada manual: tábuas, placas, peças. Também desenvolve pesquisas de nível 1 e 2.',
@@ -178,6 +187,9 @@ const list: BDef[] = [
     recipes: [R('t_soil', 'Regenerar o solo', 18, { compost: 1, water: 2 }, {}, { env: { soil: 1.1 }, veg: 0.5 })] },
   { id: 'composter', name: 'Composteira', cat: 'ambientais', tech: 'soil', desc: 'Fibras e terra viram composto orgânico. Não usa energia.',
     cost: { wood: 14, planks: 6 }, time: 14, radius: 2, height: 1.8, recipes: [R('q_comp', 'Compostar', 12, { fiber: 3, soil: 2 }, { compost: 3 }), R('q_wood', 'Compostar madeira', 14, { wood: 2, soil: 2 }, { compost: 3 })] },
+  { id: 'hive', name: 'Colmeias', cat: 'ambientais', tech: 'bees', desc: 'Caixas de abelhas mansas. Dão mel, espalham flores e aumentam a colheita dos campos e estufas em volta.',
+    cost: { planks: 10, fiber: 8, seeds: 4 }, time: 14, radius: 1.8, height: 1.8, heal: 10, pollen: 22, hint: 'Cada colmeia rende 25% a mais nos cultivos a até 22 m, somando no máximo 50%.',
+    recipes: [R('bee_honey', 'Juntar mel', 34, {}, { honey: 3 }, { veg: 0.72, env: { bio: 0.06 } })] },
   { id: 'greenhouse', name: 'Estufa', cat: 'ambientais', tech: 'greenhouse', desc: 'Alimento, fibras e sementes o ano todo, sem depender do clima nem de colonos.',
     cost: { glass: 14, plates: 6, pipes: 5, soil: 10 }, time: 30, radius: 3.4, height: 3.8, use: 6, heal: 7,
     recipes: [
@@ -238,7 +250,17 @@ const list: BDef[] = [
   { id: 'solar', name: 'Painel solar', cat: 'logistica', tech: 'solar', desc: 'Energia limpa durante o dia. Tempestades de areia derrubam o rendimento.',
     cost: { plates: 4, glass: 6, electronics: 3 }, time: 18, radius: 2.4, height: 3, gen: 15, genKind: 'sun' },
   { id: 'wind', name: 'Turbina eólica', cat: 'logistica', tech: 'wind', desc: 'Rende mais com vento forte, inclusive à noite e em tempestades.',
-    cost: { plates: 8, parts: 6, electronics: 2 }, time: 24, radius: 1.8, height: 10, gen: 13, genKind: 'wind' },
+    cost: { plates: 8, parts: 6, electronics: 2 }, time: 24, radius: 1.8, height: 10, gen: 13, genKind: 'wind', hint: 'Procure os lugares altos e a beira do mar. Dê espaço: turbinas coladas roubam o vento uma da outra.' },
+  { id: 'windBig', name: 'Aerogerador gigante', cat: 'logistica', tech: 'windfarm', offshore: true, desc: 'Três pás de onze metros. Vale por três turbinas comuns e pode ficar no mar raso, onde o vento não encontra nada pela frente.',
+    cost: { plates: 18, parts: 12, electronics: 6 }, time: 44, radius: 2.4, height: 21, gen: 42, genKind: 'wind', hint: 'Três ou mais turbinas bem espaçadas formam um parque eólico e rendem até 24% mais.' },
+  { id: 'waterWheel', name: "Roda d'água", cat: 'logistica', tech: 'hydro', water: 'river', desc: 'O rio empurra, a roda gira. Energia dia e noite, enquanto houver correnteza.',
+    cost: { planks: 14, parts: 4, stone: 8 }, time: 20, radius: 2, height: 3.8, gen: 11, genKind: 'water', hint: 'Fica na margem de um rio. Só gira quando a água chega.' },
+  { id: 'hydro', name: 'Usina da cachoeira', cat: 'logistica', tech: 'hydro', water: 'fall', desc: 'Um tubo desvia parte da queda e devolve logo abaixo. A cachoeira continua inteira, e a turbina não para nunca.',
+    cost: { plates: 16, pipes: 14, bricks: 12, electronics: 6 }, time: 44, radius: 2.6, height: 4.4, gen: 46, genKind: 'water', hint: 'Fica a até 12 m de uma cachoeira. Quedas mais altas geram mais.' },
+  { id: 'cableStation', name: 'Estação de teleférico', cat: 'logistica', tech: 'cableway', desc: 'Ligue duas estações: as cabines levam gente e carga por cima de rios, penhascos e mar. Longe da vila, a estação também recebe materiais, como um depósito.',
+    cost: { planks: 12, plates: 10, parts: 8 }, time: 30, radius: 2.4, height: 7, use: 4, maxLevel: 1, hint: 'Construa duas e use "Ligar cabo". Alcance de 130 m.' },
+  { id: 'balloonPad', name: 'Campo de balões', cat: 'logistica', tech: 'balloon', desc: 'Um balão tripulado que voa devagar, revela o mapa e pousa onde ninguém chega a pé. Queima lenha.',
+    cost: { fiber: 34, planks: 16, parts: 4 }, time: 30, radius: 3.4, height: 9, maxLevel: 2, hint: 'No nível 2 leva mais uma pessoa e o dobro da carga.' },
   { id: 'bank', name: 'Banco de baterias', cat: 'logistica', tech: 'batteries', desc: 'Guarda o excedente do dia para a noite.',
     cost: { plates: 6, battery: 6, electronics: 2 }, time: 18, radius: 1.9, height: 2.4, storeKJ: 3200 },
   { id: 'pylon', name: 'Torre de transmissão', cat: 'logistica', desc: 'Estende a rede elétrica a locais distantes.',

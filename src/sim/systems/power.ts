@@ -1,5 +1,5 @@
-import { angle } from '../../core/math';
-import { BUILDINGS, levelSpeed, linkRange } from '../../data/buildings';
+import { angle, type V3 } from '../../core/math';
+import { BUILDINGS, levelSpeed, linkRange, type BId } from '../../data/buildings';
 import { R } from '../planet/planet';
 import type { Sim } from '../sim';
 import type { Building } from '../state';
@@ -8,6 +8,8 @@ import { sfx } from './seasons';
 import { ash, nearVolcano } from './volcano';
 import { VOLCANO } from '../../data/volcano';
 import { beamKw } from './orbit';
+import { windPower } from './wind';
+import { waterPower } from './falls';
 
 export interface Net { id: number; supply: number; demand: number; stored: number; cap: number; ids: number[] }
 
@@ -44,7 +46,8 @@ export function genOf(sim: Sim, b: Building): number {
   const k = d.gen * levelSpeed(b.level) * (sim.eventPower('blackout') > 0.1 && d.genKind !== 'steady' ? 0.35 : 1);
   switch (d.genKind) {
     case 'sun': return k * (sim.s.orbit.junk.length ? 1 : 1.1) * sfx(sim, 'sun') * (1 - 0.72 * ash(sim)) * (1 - 0.7 * Math.min(1, sim.eventPower('blizzard'))) * sim.daylight * (0.72 + 0.28 * Math.min(1, sim.s.env.air / 70)) * (1 - 0.8 * Math.min(1, sim.eventPower('sandstorm'))) * (1 + 0.4 * sim.eventPower('flare'));
-    case 'wind': return k * sim.wind;
+    case 'wind': return k * windPower(sim, b);
+    case 'water': return k * waterPower(sim, b);
     case 'fuel': case 'fusion': { const has = d.fuel!.some((f) => (b.in[f.res] ?? 0) > 0) || (b.cycle ?? 0) > 0; return has ? k : 0; }
     default: return b.type === 'powerPlant' && nearVolcano(sim, b.dir, VOLCANO.geo) ? k * VOLCANO.geoBonus : k;
   }
@@ -92,5 +95,11 @@ export function updatePower(sim: Sim, dt: number) {
     for (const b of bs) if (BUILDINGS[b.type].storeKJ) b.fuel = per; // persistido no save
   }
   sim.s.stats.maxKw = Math.max(sim.s.stats.maxKw, total);
+}
+/** Quantas torres de transmissão faltam para um ponto alcançar a rede da vila. Zero quando já alcança. */
+export function towersTo(sim: Sim, d: V3, type: BId): number {
+  const cap = sim.s.buildings.find((b) => b.type === 'capsule'), main = sim.nets.find((n) => cap && n.ids.includes(cap.id)) ?? [...sim.nets].sort((a, b) => b.ids.length - a.ids.length)[0]; if (!main) return 0;
+  let best = Infinity; const P = linkRange('pylon'), rad = BUILDINGS[type].radius; for (const id of main.ids) { const b = sim.b(id); if (!b) continue; const gap = angle(b.dir, d) * R - BUILDINGS[b.type].radius - rad; if (gap <= Math.max(linkRange(b.type), linkRange(type))) return 0; best = Math.min(best, gap); }
+  return best === Infinity ? 0 : Math.max(1, Math.ceil((best - P) / (P + BUILDINGS.pylon.radius * 2)));
 }
 export const powerTotals = (sim: Sim) => sim.nets.reduce((a, n) => ({ supply: a.supply + n.supply, demand: a.demand + n.demand, stored: a.stored + n.stored, cap: a.cap + n.cap }), { supply: 0, demand: 0, stored: 0, cap: 0 });

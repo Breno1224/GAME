@@ -8,7 +8,7 @@ import type { ResId } from '../data/resources';
 import type { CargoId } from '../data/orbit';
 import { World } from '../render/world';
 import { viewLevel } from '../render/camera';
-import { angle, clamp, lerp, offsetBearing, type V3 } from '../core/math';
+import { angle, clamp, lerp, offsetBearing, slerp, type V3 } from '../core/math';
 import { R } from '../sim/planet/planet';
 import { restoration } from '../sim/systems/environment';
 import { studyTarget } from '../sim/systems/health';
@@ -17,17 +17,26 @@ import { Input } from './input';
 import { loadGame, saveGame, saveSettings, settings, storage } from './saves';
 import { Tutor } from './tutorial';
 import { isDecor, layPath, liftPath, pathAt, whyNoPath } from '../sim/systems/decor';
-import { harborSpot } from '../sim/systems/sea';
+import { FINDERS, findSpot } from './spots';
+import { sendWidget } from './widget';
+import { isTurbine } from '../sim/systems/wind';
+import { fallFlow } from '../sim/systems/falls';
+import { cabAt, cableH, shapeOf } from '../sim/systems/cable';
+import { flight, flying, inRange, whyNoLanding } from '../sim/systems/balloon';
+import { greet, legendAt } from '../sim/systems/legends';
+import { setAuto } from '../sim/systems/auto';
+import { CABLE } from '../data/cable';
+import { LEGEND, type LegendId } from '../data/legends';
 import { VOLCANO } from '../data/volcano';
 import { CARGO } from '../data/orbit';
 import { padOf } from '../sim/systems/orbit';
 import type { OrbRef } from '../render/orbitView';
 import { addPhoto, savePicture } from './photos';
 
-export type Panel = 'build' | 'research' | 'tech' | 'missions' | 'map' | 'inventory' | 'planet' | 'log' | 'work' | 'people' | 'health' | 'past' | 'orbit' | 'museum' | 'menu' | 'help' | null;
-export type Mode = null | { k: 'build'; type: BId; rot: number; dir: V3 | null; why: string | null } | { k: 'link'; kind: 'belt' | 'pipe'; from: number | null; over: number | null; why: string | null; cost: Partial<Record<ResId, number>>; len: number } | { k: 'plant' } | { k: 'path'; from: V3 | null; dir: V3 | null; why: string | null; lift: boolean; n: number } | { k: 'photo' };
+export type Panel = 'build' | 'research' | 'tech' | 'missions' | 'map' | 'inventory' | 'planet' | 'log' | 'work' | 'people' | 'health' | 'past' | 'orbit' | 'museum' | 'legends' | 'radio' | 'flag' | 'menu' | 'help' | null;
+export type Mode = null | { k: 'build'; type: BId; rot: number; dir: V3 | null; why: string | null } | { k: 'link'; kind: 'belt' | 'pipe'; from: number | null; over: number | null; why: string | null; cost: Partial<Record<ResId, number>>; len: number } | { k: 'plant' } | { k: 'path'; from: V3 | null; dir: V3 | null; why: string | null; lift: boolean; n: number } | { k: 'photo' } | { k: 'fly'; b: number; goal: 'look' | 'land'; dir: V3 | null; why: string | null };
 /** O que dá para selecionar além de pessoas, construções, jazidas e locais. */
-export type Thing = { k: 'robot'; id: string } | { k: 'boat' | 'isle' | 'volcano'; id: number } | OrbRef;
+export type Thing = { k: 'robot'; id: string } | { k: 'legend'; id: LegendId } | { k: 'boat' | 'isle' | 'volcano' | 'balloon' | 'fall' | 'cable'; id: number } | OrbRef;
 const inSky = (t: Thing | null): t is OrbRef => t?.k === 'sat' || t?.k === 'junk' || t?.k === 'station';
 export interface Toast { id: number; kind: string; text: string; dir?: V3; icon?: string; born: number; n: number }
 export interface Banner { title: string; sub: string; kind: string; until: number; bag?: Partial<Record<ResId, number>> }
@@ -48,6 +57,8 @@ export class Game {
   saveNote = ''; error: string | null = null; pings: { dir: V3; t: number; c: string }[] = [];
   perf = { fps: 60, sim: 0, render: 0, calls: 0, tris: 0 };
   tut = new Tutor();
+  /** Aba aberta no painel de trabalho, pessoas por voo de balão e setas de vento sempre à vista. */
+  workTab: 'gente' | 'auto' | 'bots' = 'gente'; crewN = 1; showWind = false; private spots: V3[] = [];
   /** Lançamento que a câmera está acompanhando sozinha; termina se alguém mexer na câmera. */
   /** Câmera automática de um lançamento, até quando. */
   show: { f: unknown; until: number } | null = null;
@@ -84,7 +95,7 @@ export class Game {
     this.colonists.clear(); this.clearSel(); this.panel = null; this.mode = null; this.toasts = []; this.dialogue = []; this.banner = null; this.floaters = []; this.pings = []; this.paused = false; this.speed = 1; this.ending = null; this.intro = null; this.autoT = 0; this.follow = null; this.confirm = null; this.tut = new Tutor(); this.shot = null;
   }
   quit() { this.save('auto'); cancelAnimationFrame(this.raf); this.input?.dispose(); this.world.dispose(); audio.stop(); this.reset(); this.screen = 'title'; this.ui(); }
-  save(slot: string) { if (this.screen !== 'play') return; const ok = saveGame(this.sim, slot); this.saveNote = ok ? `Salvo às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : storage.ok ? 'Sem espaço para salvar' : 'O navegador bloqueou o armazenamento: exporte o salvamento pelo menu'; }
+  save(slot: string) { if (this.screen !== 'play') return; const ok = saveGame(this.sim, slot); sendWidget(this.sim); this.saveNote = ok ? `Salvo às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : storage.ok ? 'Sem espaço para salvar' : 'O navegador bloqueou o armazenamento: exporte o salvamento pelo menu'; }
   applySettings() {
     const w = this.world; if (!w) return; w.sun.castShadow = settings.shadows; w.quality = { shadows: settings.shadows, effects: settings.effects }; w.post.bloom = settings.bloom; w.veg.density = settings.vegetation; w.scaleK = settings.resolution; w.resize(); audio.volumes(settings.music, settings.sfx);
   }
@@ -110,6 +121,10 @@ export class Game {
     bus.on('person', ({ id, how }) => { if (how === 'left') { this.colonists.delete(id); if (this.follow === id) this.follow = null; } audio.play(how === 'born' ? 'birth' : how === 'grown' || how === 'left' ? 'good' : 'find'); }); bus.on('sick', () => audio.play('sick')); bus.on('studied', () => audio.play('tech'));
     bus.on('landing', ({ dir }) => { audio.play('landing'); if (!this.mode && !this.panel && !S.s.scene) { this.follow = null; this.world.rig.flyTo(dir, Math.min(this.world.rig.want, 40)); } });
     bus.on('launch', ({ cargo, phase }) => this.liftoff(cargo, phase)); bus.on('relic', () => audio.play('relic')); bus.on('look', ({ b, stage }) => { if (stage === 2) audio.at('species', this.near(b.dir) * 0.5); });
+    bus.on('auto', ({ on }) => audio.play(on ? 'good' : 'tick')); bus.on('flag', () => audio.play('flag')); bus.on('cable', () => audio.play('robot'));
+    bus.on('fall', ({ i }) => { const f = S.planet.falls[i]; audio.at('species', f ? Math.max(0.4, this.near(f.lip)) : 0.4); });
+    bus.on('balloon', ({ id, what }) => { const b = S.s.balloons.find((x) => x.id === id); if (b && what === 'up') audio.at('burner', Math.max(0.35, this.near(b.pos))); });
+    bus.on('legend', ({ id, what }) => { audio.play(what === 'seen' ? 'legend' : 'bless'); const l = legendAt(S, id); if (what === 'seen' && l && !this.mode && !this.panel && !S.s.scene && !this.riding) { this.follow = null; this.world.rig.flyTo(l.pos, LEGEND[id].realm === 'sky' ? 70 : 46); } });
     bus.on('orbit', ({ what }) => { if (what === 'hit') audio.at('impact', 0.3); });
     bus.on('strike', ({ dir, kind }) => audio.at(kind === 'lightning' ? 'thunder' : 'impact', Math.max(0.35, this.near(dir))));
     bus.on('mission', ({ index, phase }) => {
@@ -140,9 +155,18 @@ export class Game {
   /** Volta a acompanhar o foguete que está subindo. */
   chase() { const f = () => this.world.orbit.flight(); this.follow = null; this.world.rig.track(f, 40); this.show = { f, until: Infinity }; }
   /** Volta do espaço para a base. */
-  land() { const p = padOf(this.sim); this.clearSel(); this.focus(p?.dir ?? this.sim.planet.base, 46); this.ui(); }
+  land() { if (this.tailing) { this.tailing = null; this.world.rig.release(); return this.ui(); } const p = padOf(this.sim); this.clearSel(); this.focus(p?.dir ?? this.sim.planet.base, 46); this.ui(); }
   get riding() { return !!this.world?.rig.ride; }
+  /** O que a câmera acompanha aqui embaixo: animal lendário, balão ou cabine. */
+  private tailing: { f: unknown; name: string } | null = null;
+  get tailName(): string | null { return this.tailing && this.world.rig.ride === this.tailing.f ? this.tailing.name : null; }
   private near(d: V3) { const t = this.world.rig.target; return clamp(1.25 - angle(d, { x: t.x, y: t.y, z: t.z }) * R / 60) * clamp(1.4 - this.world.rig.dist / 170); }
+
+  /** Barulho das cachoeiras perto da câmera. */
+  private roar(): number { let v = 0; for (const f of this.sim.planet.falls) { const n = this.near(f.lip); if (n > v && fallFlow(this.sim, f) > 0.05) v = Math.max(v, n * Math.sqrt(fallFlow(this.sim, f)) * clamp(f.drop / 4, 0.6, 1.2)); } return v; }
+  private callT = 6;
+  /** De tempos em tempos, um animal lendário por perto chama, e o maçarico do balão sopra. */
+  private calls(dt: number) { this.callT -= dt; if (this.callT > 0) return; this.callT = 9 + Math.random() * 12; const s = this.sim.s; for (const l of s.legends) { const n = this.near(l.pos); if (n > 0.2 && l.phase !== 'rest') { audio.at(`call:${l.id}`, n); break; } } for (const b of s.balloons) if (flying(b)) audio.at('burner', this.near(b.pos) * 0.8); }
 
   // ------------------------------------------------------------ laço principal
   private loop = (now: number) => {
@@ -168,7 +192,7 @@ export class Game {
     const before = this.toasts.length; this.toasts = this.toasts.filter((t) => now - t.born < (t.kind === 'info' ? 4200 : 6500)); if (this.banner && now > this.banner.until) this.banner = null;
     if (this.dialogue.length && !this.intro && !(this.ending && !this.ending.closed)) { this.dlgT += dt; if (this.dlgT > Math.max(3.4, this.dialogue[0].text.length * 0.062 + 1.2)) this.nextLine(); }
     this.autoT += dt; if (this.autoT > 60) { this.autoT = 0; if (run) this.save('auto'); }
-    audio.update(dt, { alive: restoration(sim), night: 1 - sim.daylight, wind: sim.wind, storm: sim.storm + sim.eventPower('acid') * 0.5, danger: sim.s.events.active.some((e) => e.warn <= 0), orbit: w.rig.orbitK, water: sim.s.env.hydro / 100, machines: clamp(sim.s.buildings.reduce((a, b) => a + (b.run > 0 ? 1 : 0), 0) / 14) * clamp(1.3 - w.rig.dist / 130), birds: Math.max((sim.s.species.bird ?? 0) / 100, sim.s.wild.bird * 0.8), insects: Math.max((sim.s.species.insect ?? 0) / 100, sim.s.wild.insect * 0.8), frogs: sim.s.wild.frog, wave: sim.s.core.on && !sim.s.ended ? 1 : 0, paused: this.paused });
+    audio.update(dt, { alive: restoration(sim), night: 1 - sim.daylight, wind: sim.wind, storm: sim.storm + sim.eventPower('acid') * 0.5, danger: sim.s.events.active.some((e) => e.warn <= 0), orbit: w.rig.orbitK, water: sim.s.env.hydro / 100, machines: clamp(sim.s.buildings.reduce((a, b) => a + (b.run > 0 ? 1 : 0), 0) / 14) * clamp(1.3 - w.rig.dist / 130), birds: Math.max((sim.s.species.bird ?? 0) / 100, sim.s.wild.bird * 0.8), insects: Math.max((sim.s.species.insect ?? 0) / 100, sim.s.wild.insect * 0.8), frogs: sim.s.wild.frog, wave: sim.s.core.on && !sim.s.ended ? 1 : 0, fall: this.roar(), paused: this.paused }); if (run) this.calls(dt);
     this.uiT += dt; if (this.uiT > 0.18 || before !== this.toasts.length) { this.uiT = 0; this.ui(); }
     this.frameHook?.();
   }
@@ -191,6 +215,7 @@ export class Game {
     const w = this.world, m = this.mode;
     if (m?.k === 'build') { this.hoverAt(x, y); this.preview(); this.placeGhost(shift); return; }
     if (m?.k === 'photo') return;
+    if (m?.k === 'fly') { this.hoverAt(x, y); this.takeOff(); return; }
     if (m?.k === 'path') { this.hoverAt(x, y); this.stepPath(); return; }
     const h = w.pick(x, y);
     if (m?.k === 'link') { if (h?.building === undefined) { this.cancelMode(); return; } if (m.from === null) { m.from = h.building; audio.play('select'); } else { const a = this.sim.b(m.from), b = this.sim.b(h.building); if (a && b) { const p = this.sim.planLink(m.kind, a, b); if (p.why) this.note(p.why); else { this.sim.link(m.kind, a, b); audio.play('place'); this.mode = null; this.building = a.id; } } } this.ui(); return; }
@@ -202,9 +227,10 @@ export class Game {
     if (h?.node !== undefined) { const had = shift ? this.nodes : []; this.clearSel(); this.nodes = [...new Set([...had, h.node])]; audio.play('select'); this.ui(); return; }
     this.clearSel(); if (!shift) this.colonists.clear(); this.ui();
   }
-  doubleClick(x: number, y: number) { const h = this.world.pick(x, y); if (h?.colonist) { this.focus(this.col(h.colonist).pos, 24); this.follow = h.colonist; } else if (h?.building !== undefined) this.focus(this.sim.b(h.building)!.dir, 32); else if (h?.poi) this.focus(this.sim.planet.pois.find((p) => p.def.id === h.poi)!.dir, 32); else { const t = thingOf(h), at = t && this.thingDir(t); if (inSky(t)) return this.visit(t); if (at) this.focus(at, t.k === 'robot' ? 24 : t.k === 'boat' ? 34 : 70); } }
+  doubleClick(x: number, y: number) { const h = this.world.pick(x, y); if (h?.colonist) { this.focus(this.col(h.colonist).pos, 24); this.follow = h.colonist; } else if (h?.building !== undefined) this.focus(this.sim.b(h.building)!.dir, 32); else if (h?.poi) this.focus(this.sim.planet.pois.find((p) => p.def.id === h.poi)!.dir, 32); else { const t = thingOf(h), at = t && this.thingDir(t); if (inSky(t)) return this.visit(t); if (at) t.k === 'legend' || t.k === 'balloon' ? this.tail(t) : this.focus(at, t.k === 'robot' ? 24 : t.k === 'boat' || t.k === 'fall' ? 34 : 70); } }
   /** Onde está o que foi selecionado; null se já não existe. */
-  thingDir(t: Thing): V3 | null { const s = this.sim.s; if (inSky(t)) return this.world.orbit.where(t)?.d ?? null; return (t.k === 'robot' ? s.robots.find((r) => r.id === t.id)?.pos : t.k === 'boat' ? s.boats.find((b) => b.id === t.id)?.pos : t.k === 'isle' ? this.sim.isles[t.id]?.center : s.volcanoes[t.id]?.d) ?? null; }
+  thingDir(t: Thing): V3 | null { const s = this.sim.s; if (inSky(t)) return this.world.orbit.where(t)?.d ?? null; return (t.k === 'robot' ? s.robots.find((r) => r.id === t.id)?.pos : t.k === 'boat' ? s.boats.find((b) => b.id === t.id)?.pos : t.k === 'isle' ? this.sim.isles[t.id]?.center : t.k === 'legend' ? legendAt(this.sim, t.id)?.pos : t.k === 'balloon' ? s.balloons.find((b) => b.id === t.id)?.pos : t.k === 'fall' ? this.sim.planet.falls[t.id]?.lip : t.k === 'cable' ? this.midLine(t.id) : s.volcanoes[t.id]?.d) ?? null; }
+  private midLine(id: number): V3 | null { const l = this.sim.s.lines.find((x) => x.id === id), a = this.sim.b(l?.a), b = this.sim.b(l?.b); return a && b ? slerp(a.dir, b.dir, 0.5) : null; }
   /** Arrastar com o botão esquerdo: pessoas primeiro, depois construções, depois recursos. */
   boxSelect(x0: number, y0: number, x1: number, y1: number, add: boolean) {
     const [a, b, c, d] = [Math.min(x0, x1), Math.max(x0, x1), Math.min(y0, y1), Math.max(y0, y1)], w = this.world, inside = (v: V3, l = 0.8) => { const p = w.project(v, l); return p.on && p.x >= a && p.x <= b && p.y >= c && p.y <= d; };
@@ -228,6 +254,7 @@ export class Game {
     const w = this.world, h = w.pick(x, y), g = w.pickGround(x, y), S = this.sim, near = g ?? undefined, who = this.workers(near);
     if (!who.length) return this.note('Ninguém disponível no momento');
     if (this.colonists.size && !who.some((c) => this.colonists.has(c.id))) return this.note('Bebês e crianças não recebem ordens: brincam e catam coisas por conta própria');
+    if (h?.legend) { this.approach(h.legend); return; }
     if (h?.node !== undefined) { const n = S.s.nodes[h.node]; who.forEach((c, i) => S.order(c, { kind: 'gather', node: i ? this.sibling(h.node!, i) : h.node! }, append)); this.ping(n.dir, '#ffb648'); }
     else if (h?.poi) this.explore(h.poi, who, append);
     else if (h?.building !== undefined) this.orderBuilding(S.b(h.building)!, who, append);
@@ -260,7 +287,7 @@ export class Game {
   note(text: string) { this.sim.toast('warn', text); this.ui(); }
 
   // ------------------------------------------------------------ modos de construção
-  startBuild(type: BId) { this.mode = { k: 'build', type, rot: this.lastRot, dir: null, why: null }; this.panel = null; this.clearSel(); this.world.buildings.setGhost(type); if (this.world.rig.dist > 130) this.world.rig.want = 70; audio.play('select'); this.ui(); }
+  startBuild(type: BId) { this.spots = []; this.mode = { k: 'build', type, rot: this.lastRot, dir: null, why: null }; this.panel = null; this.clearSel(); this.world.buildings.setGhost(type); if (this.world.rig.dist > 130) this.world.rig.want = 70; audio.play('select'); this.ui(); }
   private lastRot = 0.6;
   /** Põe a obra onde está a prévia. Enfeites continuam na mão: ninguém planta uma flor só. */
   placeGhost(keep = false) {
@@ -268,8 +295,12 @@ export class Game {
     if (m.dir && !m.why) { const b = this.sim.place(m.type, m.dir, m.rot); if (b) { audio.play('place'); if ((keep || isDecor(m.type)) && !BUILDINGS[m.type].unique) m.dir = null; else this.cancelMode(); } } else if (m.why) this.note(m.why);
     this.ui();
   }
-  /** Leva a câmera a uma margem onde o porto cabe, de preferência em um mar com ilhas. */
-  findShore() { const m = this.mode; if (m?.k !== 'build') return; const d = harborSpot(this.sim); if (!d) return this.note('Nenhuma margem de água funda nas áreas exploradas. Explore mais ou espere a água subir.'); m.dir = d; m.why = this.sim.whyNot(m.type, d); this.focus(d, 60); this.ui(); }
+  /** Leva a câmera a um bom lugar para a peça escolhida; tocar de novo mostra o seguinte. */
+  findPlace() {
+    const m = this.mode, f = m?.k === 'build' ? FINDERS[m.type] : null; if (m?.k !== 'build' || !f) return; let d = findSpot(this.sim, m.type, this.spots); if (!d && this.spots.length) { this.spots = []; d = findSpot(this.sim, m.type, []); }
+    if (!d) return this.note(f.none); this.spots.push(d); m.dir = d; m.why = this.sim.whyNot(m.type, d); this.focus(d, 56); this.ui();
+  }
+  get found() { return this.spots.length; }
   // ------------------------------------------------------------ caminhos
   startPath() { this.mode = { k: 'path', from: null, dir: null, why: null, lift: false, n: 0 }; this.panel = null; this.clearSel(); if (this.world.rig.dist > 90) this.world.rig.want = 50; audio.play('select'); this.ui(); }
   private stepPath() {
@@ -280,6 +311,28 @@ export class Game {
     else { layPath(S, m.dir, m.from); m.from = m.dir; audio.play('place'); }
     this.ui();
   }
+
+  // ------------------------------------------------------------ balão, animais lendários, teleférico e coleta
+  /** Escolher no planeta o destino do balão. */
+  startFlight(b: number, goal: 'look' | 'land') { this.panel = null; this.clearSel(); this.colonists.clear(); this.mode = { k: 'fly', b, goal, dir: null, why: null }; if (this.world.rig.ride) this.world.rig.release(); if (this.world.rig.want < 70) this.world.rig.want = 90; audio.play('select'); this.ui(); }
+  /** Quem embarca: os selecionados primeiro, depois quem está mais perto. */
+  private flyers(hub: V3): string[] { return this.sim.adults.filter((c) => c.down <= 0 && !c.sick && c.aboard === undefined).sort((a, b) => angle(a.pos, hub) - angle(b.pos, hub)).slice(0, this.crewN).map((c) => c.id); }
+  takeOff() {
+    const m = this.mode; if (m?.k !== 'fly' || !m.dir) return; if (m.why) return this.note(m.why);
+    const b = this.sim.s.balloons.find((x) => x.id === m.b), w = b ? flight(this.sim, b, m.goal, m.dir, this.flyers(b.pos)) : 'O balão não está mais aqui'; if (w) return this.note(w);
+    this.ping(m.dir, '#ffb648'); audio.play('order'); this.cancelMode(); this.selectThing({ k: 'balloon', id: m.b });
+  }
+  sail(b: number, goal: 'tour' | 'home') { const q = this.sim.s.balloons.find((x) => x.id === b); if (!q) return; const w = flight(this.sim, q, goal, null, this.flyers(q.pos)); if (w) this.note(w); else audio.play('order'); this.ui(); }
+  /** Câmera que acompanha um animal lendário, o balão ou uma cabine do teleférico. */
+  tail(t: Thing, cab: 0 | 1 = 0) {
+    const s = this.sim.s; this.follow = null; this.show = null; this.panel = null;
+    if (t.k === 'legend') { const sky = LEGEND[t.id].realm === 'sky'; this.world.rig.track(() => { const l = legendAt(this.sim, t.id); return l ? { d: l.pos, alt: l.alt } : null; }, sky ? 40 : 30); }
+    else if (t.k === 'balloon') this.world.rig.track(() => { const b = s.balloons.find((x) => x.id === t.id); return b ? { d: b.pos, alt: b.alt + 4 } : null; }, 38);
+    else if (t.k === 'cable') this.world.rig.track(() => { const l = s.lines.find((x) => x.id === t.id), a = this.sim.b(l?.a), b = this.sim.b(l?.b); if (!l || !a || !b) return null; const q = cabAt(l, cab), d = slerp(a.dir, b.dir, q); return { d, alt: Math.max(0, cableH(shapeOf(this.sim, l), q) - Math.max(0, this.sim.planet.heightAt(d)) - 1.5) }; }, 24);
+    this.tailing = this.world.rig.ride ? { f: this.world.rig.ride, name: t.k === 'legend' ? `Junto de ${LEGEND[t.id].name}` : t.k === 'balloon' ? `No balão ${s.balloons.find((x) => x.id === t.id)?.name ?? ''}` : `Na cabine ${cab + 1}` } : null; this.ui();
+  }
+  approach(id: LegendId) { const w = greet(this.sim, id, [...this.colonists].find((c) => this.sim.canDo(this.col(c), 'move'))); if (w) this.note(w); else { const l = legendAt(this.sim, id)!; this.ping(l.pos, LEGEND[id].color); audio.play('order'); } this.selectThing({ k: 'legend', id }); }
+  toggleAuto() { setAuto(this.sim, !this.sim.s.auto.on); this.ui(); }
 
   // ------------------------------------------------------------ fotos
   startPhoto() { this.panel = null; this.clearSel(); this.colonists.clear(); this.mode = { k: 'photo' }; audio.play('tick'); this.ui(); }
@@ -297,20 +350,23 @@ export class Game {
   cancelMode() { this.mode = null; this.world.buildings.setGhost(null); this.world.buildings.select(null); this.world.buildings.range(null); this.wasOver = false; this.ui(); }
   hoverAt(x: number, y: number) {
     this.cursor = { x, y }; const m = this.mode;
-    if (m?.k === 'build') { m.dir = this.world.pickGround(x, y); m.why = m.dir ? this.sim.whyNot(m.type, m.dir) : null; }
+    if (m?.k === 'fly') { m.dir = this.world.pickGround(x, y); const b = this.sim.s.balloons.find((q) => q.id === m.b); m.why = !m.dir || !b ? null : !inRange(this.sim, b, m.dir) ? 'Longe demais para ir e voltar com esta lenha' : m.goal === 'land' && this.sim.explored[this.sim.planet.grid.cellAt(m.dir)] ? whyNoLanding(this.sim, m.dir) : null; }
+    else if (m?.k === 'build') { m.dir = this.world.pickGround(x, y); m.why = m.dir ? this.sim.whyNot(m.type, m.dir) : null; }
     else if (m?.k === 'path') { m.dir = this.world.pickGround(x, y); m.why = !m.dir || m.lift ? null : whyNoPath(this.sim, m.dir); m.n = m.from && m.dir && !m.lift ? Math.max(1, Math.round((angle(m.from, m.dir) * R) / 1.75)) : 1; }
     else { this.hover = this.world.pick(x, y); if (m?.k === 'link') { m.over = this.hover?.building ?? null; const a = this.sim.b(m.from ?? undefined), b = this.sim.b(m.over ?? undefined); if (a && b && a !== b) { const p = this.sim.planLink(m.kind, a, b); m.why = p.why; m.cost = p.cost; m.len = p.len; } else { m.why = null; m.len = 0; m.cost = {}; } } }
   }
   private preview() {
     const v = this.world.buildings, m = this.mode;
-    if (m?.k === 'build') { v.moveGhost(m.dir, m.rot, !m.why); this.wasOver = true; return; }
+    this.world.wind.on = (m?.k === 'build' && isTurbine(m.type)) || (this.showWind && !m && !this.intro);
+    if (m?.k === 'build') { v.moveGhost(m.dir, m.rot, !m.why, m.dir ? this.sim.liftAt(m.type, m.dir) : 0); this.wasOver = true; return; }
     if (this.wasOver) { v.setGhost(null); this.wasOver = false; }
     this.world.paths.ghost(m?.k === 'path' && !m.lift ? m.from : null, m?.k === 'path' && !m.lift && !m.why ? m.dir : null);
     if (m?.k === 'path') { v.select(m.dir, 1, m.lift ? '#ffb648' : m.why ? '#ff5a4a' : '#6ff0a8'); v.range(null); return; }
+    if (m?.k === 'fly') { v.select(m.dir, m.goal === 'land' ? 3 : 1.6, m.why ? '#ff5a4a' : '#ffd166'); v.range(m.dir, m.dir ? (m.goal === 'land' ? 26 : 34) : 0, m.why ? '#ff7a5a' : '#ffd166'); return; }
     if (m?.k === 'photo') { v.select(null); v.range(null); return; }
     const b = this.sim.b(this.building ?? (m?.k === 'link' ? m.from ?? undefined : undefined));
-    if (b) { const d = BUILDINGS[b.type]; v.select(b.dir, d.radius + 0.4); v.range(b.dir, d.heal ?? d.shield ?? (this.sim.ice ? d.warm : undefined) ?? d.cooling ?? (b.type === 'seismo' ? VOLCANO.station : d.drones ? 75 : 0), d.heal ? '#86e07a' : d.warm && this.sim.ice ? '#ffb27a' : '#59c8ff'); }
-    else if (this.thing) { const t = this.thing, at = this.thingDir(t); if (!at) this.thing = null; v.select(inSky(t) ? null : at, t.k === 'robot' ? 0.9 : t.k === 'boat' ? 2.6 : t.k === 'isle' ? 6 : VOLCANO.radius, t.k === 'volcano' ? '#ff8f5a' : '#6ff0d8'); v.range(null); }
+    if (b) { const d = BUILDINGS[b.type]; v.select(b.dir, d.radius + 0.4); v.range(b.dir, d.heal ?? d.shield ?? (this.sim.ice ? d.warm : undefined) ?? d.cooling ?? (b.type === 'seismo' ? VOLCANO.station : b.type === 'cableStation' ? CABLE.max : d.pollen ?? (d.drones ? 75 : 0)), d.heal ? '#86e07a' : d.warm && this.sim.ice ? '#ffb27a' : '#59c8ff'); }
+    else if (this.thing) { const t = this.thing, at = this.thingDir(t); if (!at) this.thing = null; v.select(inSky(t) ? null : at, t.k === 'robot' ? 0.9 : t.k === 'boat' ? 2.6 : t.k === 'isle' ? 6 : t.k === 'legend' ? (LEGEND[t.id].realm === 'sea' ? 7 : 4.6) : t.k === 'balloon' ? 3.2 : t.k === 'fall' ? 4 : t.k === 'cable' ? 1.4 : VOLCANO.radius, t.k === 'volcano' ? '#ff8f5a' : t.k === 'legend' ? LEGEND[t.id].color : '#6ff0d8'); v.range(null); }
     else if (this.poi) { const p = this.sim.planet.pois.find((q) => q.def.id === this.poi)!; v.select(p.dir, (p.def.radius ?? 5) + 1, '#ffb648'); v.range(null); }
     else if (this.colonists.size) { const c = this.col([...this.colonists][0]); void c; v.select(null); v.range(null); }
     else { v.select(null); v.range(null); }
@@ -335,5 +391,5 @@ export class Game {
   /** Rolagem: em planejamento gira a peça com Alt; caso contrário, aproxima ou afasta. */
   wheel(dy: number, alt: boolean) { if (alt && this.mode?.k === 'build') { this.rotateGhost(Math.sign(dy) * 0.26); return; } this.world.rig.zoom(Math.exp(clamp(dy, -160, 160) * 0.0016)); }
 }
-const thingOf = (h: ReturnType<World['pick']>): Thing | null => (!h ? null : h.orb ? h.orb : h.robot !== undefined ? { k: 'robot', id: h.robot } : h.boat !== undefined ? { k: 'boat', id: h.boat } : h.isle !== undefined ? { k: 'isle', id: h.isle } : h.volcano !== undefined ? { k: 'volcano', id: h.volcano } : null);
+const thingOf = (h: ReturnType<World['pick']>): Thing | null => (!h ? null : h.orb ? h.orb : h.robot !== undefined ? { k: 'robot', id: h.robot } : h.boat !== undefined ? { k: 'boat', id: h.boat } : h.isle !== undefined ? { k: 'isle', id: h.isle } : h.volcano !== undefined ? { k: 'volcano', id: h.volcano } : h.legend ? { k: 'legend', id: h.legend } : h.balloon !== undefined ? { k: 'balloon', id: h.balloon } : h.fall !== undefined ? { k: 'fall', id: h.fall } : h.cable !== undefined ? { k: 'cable', id: h.cable } : null);
 export const game = new Game();

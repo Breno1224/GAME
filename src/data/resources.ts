@@ -3,7 +3,7 @@ export type ResId =
   | 'iron' | 'copper' | 'aluminum' | 'silicon' | 'coal' | 'crystal'
   | 'planks' | 'bricks' | 'plates' | 'electronics' | 'glass' | 'parts' | 'battery' | 'pipes'
   | 'polymer' | 'alloy' | 'solarcell' | 'magnet' | 'filter' | 'core'
-  | 'food' | 'compost';
+  | 'food' | 'compost' | 'honey';
 
 export type ResCat = 'natural' | 'mineral' | 'processado' | 'avancado' | 'vital';
 export type Bag = Partial<Record<ResId, number>>;
@@ -22,6 +22,7 @@ const r = (id: ResId, name: string, cat: ResCat, kg: number, color: string, desc
 export const RESOURCES: Record<ResId, ResDef> = {
   water: r('water', 'Água potável', 'vital', 1, '#5cc8f2', 'Consumida pelos colonos, pelas plantações e por máquinas ambientais.', 'fluid'),
   food: r('food', 'Alimento', 'vital', 1, '#e9b44c', 'Mantém a equipe trabalhando e sustenta espécies reintroduzidas.'),
+  honey: r('honey', 'Mel', 'vital', 1, '#f2a51f', 'Uma colherada na refeição: quem come trabalha 12% mais rápido por cinco minutos, e doentes saram antes.'),
   wood: r('wood', 'Madeira', 'natural', 2, '#a9744a', 'Retirada das árvores mortas. Combustível e matéria-prima das tábuas.'),
   stone: r('stone', 'Pedra', 'natural', 3, '#9a9a98', 'Base das fundações.'),
   sand: r('sand', 'Areia', 'natural', 2, '#dcc58f', 'Vira vidro na fundição.'),

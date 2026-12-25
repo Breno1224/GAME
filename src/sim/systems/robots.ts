@@ -7,6 +7,7 @@ import type { Sim } from '../sim';
 import type { Building, Colonist, JobCat, Robot, Task } from '../state';
 import { bagN, pickJob } from './jobs';
 import { plantable, reachOf, run, walk } from './colonists';
+import { riding } from './cable';
 
 export const isRobot = (c: Colonist): c is Robot => (c as Robot).bat !== undefined;
 export const robotCap = (sim: Sim) => Math.min(ROBOT.max, sim.active('robotBay').reduce((n, b) => n + ROBOT.cap + (b.level - 1) * ROBOT.capLevel, 0));
@@ -45,6 +46,7 @@ function charge(sim: Sim, r: Robot, t: Task, dt: number): 'run' | 'done' | 'fail
 }
 export function updateRobots(sim: Sim, dt: number) {
   for (const r of sim.s.robots) {
+    if (r.via?.ph === 2 && riding(sim, r)) continue;
     r.health = 100; r.down = 0; if (r.retry && r.retry > 0) r.retry -= dt;
     const busy = r.task && r.task.kind !== 'charge'; if (busy) r.bat = Math.max(0, r.bat - (100 / ROBOT.work) * dt);
     if (r.bat <= 0 && r.task?.kind !== 'charge') { r.task = { kind: 'charge', phase: 0, t: 0 }; r.path = undefined; r.pathKey = undefined; }

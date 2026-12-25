@@ -94,7 +94,7 @@ export function updateHealth(sim: Sim, dt: number) {
     if (!c.sick) continue;
     const def = DISEASE[c.sick.id], lab = c.inside > 0 && c.task?.kind === 'care' ? sim.b(c.task.b) : undefined, resting = !!lab && c.anim === 'rest';
     const care = resting ? (lab!.type === 'medlab' && lab!.pw > 0.05 ? 3 + (lab!.level - 1) * 0.75 : 1.6) : 1;
-    c.sick.t += dt * care;
+    c.sick.t += dt * care * (c.sweet ? 1.3 : 1);
     if (!resting) c.health = Math.max(Math.min(c.health, isKid(c) ? 45 : 24), c.health - def.drain * dt);
     if (c.sick.t >= c.sick.dur) { cure(sim, c); continue; }
     // Contágio: quem está recolhido não passa a doença adiante.

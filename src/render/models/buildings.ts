@@ -2,6 +2,7 @@ import type { BId } from '../../data/buildings';
 import { Kit, PAL as P } from './kit';
 import { MAKE2 } from './buildings2';
 import { MAKE3 } from './space';
+import { MAKE4 } from './skyworks';
 
 export type Anim = 'spin' | 'spinX' | 'spinZ' | 'pump' | 'bob' | 'sun' | 'wind' | 'swing' | 'pulse' | 'rock' | 'sway' | 'flame';
 export interface Part { kit: Kit; at: [number, number, number]; anim: Anim; speed?: number; amp?: number; ry?: number; always?: boolean }
@@ -24,7 +25,7 @@ const K = () => new Kit();
 const M = (body: Kit, parts: Part[] = [], vent?: Model['vent']): Model => ({ body, parts, vent });
 
 const MAKE: Record<BId, Make> = {
-  ...MAKE2, ...MAKE3,
+  ...MAKE2, ...MAKE3, ...MAKE4,
   capsule: () => {
     const k = K(); k.cyl(2.6, 3, 0.5, 20, { y: -0.35, c: '#4b3a30', rough: 1 });
     k.lathe([[0, 0.25], [1.75, 0.25], [2.15, 0.75], [1.95, 1.4], [1.25, 3.1], [0.72, 3.75], [0, 3.95]], 22, { c: P.hull, rough: 0.45, metal: 0.25 });

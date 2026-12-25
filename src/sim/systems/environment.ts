@@ -1,5 +1,6 @@
 import { angle, clamp, lerp, smoothstep, type V3 } from '../../core/math';
 import { BUILDINGS, RECIPES, levelSpeed, type EnvKey } from '../../data/buildings';
+import { TRAIL } from '../../data/legends';
 import { INDICATORS, IND } from '../../data/indicators';
 import { SPECIES, speciesOk } from '../../data/species';
 import { WILD, wildTarget } from '../../data/wild';
@@ -178,6 +179,8 @@ export class LifeField {
     };
     for (const b of s.buildings) { const r = BUILDINGS[b.type].heal; if (r && b.heal > 0) put(b.dir, r * (1 + (b.level - 1) * 0.18) * (0.35 + 0.65 * clamp(b.heal / Math.max(0.2, b.healMax))), b.heal); }
     for (const p of s.plants) put(p.d, p.r * 1.7, p.s);
+    // Por onde a criatura lendária passa, a vida brota.
+    for (const l of s.legends) l.trail.forEach((d, i) => put(d, TRAIL.r, 0.5 + 0.5 * ((i + 1) / l.trail.length)));
   }
   /** Percorre uma fatia das células por passo; a volta completa leva cerca de 2 s. */
   pass(dt: number) {

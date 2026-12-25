@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Planet Reborn</string>
+    <string name="widget_name">Meu planeta</string>
+    <string name="widget_desc">Seu planeta e quanto dele já foi restaurado</string>
+    <string name="widget_rest">%1$d%% restaurado</string>
+    <string name="widget_empty">À espera de vida</string>
+    <string name="widget_empty2">Toque para começar</string>
+    <dimen name="widget_corner">20dp</dimen>
     <color name="space">#05090D</color>
     <style name="Game" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/space</item>

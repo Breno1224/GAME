@@ -7,6 +7,7 @@ import { Guide } from './tutorial';
 import { Labels } from './labels';
 import { Confirm, Ending, ErrorV, Intro, SceneV } from './overlays';
 import { Panels } from './panels';
+import { Pills } from './auto';
 import { Selection } from './select';
 import { Title } from './title';
 
@@ -24,6 +25,6 @@ export function App() {
   const cine = !!game.intro || (!!game.ending && !game.ending.closed), sc = !!game.sim.s.scene, b = game.box;
   if (game.mode?.k === 'photo') return <><div class="labels" ref={lb} /><div class="hud clean"><Toasts /><div class="bottom"><ModeBar /></div></div><ErrorV /><Tip /></>;
   return <><div class="labels" ref={lb} />{b && <div class="box" style={{ left: `${Math.min(b.x0, b.x1)}px`, top: `${Math.min(b.y0, b.y1)}px`, width: `${Math.abs(b.x1 - b.x0)}px`, height: `${Math.abs(b.y1 - b.y0)}px` }} />}
-    {!cine && <div class={`hud ${game.panel ? 'p-' + game.panel : ''} ${game.side ? 'hasside' : ''} ${game.sim.s.events.active.length ? 'hasev' : ''}`}><TopBar /><div class="left"><Crew /><Tracker /></div><div class="right"><Selection /><Indicators /></div><div class="mid"><Guide /><Events /></div>{!sc && <BannerV />}<Toasts /><div class="bottom"><Dialogue /><ModeBar />{!game.mode && <Actions />}</div>{game.paused && !game.panel && <div class="paused">Pausado</div>}{settings.diag && <Diag />}</div>}
+    {!cine && <div class={`hud ${game.panel ? 'p-' + game.panel : ''} ${game.side ? 'hasside' : ''} ${game.sim.s.events.active.length ? 'hasev' : ''}`}><TopBar /><div class="left"><Crew /><Pills /><Tracker /></div><div class="right"><Selection /><Indicators /></div><div class="mid"><Guide /><Events /></div>{!sc && <BannerV />}<Toasts /><div class="bottom"><Dialogue /><ModeBar />{!game.mode && <Actions />}</div>{game.paused && !game.panel && <div class="paused">Pausado</div>}{settings.diag && <Diag />}</div>}
     {!cine && !sc && <Panels />}{!cine && <SceneV />}<Intro /><Ending /><Confirm /><ErrorV /><Tip /></>;
 }

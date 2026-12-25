@@ -2,7 +2,7 @@
 
 Jogo 3D de estratégia, sobrevivência, construção, automação e restauração planetária, para um jogador. Roda no navegador (WebGL2), em português.
 
-Alex (engenharia) e Maya (biologia) chegam a um planeta destruído. Você coleta recursos, constrói máquinas, automatiza a produção, pesquisa tecnologias e recupera o planeta. Lia (medicina) e Téo (mineração) podem se juntar à dupla, as famílias têm filhos e a colônia cresce até 50 pessoas. Há estações do ano, vulcões, mar com barcos e ilhas, robôs ajudantes, enfeites para a vila, foguetes com satélites e uma estação espacial, um museu e um comparador do planeta antes e depois. A câmera vai do chão até a órbita.
+Alex (engenharia) e Maya (biologia) chegam a um planeta destruído. Você coleta recursos, constrói máquinas, automatiza a produção, pesquisa tecnologias e recupera o planeta. Lia (medicina) e Téo (mineração) podem se juntar à dupla, as famílias têm filhos e a colônia cresce até 50 pessoas. Há estações do ano, vulcões, mar com barcos e ilhas, robôs ajudantes, enfeites para a vila, foguetes com satélites e uma estação espacial, balão, teleférico, cachoeiras, animais lendários, um rádio que conta uma história à noite, um museu e um comparador do planeta antes e depois. A câmera vai do chão até a órbita.
 
 ## Jogar
 
@@ -36,6 +36,8 @@ A tela se ajusta ao celular deitado (a partir de 640×360), ao celular em pé, a
 | Construir, pesquisar, tecnologias | B, P, T | barra inferior |
 | População, saúde, evolução | N, V, K | barra inferior |
 | Órbita, museu | U, Y | barra inferior |
+| Coleta automática (liga e desliga) | 4 | chave abaixo da equipe |
+| Lendas, rádio, bandeira | 5, 6, 7 | barra inferior, menu |
 | Missões, mapa, inventário, planeta, diário, trabalho | J, M, I, G, L, O | barra inferior |
 | Pausa e velocidade | Espaço, 1, 2, 3 | barra superior |
 | Fechar o que está aberto | Esc | botão voltar (aplicativo) |
@@ -70,6 +72,19 @@ Um robô termina cada campanha em cerca de 2 h de jogo só com a dupla, e em 70 
 - **Estação espacial:** cinco módulos, lançados um a um. Quem mora lá conserta satélites, pesquisa e fabrica, e volta de cápsula. Precisa de mantimentos.
 - **Museu:** sete coleções com peças de ruínas, ilhas, vulcões, mar, crianças, órbita e da própria colônia. Cada peça tem uma história e cada coleção completa dá um bônus permanente.
 - **Prédios que mudam com o planeta:** poeira e ferrugem (ou geada) no começo, tinta nova quando o ar melhora e, por fim, trepadeiras, flores e hortas nos telhados. A cor de cada fachada pode ser escolhida.
+
+## Vento, céu, lendas e rádio
+
+- **Coleta automática:** uma chave abaixo da equipe. Ligada, quem está livre busca o que estiver acabando, até a reserva escolhida em Trabalho, Coleta. Ordens diretas, obras e metas de estoque vêm antes.
+- **Energia eólica:** o vento muda de um lugar para outro, e setas no terreno mostram onde é forte. Três turbinas ou mais, bem espaçadas, formam um parque e rendem mais; o Aerogerador gigante fica em morros ou no mar raso.
+- **Cachoeiras:** nove por planeta, a primeira na saída do lago perto da base (em Boreas-12, congelada até o degelo). A Usina da cachoeira e a Roda-d'água geram energia dia e noite.
+- **Colmeias:** dão mel, que anima quem come e ajuda doentes a sarar, e aumentam a colheita dos campos próximos.
+- **Balão:** sobrevoa devagar, revela o mapa e leva a equipe aonde não dá para ir a pé. Volta antes de a lenha acabar.
+- **Teleférico:** duas estações ligadas por cabo. Cabines levam pessoas e carga por cima de rios e montanhas, e a câmera pode ir junto.
+- **Animais lendários:** três por planeta, entre seis. Voltam quando a natureza melhora, são mansos e dão uma bênção a quem se aproxima em paz.
+- **Rádio noturno:** com a Antena de rádio, gire o botão à noite. Quatro estações e uma história em sete partes.
+- **Bandeira:** desenhada em uma grade de pontos, aparece no mastro, nos barcos, no balão, nos postos das ilhas e nos foguetes.
+- **Planeta na tela inicial (só no aplicativo Android):** um widget mostra o planeta como está agora, quanto já foi restaurado e a missão atual. Coloque pelo menu do jogo ou segurando o dedo na tela inicial.
 
 ## Civilização
 

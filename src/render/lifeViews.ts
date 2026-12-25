@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { flagMesh } from './flag';
 import type { Sim } from '../sim/sim';
 import type { Boat, Robot } from '../sim/state';
 import { R } from '../sim/planet/planet';
@@ -17,14 +18,14 @@ const up = new THREE.Vector3(), F = new THREE.Vector3(), A = new THREE.Vector3()
 export class SeaView {
   readonly group = new THREE.Group(); readonly boats = new Map<number, { b: Boat; o: THREE.Group; gear: Record<string, THREE.Mesh>; pos: THREE.Vector3; fwd: THREE.Vector3; first: boolean }>();
   private kits = boatKits(); private geo: Record<string, THREE.BufferGeometry> = {}; private posts: { o: THREE.Mesh; i: number }[] = []; private acc = 0;
-  constructor(private sim: Sim, private mat: ModelMat) { const pk = postKit().geo(); sim.isles.forEach((q0, i) => { const o = new THREE.Mesh(pk, mat); o.castShadow = o.receiveShadow = true; stand(o, sim.planet, q0.center, hash01(i, 5) * 6); o.visible = false; this.group.add(o); this.posts.push({ o, i }); }); }
+  constructor(private sim: Sim, private mat: ModelMat) { const pk = postKit().geo(); sim.isles.forEach((q0, i) => { const o = new THREE.Mesh(pk, mat); o.castShadow = o.receiveShadow = true; stand(o, sim.planet, q0.center, hash01(i, 5) * 6); o.visible = false; const f = flagMesh(0.95); f.position.set(-1.16, 2.62, 0.6); o.add(f); this.group.add(o); this.posts.push({ o, i }); }); }
   private g(k: keyof ReturnType<typeof boatKits>) { return (this.geo[k] ??= this.kits[k].geo()); }
   update(dt: number, time: number, dist: number, pt: Particles) {
     const sim = this.sim, live = new Set<number>(), fill = sim.s.env.hydro / 100; this.acc += dt; const puff = this.acc > 0.12; if (puff) this.acc = 0;
     for (const p of this.posts) p.o.visible = (sim.s.isles[p.i]?.post ?? 0) === 2;
     for (const b of sim.s.boats) {
       live.add(b.id); let v = this.boats.get(b.id);
-      if (!v) { const o = new THREE.Group(), hull = new THREE.Mesh(this.g('hull'), this.mat); hull.castShadow = true; o.add(hull); const gear: Record<string, THREE.Mesh> = {}; for (const k of ['fish', 'isle', 'clean'] as const) { gear[k] = new THREE.Mesh(this.g(k), this.mat); gear[k].castShadow = true; o.add(gear[k]); } o.scale.setScalar(1.12); this.group.add(o); v = { b, o, gear, pos: new THREE.Vector3(), fwd: new THREE.Vector3(1, 0, 0), first: true }; this.boats.set(b.id, v); }
+      if (!v) { const o = new THREE.Group(), hull = new THREE.Mesh(this.g('hull'), this.mat); hull.castShadow = true; o.add(hull); const gear: Record<string, THREE.Mesh> = {}; for (const k of ['fish', 'isle', 'clean'] as const) { gear[k] = new THREE.Mesh(this.g(k), this.mat); gear[k].castShadow = true; o.add(gear[k]); } o.scale.setScalar(1.12); const f = flagMesh(0.95); f.position.set(0, 3.45, 0.75); f.rotation.y = Math.PI / 2; o.add(f); const mk = new Kit(); mk.cyl(0.025, 0.035, 0.95, 6, { y: 2.92, z: 0.75, c: '#7a5636' }); o.add(new THREE.Mesh(mk.geo(), this.mat)); this.group.add(o); v = { b, o, gear, pos: new THREE.Vector3(), fwd: new THREE.Vector3(1, 0, 0), first: true }; this.boats.set(b.id, v); }
       const P = sim.planet, c = P.grid.cellAt(b.pos), lv = P.h[c] + Math.max(0, P.depth(c, fill)), hub = sim.b(b.hub);
       A.set(b.pos.x, b.pos.y, b.pos.z).multiplyScalar(R + lv);
       // No porto, os barcos dividem o píer lado a lado.
@@ -54,7 +55,7 @@ export class RobotsView {
     const rs = this.sim.s.robots; for (const v of [...this.list]) if (!rs.includes(v.r)) { this.group.remove(v.o); this.list.splice(this.list.indexOf(v), 1); }
     for (const r of rs) {
       let v = this.list.find((x) => x.r === r); if (!v) this.list.push((v = this.make(r)));
-      const at = surf(this.sim.planet, r.pos); if (v.first || at.distanceTo(v.pos) > 12) { v.pos.copy(at); v.first = false; } else v.pos.lerp(at, 1 - Math.exp(-dt * 10)); v.t += dt; up.copy(v.pos).normalize(); v.fwd.lerp(F.set(r.fwd.x, r.fwd.y, r.fwd.z), 1 - Math.exp(-dt * 7)); if (v.fwd.lengthSq() < 1e-4) v.fwd.set(1, 0, 0);
+      const at = surf(this.sim.planet, r.pos, r.up ?? 0); if (v.first || at.distanceTo(v.pos) > 12) { v.pos.copy(at); v.first = false; } else v.pos.lerp(at, 1 - Math.exp(-dt * 10)); v.t += dt; up.copy(v.pos).normalize(); v.fwd.lerp(F.set(r.fwd.x, r.fwd.y, r.fwd.z), 1 - Math.exp(-dt * 7)); if (v.fwd.lengthSq() < 1e-4) v.fwd.set(1, 0, 0);
       const move = r.anim === 'walk' || r.anim === 'carry', work = !move && r.anim !== 'idle' && r.anim !== 'rest', dead = r.bat <= 0, t = v.t; v.o.position.copy(v.pos).addScaledVector(up, move ? Math.abs(Math.sin(t * 9)) * 0.03 : 0); face(v.o, up, v.fwd); v.o.scale.setScalar(1.08);
       v.head.rotation.set(dead ? 0.5 : work ? 0.25 : Math.sin(t * 0.7) * 0.08, dead ? 0 : work ? 0 : Math.sin(t * 0.5) * 0.7, 0); const k = work ? Math.sin(t * 9) * 0.45 - 0.9 : r.anim === 'carry' ? -1.25 : move ? Math.sin(t * 6) * 0.25 : 0; v.armL.rotation.x = work ? -Math.sin(t * 9) * 0.45 - 0.9 : k; v.armR.rotation.x = r.anim === 'carry' ? k : -k * (move ? 1 : -1);
       for (const n in v.tools) v.tools[n].visible = n === r.mode; v.crate.visible = r.anim === 'carry';

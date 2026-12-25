@@ -87,9 +87,8 @@ export const MAKE2 = {
   },
   banner: () => {
     const k = K(); k.cyl(0.62, 0.75, 0.55, 8, { y: -0.3, c: '#b9ada0', rough: 0.95 }); k.cyl(0.05, 0.08, 4.8, 8, { y: 0.2, c: P.wood, rough: 0.8 }); k.ball(0.12, { y: 5.05, c: P.brass, metal: 0.8 }); k.ring(5, 0.58, (i) => k.ball(0.16, { d: 0, y: 0.26, ry: i, c: '#94897c', rough: 1 }));
-    const f = K(); for (let i = 0; i < 6; i++) { const x = 0.16 + i * 0.31, z = Math.sin(i * 1.1) * 0.12, y = -i * 0.03; f.box(0.33, 0.42, 0.03, { x, z, y: y + 0.72, ry: Math.cos(i * 1.1) * -0.34, c: '#e86a3a', rough: 0.95, b: 0.01 }); f.box(0.33, 0.36, 0.03, { x, z, y: y + 0.36, ry: Math.cos(i * 1.1) * -0.34, c: '#fff4e2', rough: 0.95, b: 0.01 }); f.box(0.33, 0.36, 0.03, { x, z, y, ry: Math.cos(i * 1.1) * -0.34, c: '#2f9a86', rough: 0.95, b: 0.01 }); }
-    f.cyl(0.2, 0.2, 0.05, 14, { x: 0.95, y: 0.52, z: 0, rx: PI / 2, c: '#7ec850' });
-    return M(k, [{ kit: f, at: [0.02, 3.6, 0], anim: 'sway', speed: 1.5, amp: 0.3, always: true }]);
+    // O pano é a bandeira da colônia, presa pela vista dos prédios.
+    k.cyl(0.03, 0.03, 0.2, 6, { x: 0.1, y: 4.5, rz: PI / 2, c: P.brass, metal: 0.8 }); k.cyl(0.03, 0.03, 0.2, 6, { x: 0.1, y: 3.02, rz: PI / 2, c: P.brass, metal: 0.8 }); return M(k);
   },
   statue: () => {
     const k = K(), B = '#8fa39a', B2 = '#7b8f88'; k.cyl(1.7, 1.8, 0.6, 8, { y: -0.35, c: '#b9ada0', rough: 0.9 }); k.box(1.7, 1.15, 1.25, { y: 0.2, c: '#d6cec2', rough: 0.8 }); k.box(1.9, 0.14, 1.42, { y: 1.33, c: '#c2b8aa' }); k.box(0.9, 0.34, 0.06, { y: 0.62, z: 0.64, c: P.brass, metal: 0.8, rough: 0.35 });
@@ -142,5 +141,5 @@ export function robotKits(): RobotKits {
 /** Posto de ilha: tenda, caixotes e bandeira. */
 export function postKit(): Kit {
   const k = K(); k.cyl(1.7, 1.85, 0.5, 9, { y: -0.36, c: P.wood, rough: 0.95 }); for (const s of [-1, 1]) k.box(2, 0.07, 1.25, { z: s * 0.45, y: 0.72, rx: s * 0.95, c: '#e8b04e', rough: 0.95 }); k.cyl(0.05, 0.05, 2.1, 6, { y: 1.22, rz: PI / 2, c: P.wood2 });
-  for (let i = 0; i < 4; i++) k.box(0.45, 0.36, 0.42, { x: 1.2 - (i % 2) * 0.1, z: -0.7 + i * 0.45, y: 0.14, ry: i * 0.3, c: i % 2 ? '#4d8f86' : P.wood2 }); k.cyl(0.04, 0.05, 2.9, 6, { x: -1.2, z: 0.6, y: 0.1, c: P.wood }); k.box(0.8, 0.45, 0.03, { x: -0.78, z: 0.6, y: 2.45, c: '#2f9a86' }); k.ball(0.13, { x: -1.2, z: 0.6, y: 3.05, c: '#ffd9a0', glow: 0.9, night: true, d: 1 }); return k;
+  for (let i = 0; i < 4; i++) k.box(0.45, 0.36, 0.42, { x: 1.2 - (i % 2) * 0.1, z: -0.7 + i * 0.45, y: 0.14, ry: i * 0.3, c: i % 2 ? '#4d8f86' : P.wood2 }); k.cyl(0.04, 0.05, 2.9, 6, { x: -1.2, z: 0.6, y: 0.1, c: P.wood }); k.ball(0.13, { x: -1.2, z: 0.6, y: 3.05, c: '#ffd9a0', glow: 0.9, night: true, d: 1 }); return k;
 }

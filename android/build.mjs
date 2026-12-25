@@ -26,13 +26,13 @@ function androidJar() {
 const jar = androidJar(), version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
 // O Android só instala por cima uma versão de número maior: ano, mês, dia e hora em UTC.
 const code = new Date().toISOString().replace(/[-T]/g, '').slice(0, 10);
-rmSync(out, { recursive: true, force: true }); for (const d of ['assets', 'classes']) mkdirSync(join(out, d), { recursive: true });
+rmSync(out, { recursive: true, force: true }); for (const d of ['assets', 'classes', 'gen']) mkdirSync(join(out, d), { recursive: true });
 
 console.log('Jogo'); run('npx', ['vite', 'build', '--mode', 'single']); copyFileSync(join(root, 'dist-single/index.html'), join(out, 'assets/index.html'));
 console.log('Recursos'); run('aapt2', ['compile', '--dir', join(here, 'res'), '-o', join(out, 'res.zip')]);
-run('aapt2', ['link', '-I', jar, '--manifest', join(here, 'AndroidManifest.xml'), '-A', join(out, 'assets'), '--version-code', code, '--version-name', version, '-o', join(out, 'base.apk'), join(out, 'res.zip')]);
+run('aapt2', ['link', '-I', jar, '--manifest', join(here, 'AndroidManifest.xml'), '-A', join(out, 'assets'), '--version-code', code, '--version-name', version, '--java', join(out, 'gen'), '-o', join(out, 'base.apk'), join(out, 'res.zip')]);
 console.log('Código'); const src = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? src(join(d, e.name)) : [join(d, e.name)]));
-run('javac', ['--release', '8', '-Xlint:-options', '-encoding', 'UTF-8', '-classpath', jar, '-d', join(out, 'classes'), ...src(join(here, 'src'))]);
+run('javac', ['--release', '8', '-Xlint:-options', '-encoding', 'UTF-8', '-classpath', jar, '-d', join(out, 'classes'), ...src(join(here, 'src')), ...src(join(out, 'gen'))]);
 run('dalvik-exchange', ['--dex', '--min-sdk-version=24', `--output=${join(out, 'classes.dex')}`, join(out, 'classes')]); run('zip', ['-qj', join(out, 'base.apk'), join(out, 'classes.dex')]);
 console.log('Assinatura'); const apk = join(out, 'PlanetReborn.apk'); run('zipalign', ['-p', '4', join(out, 'base.apk'), join(out, 'aligned.apk')]);
 // Chave de desenvolvimento, com a senha pública de costume: serve para instalar direto no aparelho e atualizar por cima. Para uma loja, use KEYSTORE e KEYSTORE_PASS.

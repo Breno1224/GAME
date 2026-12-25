@@ -20,6 +20,8 @@ import { describe, num, span, taskText } from './text';
 import { hue } from './hud';
 import { Head, IO } from './select';
 import { SkyP } from './orbit';
+import { BalloonP, CableP, FallP } from './works';
+import { LegendP } from './legends';
 
 const go = (t: Thing, dist: number) => { game.selectThing(t); const d = game.thingDir(t); if (d) game.focus(d, dist); };
 const Pic = ({ n, c }: { n: string; c?: string }) => <span class="npic" style={{ color: c }}><Ic n={n} s={34} /></span>;
@@ -28,7 +30,10 @@ export function ThingP({ t }: { t: Thing }) {
   if (t.k === 'robot') { const r = S.s.robots.find((x) => x.id === t.id); return r ? <RobotP r={r} /> : null; }
   if (t.k === 'boat') { const b = S.s.boats.find((x) => x.id === t.id); return b ? <BoatP b={b} /> : null; }
   if (t.k === 'sat' || t.k === 'junk' || t.k === 'station') return <SkyP t={t} />;
-  return t.k === 'isle' ? <IsleP i={t.id} /> : <VolcanoP i={t.id} />;
+  if (t.k === 'legend') return <LegendP id={t.id} />;
+  if (t.k === 'balloon') { const b = S.s.balloons.find((x) => x.id === t.id); return b ? <BalloonP b={b} /> : null; }
+  if (t.k === 'cable') { const l = S.s.lines.find((x) => x.id === t.id); return l ? <CableP l={l} /> : null; }
+  return t.k === 'fall' ? <FallP i={t.id} /> : t.k === 'isle' ? <IsleP i={t.id} /> : <VolcanoP i={t.id} />;
 }
 
 // ------------------------------------------------------------ robôs

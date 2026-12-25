@@ -2,6 +2,7 @@ import { Grid } from './grid';
 import { Noise3, Rng, hash01 } from '../../core/rng';
 import { angle, clamp, dot, lerp, offsetBearing, smoothstep, type V3 } from '../../core/math';
 import type { CampaignDef, NodeType, PoiDef } from '../../data/campaigns/types';
+import { carveFalls, type Fall } from './falls';
 
 export const R = 150;
 export const GRID_F = 128;
@@ -31,12 +32,16 @@ export class Planet {
   lake!: V3;
   pois: PoiSite[] = [];
   nodes: NodeSeed[] = [];
+  /** Cachoeiras, da mais marcante para a menor. */
+  falls: Fall[] = [];
+  /** Construções de partidas antigas que impediram uma cachoeira de nascer. */
+  kept: V3[] = [];
   /** Contador de alterações de relevo, para a malha saber quando atualizar. */
   dirtyCells = new Set<number>();
   private noise: Noise3;
   private noise2: Noise3;
 
-  constructor(readonly def: CampaignDef) {
+  constructor(readonly def: CampaignDef, keep: V3[] = []) {
     const n = this.grid.count;
     this.h = new Float32Array(n);
     this.steep = new Uint8Array(n);
@@ -57,6 +62,7 @@ export class Planet {
     this.computeSteep();
     this.scatter();
     this.genThreshold();
+    ({ falls: this.falls, kept: this.kept } = carveFalls(this, keep));
   }
 
   // ---------------------------------------------------------------- consulta

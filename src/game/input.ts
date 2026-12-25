@@ -55,6 +55,7 @@ export class Input {
   private touchUp(e: PointerEvent) {
     const t = this.touches.get(e.pointerId); clearTimeout(this.long); if (!t) return; this.touches.delete(e.pointerId); this.pinch = null; if (this.touches.size || this.tapMoved || !this.free()) return;
     const g = this.g; if (g.mode?.k === 'build') { g.hoverAt(e.clientX, e.clientY); if (g.mode.dir) g.world.rig.flyTo(g.mode.dir); g.ui(); return; } // no toque, a obra é confirmada por botão
+    if (g.mode?.k === 'fly') { g.hoverAt(e.clientX, e.clientY); g.ui(); return; } // e o destino do balão também
     const now = performance.now(); if (now - this.lastTap < 300) g.doubleClick(e.clientX, e.clientY); else g.click(e.clientX, e.clientY, false); this.lastTap = now;
   }
 
@@ -62,11 +63,11 @@ export class Input {
     const el = e.target as HTMLElement; if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) { if (e.code === 'Escape') el.blur(); return; } if (e.ctrlKey || e.metaKey) return;
     const g = this.g; if (g.intro || (g.ending && !g.ending.closed)) { if (['Escape', 'Space', 'Enter'].includes(e.code)) { e.preventDefault(); if (g.intro) g.finishIntro(); } return; }
     this.keys.add(e.code); if (e.repeat) return;
-    const panels: Record<string, Panel> = { KeyB: 'build', KeyT: 'tech', KeyP: 'research', KeyJ: 'missions', KeyM: 'map', KeyI: 'inventory', KeyG: 'planet', KeyL: 'log', KeyO: 'work', KeyN: 'people', KeyV: 'health', KeyK: 'past', KeyU: 'orbit', KeyY: 'museum', F1: 'help' };
+    const panels: Record<string, Panel> = { KeyB: 'build', KeyT: 'tech', KeyP: 'research', KeyJ: 'missions', KeyM: 'map', KeyI: 'inventory', KeyG: 'planet', KeyL: 'log', KeyO: 'work', KeyN: 'people', KeyV: 'health', KeyK: 'past', KeyU: 'orbit', KeyY: 'museum', Digit5: 'legends', Digit6: 'radio', Digit7: 'flag', F1: 'help' };
     if (g.sim.s.scene) return;
     if (panels[e.code]) { e.preventDefault(); return g.toggle(panels[e.code]); }
     switch (e.code) {
-      case 'Escape': return g.escape(); case 'Space': e.preventDefault(); return g.togglePause(); case 'Digit1': return g.setSpeed(1); case 'Digit2': return g.setSpeed(2); case 'Digit3': return g.setSpeed(3);
+      case 'Escape': return g.escape(); case 'Space': e.preventDefault(); return g.togglePause(); case 'Digit1': return g.setSpeed(1); case 'Digit2': return g.setSpeed(2); case 'Digit3': return g.setSpeed(3); case 'Digit4': return g.toggleAuto();
       case 'KeyR': return g.rotateGhost(Math.PI / 6); case 'KeyH': case 'Home': return g.home(); case 'KeyF': { const c = [...g.colonists][0], b = g.sim.b(g.building ?? undefined); if (c) g.focus(g.col(c).pos, 26); else if (b) g.focus(b.dir, 32); return; }
       case 'KeyZ': return g.selectColonist('alex', e.shiftKey); case 'KeyX': return g.selectColonist('maya', e.shiftKey); case 'KeyC': g.colonists = new Set(g.sim.adults.map((c) => c.id)); g.clearSel(); return g.ui();
       case 'Enter': return g.nextLine(); case 'F3': e.preventDefault(); settings.diag = !settings.diag; return g.ui();

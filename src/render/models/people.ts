@@ -55,7 +55,7 @@ class Person {
 
   update(sim: Sim, dt: number) {
     const c = this.c, st = stage(c); if (st !== this.stage) this.build(st);
-    const tgt = surf(sim.planet, c.pos), d = tgt.distanceTo(this.pos);
+    const tgt = surf(sim.planet, c.pos, c.up ?? 0), d = tgt.distanceTo(this.pos);
     if (this.first || d > 12) { this.pos.copy(tgt); this.first = false; } else { const k = 1 - Math.exp(-dt * 10), px = this.pos.x, py = this.pos.y, pz = this.pos.z; this.pos.lerp(tgt, k); this.speed += ((dt > 0 ? Math.hypot(this.pos.x - px, this.pos.y - py, this.pos.z - pz) / dt : 0) - this.speed) * Math.min(1, dt * 8); }
     const hidden = c.inside > 0 && c.anim === 'rest'; this.root.visible = !hidden; if (hidden) return;
     this.up.copy(this.pos).normalize(); this.fwd.lerp(F.set(c.fwd.x, c.fwd.y, c.fwd.z), 1 - Math.exp(-dt * 9)); if (this.fwd.lengthSq() < 1e-4) this.fwd.copy(F);

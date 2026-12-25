@@ -15,7 +15,7 @@ export const DRONE_KG = 16, DRONE_RANGE = 75;
 function accepts(sim: Sim, l: Link, to: Building, r: ResId): boolean {
   if (isFluid(r) !== (l.kind === 'pipe')) return false;
   const moving = l.items.filter((i) => i.res === r).length;
-  if (sim.isStore(to)) return sim.s.stock[r] + moving < sim.capOf(r);
+  if (sim.isStore(to)) return sim.s.stock[r] + moving + (to.type === 'cableStation' ? to.in[r] ?? 0 : 0) < sim.capOf(r);
   const def = BUILDINGS[to.type];
   if (def.fuel?.some((f) => f.res === r)) return (to.in[r] ?? 0) + moving < 12;
   const n = to.recipe ? RECIPES[to.recipe].in[r] : undefined;
@@ -30,7 +30,7 @@ function updateLink(sim: Sim, l: Link, dt: number) {
   }
   const head = l.items[0];
   if (head && head.s >= l.len - 0.01) {
-    if (sim.isStore(to)) { if (sim.addStock(head.res, 1) > 0) l.items.shift(); }
+    if (sim.isStore(to)) { if (sim.storeAt(to, head.res, 1) > 0) l.items.shift(); }
     else { const n = (to.recipe && RECIPES[to.recipe].in[head.res]) || 0; const fuel = BUILDINGS[to.type].fuel?.some((f) => f.res === head.res);
       if (fuel || inputRoom(to, head.res, n || 1) > 0 && n) { to.in[head.res] = (to.in[head.res] ?? 0) + 1; l.items.shift(); }
       else if (!n) { sim.addStock(head.res, 1); l.items.shift(); } }
@@ -104,7 +104,7 @@ function updateDrone(sim: Sim, d: Drone, dt: number) {
   }
   if (d.phase === 0) { if (fly(sim, d, b.dir, dt)) { d.cargo = takeOut(sim, b, DRONE_KG); if (!bagN(d.cargo)) d.job = null; else d.phase = 1; } return; }
   const st = sim.nearestStore(d.pos)!;
-  if (fly(sim, d, st.dir, dt)) { for (const [r, n] of Object.entries(d.cargo) as [ResId, number][]) sim.addStock(r, n); d.cargo = {}; d.job = null; d.t = 0.2; }
+  if (fly(sim, d, st.dir, dt)) { for (const [r, n] of Object.entries(d.cargo) as [ResId, number][]) sim.storeAt(st, r, n); d.cargo = {}; d.job = null; d.t = 0.2; }
 }
 export function updateLogistics(sim: Sim, dt: number) {
   for (const l of sim.s.links) updateLink(sim, l, dt);

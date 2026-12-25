@@ -2,6 +2,8 @@ package com.planetreborn.game;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.pm.PackageInfo;
@@ -186,8 +188,21 @@ public class GameActivity extends Activity {
         super.onDestroy();
     }
 
-    /** O que o jogo pode pedir ao aparelho: guardar uma foto na galeria. Devolve o lugar, ou vazio se não deu certo. */
+    /** O que o jogo pode pedir ao aparelho: guardar uma foto na galeria e atualizar o planeta da tela inicial. */
     private final class Shell {
+        /** Retrato novo para o widget. Vem a cada salvamento. */
+        @JavascriptInterface public boolean saveWidget(String base64, String json) {
+            return PlanetWidget.store(getApplicationContext(), base64, json);
+        }
+
+        /** Pede ao Android para pôr o widget na tela inicial. Falso quando o aparelho só permite pelo toque longo. */
+        @JavascriptInterface public boolean addWidget() {
+            if (Build.VERSION.SDK_INT < 26) return false;
+            AppWidgetManager m = AppWidgetManager.getInstance(getApplicationContext());
+            return m != null && m.isRequestPinAppWidgetSupported() && m.requestPinAppWidget(new ComponentName(GameActivity.this, PlanetWidget.class), null, null);
+        }
+
+        /** Devolve o lugar onde a foto ficou, ou vazio se não deu certo. */
         @JavascriptInterface public String savePhoto(String base64, String name) {
             if (base64 == null || name == null || base64.length() > 24000000) return "";
             String file = name.replaceAll("[^A-Za-z0-9._-]", "-");

@@ -22,3 +22,8 @@
 - Museu: peças e coleções em `src/data/relics.ts`; cada `art` precisa de desenho em `src/ui/relicart.tsx`. Os bônus entram por `sim.mult`.
 - Aparência dos prédios: `building.look` (0 a 1) em `src/sim/systems/aging.ts`; os limites em `src/data/aging.ts` valem para a regra e para o desenho. Ferrugem, tinta e musgo ficam no shader de `src/render/models/material.ts`; as folhas, em `greenery.ts`.
 - Câmera presa a algo no céu: `rig.track` e `rig.release`. Para distância de desenho use `rig.view`, não `rig.dist`.
+- Coleta automática: `src/sim/systems/auto.ts` só define reservas mínimas; quem escolhe a tarefa continua sendo `jobs.ts`. Reservas e níveis em `src/data/auto.ts`.
+- Vento por lugar (`windAt`) e parque eólico em `src/sim/systems/wind.ts`. Quedas de rio são escavadas no terreno (`src/sim/planet/falls.ts`) antes de a partida existir; `state.dry` guarda construções de partidas antigas onde o leito deve ficar como era.
+- Lendas, balão, teleférico e rádio têm regra em `src/sim/systems`, números e textos em `src/data` e desenho em `src/render/legendsView.ts` e `skyViews.ts`. Animais lendários são sempre pacíficos: nada de caça, dano ou medo.
+- Bandeira: `state.flag` é um texto de pontos (`src/data/flag.ts`); toda bandeira do mundo usa a mesma textura (`src/render/flag.ts`).
+- Widget do Android: `src/game/widget.ts` manda retrato e frase por `PlanetShell.saveWidget` a cada salvamento; `PlanetShell.addWidget` pede para fixar. O desenho fica em `PlanetWidget.java` e em `android/res/layout`. Widgets só aceitam as visões do `RemoteViews`.

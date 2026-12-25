@@ -10,6 +10,10 @@ import { tutorTarget } from '../game/tutorial';
 import { CARGO, JUNK_NAMES } from '../data/orbit';
 import type { OrbRef } from '../render/orbitView';
 import { satName } from './orbit';
+import { LEGEND } from '../data/legends';
+import { fallFlow, fallSeen } from '../sim/systems/falls';
+import { angle } from '../core/math';
+import { stationName } from './works';
 
 /** Rótulos que seguem o mundo. DOM direto, reciclado, atualizado a cada quadro sem passar pela interface. */
 export class Labels {
@@ -35,6 +39,10 @@ export class Labels {
       }
       for (const r of s.robots) { const sel = g.thing?.k === 'robot' && g.thing.id === r.id; if (sel || d < 46) this.put('c' + r.id, `lb who bot ${sel ? 'sel' : ''}`, `<b style="--c:${ROBOT_ROLES[r.mode].color}">${r.name}</b>${r.bat < ROBOT.low ? '<i class="bad">⚡︎</i>' : ''}`, r.pos, 1.7, 0.92); }
       for (const b of s.boats) { const sel = g.thing?.k === 'boat' && g.thing.id === b.id; if (sel || d < 90) this.put('o' + b.id, `lb who bot ${sel ? 'sel' : ''}`, `<b style="--c:#8fd3ff">${b.name}</b>`, b.pos, 3.4, 0.92); }
+      for (const l of s.legends) { const sel = g.thing?.k === 'legend' && g.thing.id === l.id, D = LEGEND[l.id], at = g.world.legends.at(l.id); if (at && (sel || d < 190)) { const p = g.world.projectAt(at); this.place('L' + l.id, `lb who leg ${sel ? 'sel' : ''}`, `<b style="--c:${D.color}">${D.name}</b>`, p, 0.95, D.realm === 'land' ? -Math.min(120, 4200 / d) : -Math.min(70, 2000 / d)); } }
+      for (const b of s.balloons) { const v = g.world.balloons.list.get(b.id), sel = g.thing?.k === 'balloon' && g.thing.id === b.id; if (v && (sel || (d < 130 && b.phase !== 'dock'))) this.place('B' + b.id, `lb who bot ${sel ? 'sel' : ''}`, `<b style="--c:#ffb38a">${b.name}</b>`, g.world.projectAt(v.o.position), 0.95, 16); }
+      if (d < 150) for (const f of g.sim.planet.falls) { const sel = g.thing?.k === 'fall' && g.thing.id === f.i, seek = g.mode?.k === 'build' && g.mode.type === 'hydro'; if (fallSeen(g.sim, f) && (sel || seek || (d < 95 && fallFlow(g.sim, f) > 0.1 && !g.mode && angle(f.lip, t) * 150 < 45))) this.put('w' + f.i, `lb poi done fallb ${sel || seek ? 'sel' : ''}`, `<b>${f.name}</b>`, f.lip, 3.2, 0.95); }
+      if (d < 260 && ((g.mode?.k === 'build' && g.mode.type === 'cableStation') || (g.building !== null && g.sim.b(g.building)?.type === 'cableStation'))) for (const b of s.buildings) if (b.type === 'cableStation') this.put('k' + b.id, `lb who bot ${b.id === g.building ? 'sel' : ''}`, `<b style="--c:#ff8a70">${stationName(b)}</b>`, b.dir, 6.4);
       if (d < 330) { g.sim.isles.forEach((q, i) => { const o = s.isles[i]; if (o && g.sim.explored[g.sim.planet.grid.cellAt(q.shore)] && (d < 170 || (g.thing?.k === 'isle' && g.thing.id === i))) this.put('i' + i, `lb poi ${o.done ? 'done' : 'known'} ${g.thing?.k === 'isle' && g.thing.id === i ? 'sel' : ''}`, `<b>${o.done ? q.def.name : 'Ilha sem nome'}</b>`, q.center, 6); }); s.volcanoes.forEach((v, i) => { if (g.sim.explored[g.sim.planet.grid.cellAt(v.d)]) this.put('v' + i, `lb poi volc ${g.thing?.k === 'volcano' && g.thing.id === i ? 'sel' : ''}`, `<b>${v.name}</b>`, v.d, 7); }); }
       if (g.world.orbit.shown) {
         const O = s.orbit, sky = (key: string, ref: OrbRef, n: string, c: string, sel: boolean) => { const at = g.world.orbit.at(ref); if (!at) return; const p = g.world.projectAt(at); this.place(key, `lb who bot sky ${sel ? 'sel' : ''}`, `<b style="--c:${c}">${n}</b>`, p, 0.95, -14); }, on = (r: OrbRef) => g.thing?.k === r.k && g.thing.id === r.id;

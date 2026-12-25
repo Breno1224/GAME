@@ -149,6 +149,10 @@ export class Effects {
       case 'seismo': go(6, 2.2, { c: '#f1ece6', add: 0, a: 0.34, size: 0.35, grow: 2.4, life: 2.4, r: 0.15, j: 0.25 }); break;
       case 'fountain': go(16, 1.2, { c: '#d9f4ff', size: 0.07, life: 0.8, r: 0.5, j: 0.8, g: -6 }); break;
       case 'robotBay': go(5, 0.4, { c: '#6fffd8', size: 0.08, life: 0.9, r: 1.4, j: 0.4 }); break;
+      case 'hive': { const day = U.uNight.value < 0.6 && b.status !== 'cond'; if (day) { go(9, 0.15, { c: '#ffcb3d', add: 0, a: 1, size: 0.075, life: 3.6, r: 1.3, j: 0.7, swirl: 2.6 }); go(3, 0.5, { c: '#5a3d16', add: 0, a: 1, size: 0.05, life: 3.2, r: 1.5, j: 0.9, swirl: 3.2 }, v, k + 'b'); } break; }
+      case 'waterWheel': go(22, 1.4, { c: '#ffffff', add: 0, a: 0.7, size: 0.09, life: 0.7, r: 0.8, j: 1.1, g: -7 }); go(5, 0.4, { c: '#eaf8fb', add: 0, a: 0.3, size: 0.4, grow: 2, life: 1.8, r: 0.7, j: 0.4 }, v, k + 'f'); break;
+      case 'hydro': go(16, 0.8, { c: '#eefaff', add: 0, a: 0.4, size: 0.35, grow: 2.2, life: 1.8, r: 0.5, j: 0.8 }); go(10, 1.6, { c: '#ffffff', add: 0, a: 0.7, size: 0.08, life: 0.7, r: 0.4, j: 1.2, g: -7 }, v, k + 'd'); break;
+      case 'antenna': if (U.uNight.value > 0.5 && this.rate(k + 'w', 0.6, dt)) go(60, 0.5, { c: '#ffd57a', size: 0.09, life: 1.8, r: 0.2, j: 1.6 }); break;
       case 'lab': go(3, 0.8, { c: '#8ff5e4', size: 0.07, life: 1.6, r: 0.6, j: 0.2 }); break;
       default:
     }

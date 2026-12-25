@@ -8,12 +8,14 @@ import type { BoatRole } from '../data/sea';
 import type { RobotRole } from '../data/robots';
 import type { Vitality } from '../data/seasons';
 import type { CargoId } from '../data/orbit';
+import type { AutoS } from '../data/auto';
+import type { LegendId } from '../data/legends';
 
 export type JobCat = 'build' | 'haul' | 'craft' | 'research' | 'farm' | 'gather' | 'repair' | 'health';
 export const JOB_NAMES: Record<JobCat, string> = {
   build: 'Construir', haul: 'Transportar', craft: 'Operar oficina', research: 'Pesquisar', farm: 'Cultivar', gather: 'Coletar', repair: 'Reparar', health: 'Cuidar da saúde',
 };
-export type TaskKind = 'move' | 'gather' | 'build' | 'haul' | 'collect' | 'operate' | 'research' | 'repair' | 'explore' | 'plant' | 'care' | 'deposit' | 'study' | 'vaccine' | 'play' | 'pickup' | 'stroll' | 'charge';
+export type TaskKind = 'move' | 'gather' | 'build' | 'haul' | 'collect' | 'operate' | 'research' | 'repair' | 'explore' | 'plant' | 'care' | 'deposit' | 'study' | 'vaccine' | 'play' | 'pickup' | 'stroll' | 'charge' | 'fly' | 'greet';
 
 export interface Task {
   kind: TaskKind;
@@ -57,6 +59,16 @@ export interface Colonist {
   inside: number;
   down: number;
   idle: number;
+  /** Altura acima do chão, no balão ou na cabine do teleférico. */
+  up?: number;
+  /** Viagem de teleférico: 0 = a caminho da estação, 1 = esperando a cabine, 2 = no cabo. */
+  via?: { line: number; from: number; to: number; ph: 0 | 1 | 2; cab: 0 | 1; key: string };
+  /** Balão em que está. */
+  aboard?: number;
+  /** Linhas de teleférico já usadas na viagem atual, para não ir e voltar. */
+  rode?: { key: string; lines: number[] };
+  /** Até quando dura a energia de uma refeição com mel. */
+  sweet?: number;
   /** Quantas vezes já voltou do espaço. */
   flights?: number;
   // transitório
@@ -71,6 +83,28 @@ export interface Boat {
   to: V3 | null; isle?: number; cargo: Bag;
   /** Por que está parado no porto. */
   why?: string;
+  path?: V3[] | null;
+}
+export type BalloonPhase = 'dock' | 'board' | 'rise' | 'fly' | 'hover' | 'land' | 'work' | 'down';
+/** Balão tripulado: `goal` diz o que fazer ao chegar em `to`. */
+export interface Balloon {
+  id: number; hub: number; name: string; pos: V3; fwd: V3; alt: number;
+  phase: BalloonPhase; t: number; fuel: number;
+  to: V3 | null; goal: 'look' | 'land' | 'tour' | 'home';
+  crew: string[]; hold: Bag; why?: string;
+  /** Células reveladas na viagem em curso, para o resumo da volta. */
+  seen?: number;
+}
+/** Teleférico entre duas estações: a cabine 0 está em `p` (0 = estação a, 1 = estação b) e a outra, no lado oposto. */
+export interface CableLine { id: number; a: number; b: number; len: number; p: number; dir: 1 | -1; wait: number; hold: [Bag, Bag] }
+/** Animal lendário: aparece com o planeta quase curado e nunca vai embora. */
+export interface LegendS {
+  id: LegendId; t: number; pos: V3; fwd: V3; alt: number;
+  phase: 'roam' | 'rest' | 'come' | 'greet'; wait: number; to: V3 | null;
+  /** Quantas vezes já recebeu alguém em paz, e quando aceita de novo. */
+  bond: number; next: number; who?: string;
+  /** Pegadas onde a vida brotou. */
+  trail: V3[];
   path?: V3[] | null;
 }
 /** Órbita circular: inclinação, giro do plano, fase e altitude. */
@@ -134,6 +168,8 @@ export interface Building {
   warm?: number;
   /** Porto: ponto de água onde os barcos encostam. */
   dock?: V3;
+  /** Quanto fica acima do fundo, quando a base é uma plataforma na água. */
+  lift?: number;
   /** Aparência, de 0 (poeira e ferrugem) a 1 (coberto de verde), horta do telhado e cor escolhida. */
   look?: number; roof?: number; paint?: number;
 }
@@ -181,6 +217,18 @@ export interface GameState {
   volcanoes: VolcanoS[];
   boats: Boat[]; isles: IsleS[];
   robots: Robot[];
+  /** Coleta automática: ligada ou não, tamanho da reserva e ajustes por recurso. */
+  auto: AutoS;
+  balloons: Balloon[]; lines: CableLine[];
+  /** Cachoeiras que a equipe já viu correr. */
+  falls: number[];
+  /** Construções de partidas antigas em cima de onde nasceria uma cachoeira: ali o leito fica como era. */
+  dry: V3[];
+  legends: LegendS[]; bless: { id: LegendId; until: number } | null;
+  /** Rádio noturno: capítulos ouvidos, último dia em que houve capítulo e recado, e estações já sintonizadas. */
+  radio: { part: number; day: number; tip: number; found: string[]; /** Até quando a música embala o descanso. */ lull: number };
+  /** Desenho da bandeira, uma cor por quadradinho; vazio = a de fábrica. */
+  flag: string;
   /** Lajes de caminho: célula da grade de cada uma. */
   paths: { c: number; d: V3 }[];
   past: Snap[];
@@ -223,6 +271,12 @@ export interface SimEvents {
   boat: { id: number; what: 'out' | 'back' };
   isle: { i: number };
   robot: { id: string };
+  balloon: { id: number; what: 'up' | 'down' | 'back' };
+  cable: { id: number };
+  fall: { i: number };
+  legend: { id: LegendId; what: 'seen' | 'greet' };
+  flag: object;
+  auto: { on: boolean };
   paths: object;
   species: { id: string };
   wild: { id: WildId };

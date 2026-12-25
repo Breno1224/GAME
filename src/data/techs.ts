@@ -18,7 +18,7 @@ export interface TechDef {
   also?: [string, string][];
   /** Estágio máximo de vegetação que o planeta passa a sustentar. */
   veg?: number;
-  link?: 'belt' | 'pipe';
+  link?: 'belt' | 'pipe' | 'cable';
   /** Só existe em planetas congelados. */
   ice?: boolean;
 }
@@ -38,6 +38,7 @@ const list: TechDef[] = [
   { id: 'solar', level: 2, name: 'Geradores solares', desc: 'Energia sem fumaça.', cost: { glass: 4, electronics: 4 }, time: 46, req: ['smelting'], unlocks: ['solar'] },
   { id: 'factory', level: 2, name: 'Produção automatizada', desc: 'Linhas de montagem de componentes.', cost: { plates: 8, electronics: 4 }, time: 50, req: ['smelting', 'mining'], unlocks: ['factory'] },
   { id: 'wind', level: 2, name: 'Turbinas eólicas', desc: 'Tempestade também é energia.', cost: { plates: 6, parts: 6 }, time: 38, req: ['mining'], unlocks: ['wind'] },
+  { id: 'balloon', level: 2, name: 'Balonismo', desc: 'Pano, corda, lenha e coragem. O jeito mais antigo de ver o mundo de cima.', cost: { fiber: 20, planks: 10, parts: 2 }, time: 38, req: ['packs'], unlocks: ['balloonPad'] },
   { id: 'shielding', level: 2, name: 'Blindagem climática', desc: 'Campos defletores contra poeira, raios e impactos.', cost: { plates: 6, electronics: 4 }, time: 42, req: ['smelting'], unlocks: ['shieldTower'] },
   { id: 'suits', level: 2, name: 'Trajes térmicos', desc: 'Forro de fibra e fio aquecido: ao ar livre, a equipe perde calor (ou ferve) na metade do ritmo.', cost: { fiber: 16, parts: 3 }, time: 36, req: ['packs'], effects: { cold: 0.5 } },
   { id: 'batteries', level: 2, name: 'Acumuladores', desc: 'Baterias e bancos de carga.', cost: { copper: 8, aluminum: 8, electronics: 2 }, time: 46, req: ['solar'], unlocks: ['batteryPlant', 'bank'] },
@@ -45,6 +46,10 @@ const list: TechDef[] = [
   { id: 'soil', level: 3, name: 'Recuperação do solo', desc: 'Compostagem e descontaminação. O primeiro verde.', cost: { compost: 0, fiber: 12, soil: 16, electronics: 2 }, time: 52, req: ['smelting'], unlocks: ['soilStation', 'composter'], veg: 0.5 },
   { id: 'waterTech', level: 3, name: 'Purificação de água', desc: 'Membranas e carvão ativado limpam os aquíferos.', cost: { glass: 6, coal: 8, electronics: 3 }, time: 52, req: ['storage', 'smelting'], unlocks: ['purifier', 'fountain'] },
   { id: 'piping', level: 3, name: 'Tubulações', desc: 'Água corrente entre máquinas e reservatórios.', cost: { pipes: 8, parts: 4 }, time: 42, req: ['waterTech'], link: 'pipe' },
+  { id: 'bees', level: 3, name: 'Apicultura', desc: 'Um enxame sobreviveu numa parede oca. Agora ele tem endereço.', cost: { planks: 8, fiber: 10, seeds: 8 }, time: 40, req: ['farming', 'soil'], unlocks: ['hive'] },
+  { id: 'hydro', level: 3, name: 'Energia das águas', desc: 'Onde o rio cai, a luz acende.', cost: { pipes: 8, parts: 6, bricks: 6 }, time: 46, req: ['waterTech'], unlocks: ['waterWheel', 'hydro'] },
+  { id: 'windfarm', level: 3, name: 'Parques eólicos', desc: 'Pás gigantes, estudo do vento e fundação para mar raso.', cost: { plates: 10, parts: 8, electronics: 5 }, time: 50, req: ['wind', 'factory'], unlocks: ['windBig'], also: [['wind', 'Bônus de parque: até 24%']] },
+  { id: 'cableway', level: 3, name: 'Teleférico', desc: 'Um cabo, duas torres, nenhum desvio.', cost: { plates: 8, parts: 8, electronics: 3 }, time: 48, req: ['conveyors', 'factory'], unlocks: ['cableStation'], link: 'cable' },
   { id: 'greenhouse', level: 3, name: 'Estufas', desc: 'Alimento, fibras e sementes em ambiente controlado.', cost: { glass: 8, seeds: 8, pipes: 4 }, time: 46, req: ['farming', 'waterTech'], unlocks: ['greenhouse'] },
   { id: 'refining', level: 3, name: 'Refino e polímeros', desc: 'Química pesada, agora a favor do planeta.', cost: { coal: 14, pipes: 6, parts: 4 }, time: 50, req: ['factory'], unlocks: ['refinery'] },
   { id: 'air', level: 3, name: 'Purificação atmosférica', desc: 'Filtros e torres de sucção.', cost: { polymer: 6, fiber: 10, electronics: 4 }, time: 58, req: ['refining'], unlocks: ['airPurifier'] },

@@ -1,5 +1,7 @@
 /** Som inteiramente sintetizado: nenhuma amostra gravada. A trilha e o ambiente respondem ao estado do planeta. */
-interface Mood { alive: number; night: number; wind: number; storm: number; danger: boolean; orbit: number; water: number; machines: number; birds: number; insects: number; frogs: number; wave: number; paused: boolean }
+interface Mood { alive: number; night: number; wind: number; storm: number; danger: boolean; orbit: number; water: number; machines: number; birds: number; insects: number; frogs: number; wave: number; fall: number; paused: boolean }
+/** Rádio aberto: força do sinal e o que está tocando na estação mais próxima. */
+interface Tune { k: number; kind: 'story' | 'tip' | 'map' | 'song' }
 type Wave = OscillatorType;
 const mtof = (m: number) => 440 * 2 ** ((m - 69) / 12);
 // Do deserto (modos escuros, vazios) ao planeta vivo (acordes abertos e claros).
@@ -9,6 +11,7 @@ const S_DEAD = [62, 65, 67, 69, 72], S_LIFE = [62, 64, 66, 69, 71, 74, 76, 78];
 class AudioEngine {
   private ctx: AudioContext | null = null; private out!: GainNode; private music!: GainNode; private sfx!: GainNode; private amb!: GainNode; private echo!: GainNode;
   private noise!: AudioBuffer; private vm = 0.5; private vs = 0.7; private bar = 0; private next = 0; private mood: Mood | null = null; private beds: Record<string, { g: GainNode; f: BiquadFilterNode }> = {}; private hum: GainNode | null = null; private on = false; private chirp = 0; private last: Record<string, number> = {};
+  private tune: Tune | null = null; private rad: { hiss: GainNode; whine: GainNode; osc: OscillatorNode; bus: GainNode } | null = null; private syl = 0; private pluck = 0; private chord = 0;
 
   /** Só pode nascer a partir de um gesto do jogador. */
   start() {
@@ -21,7 +24,7 @@ class AudioEngine {
     this.music = c.createGain(); this.sfx = c.createGain(); this.amb = c.createGain(); for (const g of [this.music, this.sfx, this.amb]) g.connect(this.out);
     this.echo = c.createGain(); this.echo.gain.value = 0.5; const d1 = c.createDelay(1.5), d2 = c.createDelay(1.5), fb = c.createGain(), lp = c.createBiquadFilter(); d1.delayTime.value = 0.41; d2.delayTime.value = 0.63; fb.gain.value = 0.46; lp.type = 'lowpass'; lp.frequency.value = 2100; this.echo.connect(d1).connect(lp).connect(d2).connect(fb).connect(d1); lp.connect(this.music); d2.connect(this.music);
     this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate); const n = this.noise.getChannelData(0); let b = 0; for (let i = 0; i < n.length; i++) { const w = Math.random() * 2 - 1; b = b * 0.97 + w * 0.03; n[i] = w * 0.5 + b * 3; }
-    this.bed('wind', 'bandpass', 380, 0.7); this.bed('storm', 'lowpass', 900, 0.5); this.bed('water', 'bandpass', 1500, 0.5); this.bed('leaves', 'highpass', 3600, 0.3);
+    this.bed('wind', 'bandpass', 380, 0.7); this.bed('storm', 'lowpass', 900, 0.5); this.bed('water', 'bandpass', 1500, 0.5); this.bed('leaves', 'highpass', 3600, 0.3); this.bed('fall', 'lowpass', 1150, 0.4);
     this.hum = c.createGain(); this.hum.gain.value = 0; const hf = c.createBiquadFilter(); hf.type = 'lowpass'; hf.frequency.value = 260; for (const [f, a] of [[55, 0.5], [82.6, 0.3], [110.4, 0.22]]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = f; g.gain.value = a; o.connect(g).connect(hf); o.start(); } hf.connect(this.hum).connect(this.amb);
     this.volumes(this.vm, this.vs);
   }
@@ -64,15 +67,40 @@ class AudioEngine {
       case 'orbit': [57, 64, 69, 76, 81].forEach((n, i) => this.tone(mtof(n), t + i * 0.22, { d: 3.6, v: 0.05, a: 0.25, type: 'triangle', echo: 0.9 })); break;
       case 'relic': this.seq([72, 76, 83, 88], 0.11, { d: 0.9, v: 0.055, type: 'triangle', echo: 0.8 }); this.burst(t, { d: 0.16, v: 0.08, f: 2600 }); break;
       case 'landing': this.burst(t, { d: 6.2, v: 0.34, f: 900, to: 160, type: 'lowpass', a: 2.6 }); this.tone(70, t, { d: 6, v: 0.16, a: 3, to: 38 }); this.burst(t + 6, { d: 0.5, v: 0.4, f: 300, to: 60, type: 'lowpass' }); break;
+      case 'flag': for (let i = 0; i < 4; i++) this.burst(t + i * 0.13, { d: 0.12, v: 0.16 - i * 0.03, f: 900 - i * 90, to: 500 }); this.seq([67, 74, 79], 0.12, { d: 0.6, v: 0.06, type: 'triangle', echo: 0.4 }); break;
+      case 'burner': this.burst(t, { d: 1.9, v: 0.34 * v, f: 620, to: 240, type: 'lowpass', a: 0.12 }); this.burst(t, { d: 1.7, v: 0.1 * v, f: 2600, to: 1500, q: 0.5, a: 0.15 }); break;
+      case 'legend': [50, 57, 62, 66, 69, 76].forEach((n, i) => this.tone(mtof(n), t + i * 0.3, { d: 5 - i * 0.3, v: 0.06, a: 0.5, type: i > 3 ? 'sine' : 'triangle', echo: 0.9 })); this.seq([86, 90, 93, 98], 0.24, { d: 1.6, v: 0.02, echo: 0.9 }); break;
+      case 'bless': this.seq([62, 69, 74, 78, 81, 86, 90], 0.16, { d: 1.9, v: 0.05, type: 'triangle', echo: 0.9 }); break;
+      case 'call:whale': for (let i = 0; i < 3; i++) { const f = 190 + Math.random() * 120; this.tone(f, t + i * 1.5, { d: 1.7, v: 0.075 * v, a: 0.45, to: f * (i % 2 ? 0.55 : 1.7), echo: 0.9 }); this.tone(f * 2.02, t + i * 1.5, { d: 1.5, v: 0.018 * v, a: 0.5, to: f * (i % 2 ? 1.1 : 3.3), echo: 0.9 }); } break;
+      case 'call:bird': this.seq([90, 93, 97, 93, 102], 0.19, { d: 0.9, v: 0.035 * v, echo: 0.9 }); break;
+      case 'call:lion': this.tone(92, t, { d: 1.7, v: 0.12 * v, a: 0.3, type: 'sawtooth', to: 58, cut: 340, echo: 0.3 }); this.burst(t, { d: 1.4, v: 0.1 * v, f: 260, to: 120, type: 'lowpass', a: 0.3 }); break;
+      case 'call:stag': this.tone(210, t, { d: 1.6, v: 0.05 * v, a: 0.35, type: 'triangle', to: 330, echo: 0.8 }); this.seq([81, 88], 0.5, { d: 1.6, v: 0.018 * v, echo: 0.9 }); break;
+      case 'call:turtle': this.tone(66, t, { d: 2.8, v: 0.16 * v, a: 0.8, to: 52, type: 'triangle', echo: 0.4 }); break;
+      case 'call:fox': for (let i = 0; i < 2; i++) this.tone(760 + i * 120, t + i * 0.34, { d: 0.26, v: 0.035 * v, a: 0.03, type: 'triangle', to: 540, echo: 0.8 }); this.seq([88, 91, 95, 100], 0.13, { d: 1.2, v: 0.014 * v, echo: 0.9 }); break;
       default:
     }
   }
+  /** Liga, ajusta ou desliga o som do rádio. */
+  radio(m: Tune | null) {
+    const c = this.ctx; this.tune = m; if (!c || !this.on) return; const t = c.currentTime; try {
+      if (!this.rad) { if (!m) return; const bus = c.createGain(), hiss = c.createGain(), whine = c.createGain(), hp = c.createBiquadFilter(), bp = c.createBiquadFilter(), n = c.createBufferSource(), osc = c.createOscillator(); bus.gain.value = 0; bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = 0.55; bus.connect(bp).connect(this.sfx); hp.type = 'highpass'; hp.frequency.value = 700; hiss.gain.value = 0; n.buffer = this.noise; n.loop = true; n.connect(hp).connect(hiss).connect(this.sfx); n.start(); osc.frequency.value = 900; whine.gain.value = 0; osc.connect(whine).connect(this.sfx); osc.start(); this.rad = { hiss, whine, osc, bus }; }
+      const r = this.rad, k = m?.k ?? 0; r.hiss.gain.setTargetAtTime(m ? 0.015 + 0.1 * (1 - k) ** 1.4 : 0, t, 0.05); r.bus.gain.setTargetAtTime(m ? k * k * 0.9 : 0, t, 0.05); r.whine.gain.setTargetAtTime(m && k > 0.05 && k < 0.8 ? 0.012 * Math.sin(k * Math.PI) : 0, t, 0.05); r.osc.frequency.setTargetAtTime(500 + 1800 * (1 - k), t, 0.04); this.music.gain.setTargetAtTime(this.vm * (m ? 0.1 : 0.55), t, 0.5);
+      if (!m || k < 0.06) { this.syl = this.pluck = t; return; } if (m.kind === 'song') while (this.pluck < t + 0.25) this.strum(Math.max(this.pluck, t)); else while (this.syl < t + 0.2) this.murmur(Math.max(this.syl, t), m.kind);
+    } catch (e) { console.warn('rádio sem som', e); }
+  }
+  /** Uma sílaba de voz distante: dá para ouvir alguém falando, sem as palavras. */
+  private murmur(t: number, kind: string) {
+    const bus = this.rad!.bus, r = Math.random, base = kind === 'tip' ? 205 : kind === 'map' ? 150 : 178, d = kind === 'map' ? 0.2 : 0.09 + r() * 0.13, f = base * (0.88 + r() * 0.3), vow = [[730, 1090], [530, 1840], [390, 1990], [570, 840], [440, 1020]][Math.floor(r() * 5)], c = this.ctx!, o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * (0.9 + r() * 0.12), t + d); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.4, t + 0.025); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+    for (const v of vow) { const b = c.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = v; b.Q.value = 9; o.connect(b).connect(g); } g.connect(bus); o.start(t); o.stop(t + d + 0.05); this.syl = t + d + (kind === 'map' ? 0.22 : r() < 0.2 ? 0.16 + r() * 0.5 : 0.015);
+  }
+  /** Violão dedilhado da Rádio Concha: quatro acordes, sem pressa. */
+  private strum(t: number) { const P = [[45, 52, 57, 60, 64], [41, 48, 53, 57, 60], [48, 52, 55, 60, 64], [43, 50, 55, 59, 62]][Math.floor(this.chord / 8) % 4], i = this.chord++ % 8; this.tone(mtof(P[[0, 2, 3, 4, 3, 2, 4, 3][i]] + 12), t, { d: 1.5, v: 0.16, type: 'triangle', a: 0.004, cut: 2200, bus: this.rad!.bus }); if (i === 4 && Math.random() < 0.7) this.tone(mtof(P[3 + Math.floor(Math.random() * 2)] + 24), t, { d: 1.8, v: 0.06, a: 0.12, bus: this.rad!.bus }); this.pluck = t + 0.31; }
   /** O som nunca pode parar o jogo: se algo falhar aqui, ele apenas se cala. */
   update(dt: number, m: Mood) { try { this.mix(dt, m); } catch (e) { console.warn('áudio desligado', e); this.on = false; } }
   private mix(dt: number, m: Mood) {
     this.mood = m; const c = this.ctx; if (!c || !this.on || c.state !== 'running') return; const t = c.currentTime, set = (k: string, v: number, f?: number) => { const b = this.beds[k]; b.g.gain.setTargetAtTime(v, t, 0.6); if (f) b.f.frequency.setTargetAtTime(f, t, 0.8); }, near = 1 - m.orbit, q = m.paused ? 0.3 : 1;
     set('wind', (0.035 + 0.075 * m.wind * (1 - m.alive * 0.5)) * (0.4 + near * 0.6) * q, 260 + 340 * m.wind); set('storm', Math.min(0.42, m.storm * 0.34) * near * q, 500 + 700 * m.storm); set('water', Math.max(0, m.water - 0.25) * 0.045 * near * q); set('leaves', m.alive * 0.018 * m.wind * near * q);
-    this.hum?.gain.setTargetAtTime(m.machines * 0.055 * q, t, 0.5);
+    set('fall', m.fall * 0.2 * near * q); this.hum?.gain.setTargetAtTime(m.machines * 0.055 * q, t, 0.5);
     this.chirp -= dt; if (this.chirp <= 0 && !m.paused && near > 0.3) { this.chirp = 0.6 + Math.random() * 3.2; if (m.birds > 0.05 && m.night < 0.6 && Math.random() < 0.3 + m.birds) this.bird(t, m.birds * near); if (m.frogs > 0.05 && m.night > 0.4 && Math.random() < 0.7) this.frog(t, m.frogs * near); if (m.insects > 0.05 && m.night > 0.5) for (let i = 0; i < 5; i++) this.tone(4300 + Math.random() * 80, t + i * 0.055, { d: 0.035, v: 0.009 * near, bus: this.amb }); }
     if (t > this.next - 0.6) this.compose(Math.max(this.next, t + 0.05));
   }
@@ -87,7 +115,7 @@ class AudioEngine {
   }
   /** Narração opcional com a voz do próprio sistema. */
   speak(who: string, text: string, on: boolean) {
-    this.hush(); if (!on || typeof speechSynthesis === 'undefined') return; const u = new SpeechSynthesisUtterance(text.replace(/ÍRIS/g, 'Íris')); u.lang = 'pt-BR'; const vs = speechSynthesis.getVoices().filter((x) => x.lang.toLowerCase().startsWith('pt')); if (vs.length) u.voice = vs[({ iris: 0, maya: 1, alex: 2, log: 3 }[who] ?? 0) % vs.length]; u.pitch = { iris: 1.25, maya: 1.08, alex: 0.8, log: 0.7 }[who] ?? 1; u.rate = who === 'iris' ? 1.08 : 1; u.volume = Math.min(1, this.vs + 0.2); speechSynthesis.speak(u);
+    this.hush(); if (!on || typeof speechSynthesis === 'undefined') return; const u = new SpeechSynthesisUtterance(text.replace(/ÍRIS/g, 'Íris')); u.lang = 'pt-BR'; const vs = speechSynthesis.getVoices().filter((x) => x.lang.toLowerCase().startsWith('pt')); if (vs.length) u.voice = vs[({ iris: 0, maya: 1, alex: 2, log: 3, radio: 1 }[who] ?? 0) % vs.length]; u.pitch = { iris: 1.25, maya: 1.08, alex: 0.8, log: 0.7, radio: 0.95 }[who] ?? 1; u.rate = who === 'iris' ? 1.08 : 1; u.volume = Math.min(1, this.vs + 0.2); speechSynthesis.speak(u);
   }
   hush() { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); }
 }

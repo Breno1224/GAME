@@ -9,6 +9,7 @@ import { orbPos, padOf } from '../sim/systems/orbit';
 import type { Effects } from './fx/effects';
 import { face, stand } from './geo';
 import { modelMaterial, type ModelMat } from './models/material';
+import { flagDecal, flagMesh } from './flag';
 import { junkKit, moduleKit, PAD, rocketKit, satKit } from './models/space';
 import { Kit, PAL } from './models/kit';
 import { U } from './shared';
@@ -50,10 +51,10 @@ export class OrbitView {
     if (!r || !at) { if (this.rocket) { this.group.remove(this.rocket.o); this.rocket.site.dispose(); this.rocket = null; } return; }
     if (this.rocket?.cargo !== r.cargo) {
       if (this.rocket) this.group.remove(this.rocket.o); const o = new THREE.Group(), kit = rocketKit(r.cargo), mesh = new THREE.Mesh(this.g('rk-' + r.cargo, () => kit), this.mat), site = modelMaterial({ site: true }), flame = glowCone(6.2, 0.16, 0.7, '#ffa94f');
-      mesh.castShadow = mesh.receiveShadow = true; site.u.uH.value = kit.height; flame.position.y = 0.1; flame.renderOrder = 7; o.add(mesh, flame); this.group.add(o); this.rocket = { o, mesh, site, flame, cargo: r.cargo, t: 0, go: r.phase === 'fly' ? this.sim.s.time - r.t : 0 };
+      mesh.castShadow = mesh.receiveShadow = true; site.u.uH.value = kit.height; flame.position.y = 0.1; flame.renderOrder = 7; const flag = flagDecal(CARGO[r.cargo].kind === 'module' ? 0.79 : 0.775, 0.86); flag.position.y = 1.42; o.add(mesh, flame, flag); o.userData.flag = flag; this.group.add(o); this.rocket = { o, mesh, site, flame, cargo: r.cargo, t: 0, go: r.phase === 'fly' ? this.sim.s.time - r.t : 0 };
     }
     const v = this.rocket!, P = this.sim.planet; v.t += dt; stand(v.o, P, at, pad?.rot ?? 0, 1.18 * PAD); v.o.scale.setScalar(0.9);
-    const build = r.phase === 'build'; v.mesh.material = build ? v.site : this.mat; if (build) v.site.u.uBuild.value += (Math.max(pad?.up?.progress ?? 0, Object.keys(pad?.up?.got ?? {}).length ? 0.05 : 0) - v.site.u.uBuild.value) * Math.min(1, dt * 5);
+    const build = r.phase === 'build'; v.mesh.material = build ? v.site : this.mat; (v.o.userData.flag as THREE.Mesh).visible = !build; if (build) v.site.u.uBuild.value += (Math.max(pad?.up?.progress ?? 0, Object.keys(pad?.up?.got ?? {}).length ? 0.05 : 0) - v.site.u.uBuild.value) * Math.min(1, dt * 5);
     UP.copy(v.o.position).normalize(); const hot = r.phase === 'fly' || (r.phase === 'count' && r.t < 2.6), pt = this.fx.pt; v.flame.visible = hot;
     // Vapor do combustível gelado escorrendo do tanque.
     if ((r.phase === 'fuel' && (pad?.run ?? 0) > 0.1) || r.phase === 'ready' || r.phase === 'board' || r.phase === 'count') { this.acc += dt * (r.phase === 'fuel' ? 7 : 12); while (this.acc > 1) { this.acc--; A.copy(v.o.position).addScaledVector(UP, 1 + Math.random() * 2.4); this.fx.pt.emit({ p: A, v: B.copy(UP).multiplyScalar(-0.7), c: '#eef6fb', add: 0, a: 0.3, r: 0.6, j: 0.35, size: 0.3, grow: 2.2, life: 1.7, soft: 1 }); } }
