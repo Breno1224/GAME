@@ -22,6 +22,9 @@ import { board, planRide, riding } from './cable';
 import { aboardStep, boardTask } from './balloon';
 import { greetTask } from './legends';
 import { HONEY } from './hives';
+import { joy, partyStep, partyTask } from './feast';
+import { diveTask } from './sub';
+import { enterTask } from './vaults';
 
 const WALK = 4.5;
 export type Res = 'run' | 'done' | 'fail';
@@ -57,6 +60,7 @@ export function updateColonists(sim: Sim, dt: number) {
 
 function next(sim: Sim, c: Colonist, dt: number) {
   if (bagN(c.inv) > 0) { c.task = { kind: 'deposit', phase: 0, t: 0 }; return; }
+  if (sim.s.feast.on && (c.task = partyTask(sim, c))) return;
   if (c.queue.length) { c.task = c.queue.shift()!; return; }
   if (c.retry && c.retry > 0) return;
   // Reavalia com folga: escolher tarefa é barato, mas não precisa ser a cada passo.
@@ -172,8 +176,11 @@ const gain = (c: Colonist, k: SkillKey, dt: number) => { c.xp[k] += dt; };
 
 // ---------------------------------------------------------------- tarefas
 export function run(sim: Sim, c: Colonist, t: Task, dt: number): Res {
-  const eff = efficiency(c);
+  const eff = efficiency(c) * joy(sim);
   switch (t.kind) {
+    case 'party': return partyStep(sim, c, t, dt);
+    case 'dive': return diveTask(sim, c, t, dt);
+    case 'enter': return enterTask(sim, c, t, dt);
     case 'move': { const w = walk(sim, c, t.dir!, 1.1, dt); return w === 'moving' ? 'run' : w === 'there' ? 'done' : fail(sim, c, 'Sem caminho até o destino'); }
     case 'deposit': return deposit(sim, c, dt) ;
     case 'gather': return gather(sim, c, t, dt, eff);

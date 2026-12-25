@@ -88,6 +88,13 @@ class Person {
       case 'jump': { const p = (t * 1.5) % 1, u = p < 0.7 ? Math.sin((p / 0.7) * Math.PI) : 0, sq = p >= 0.7 ? Math.sin(((p - 0.7) / 0.3) * Math.PI) : 0; air = u * 0.26; h[E.thL] = h[E.thR] = -0.25 - sq * 0.65 - u * 0.25; h[E.knL] = h[E.knR] = 0.35 + sq * 1.05 + u * 0.4; h[E.shL] = h[E.shR] = -0.2 - u * 0.5; h[E.outL] = h[E.outR] = 0.5 + u * 1.5; h[E.elL] = h[E.elR] = -0.35; h[E.spine] = sq * 0.3; h[E.nod] = -u * 0.2; break; }
       case 'ball': { const p = (t * 1.25) % 1, q = Math.abs(Math.sin(p * Math.PI)); ballY = 0.1 + (1 - q) * f.hip * 0.95; h[E.shR] = -0.95 + (1 - q) * -0.12 + q * 0.3; h[E.elR] = -0.35 - (1 - q) * 0.35; h[E.shL] = -0.5; h[E.elL] = -0.6; h[E.spine] = 0.22; h[E.thL] = -0.32; h[E.thR] = -0.22; h[E.knL] = 0.5 + q * 0.15; h[E.knR] = 0.4 + q * 0.15; h[E.nod] = 0.25; break; }
       case 'wave': h[E.shR] = -0.3; h[E.outR] = 2.5 + Math.sin(t * 7) * 0.28; h[E.elR] = -0.25; h[E.shL] = 0.05; h[E.elL] = -0.25; h[E.sway] = Math.sin(t * 3.5) * 0.03; h[E.nod] = -0.08; break;
+      case 'dance': {
+        // Quatro passos que se revezam: roda de braços, palmas no alto, gingado e giro. Cada pessoa no seu tempo.
+        const b = t * 4.6, bar = Math.floor(b / 25.13 + this.n * 0.37) % 4, w = Math.sin(b), u = Math.abs(Math.sin(b)); air = u * 0.05; h[E.sway] = w * 0.075; h[E.thL] = -Math.max(0, w) * 0.62; h[E.knL] = Math.max(0, w) * 0.95; h[E.thR] = -Math.max(0, -w) * 0.62; h[E.knR] = Math.max(0, -w) * 0.95; h[E.nod] = -0.1 + u * 0.08;
+        if (bar === 0) { h[E.outL] = 1.1 + w * 0.45; h[E.outR] = 1.1 - w * 0.45; h[E.elL] = h[E.elR] = -0.7; h[E.twist] = w * 0.3; }
+        else if (bar === 1) { h[E.shL] = h[E.shR] = -2.5; h[E.outL] = h[E.outR] = 0.12 + u * 0.32; h[E.elL] = h[E.elR] = -0.55; h[E.spine] = -0.05; }
+        else if (bar === 2) { h[E.shL] = -0.7 + w * 0.7; h[E.shR] = -0.7 - w * 0.7; h[E.elL] = h[E.elR] = -1.35; h[E.outL] = h[E.outR] = 0.3; h[E.twist] = -w * 0.42; h[E.spine] = 0.08; }
+        else { h[E.outL] = 0.45 + u * 0.2; h[E.shL] = -0.6; h[E.elL] = -1.7; h[E.outR] = 2.3 + w * 0.3; h[E.elR] = -0.4; h[E.twist] = w * 0.35; } break; }
       case 'down': break;
       default: { // em pé: respira, troca o peso de perna, olha em volta
         const w = Math.sin(t * 0.38); h[E.shL] = 0.04 + Math.sin(t * 1.4) * 0.03; h[E.shR] = 0.04 - Math.sin(t * 1.4) * 0.03; h[E.elL] = -0.2; h[E.elR] = -0.24; h[E.spine] = 0.015 + Math.sin(t * 1.4) * 0.014; h[E.sway] = w * 0.03; h[E.thL] = -Math.max(0, w) * 0.16; h[E.knL] = Math.max(0, w) * 0.3; h[E.thR] = -Math.max(0, -w) * 0.16; h[E.knR] = Math.max(0, -w) * 0.3; h[E.nod] = -0.08 + Math.sin(t * 0.45) * 0.07; h[E.yaw] = Math.sin(t * 0.33 + this.n) * 0.55;

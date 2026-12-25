@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { Sim } from '../../sim/sim';
 import { BUILDINGS } from '../../data/buildings';
+import { VAULT_R } from '../../data/vaults';
 import { R } from '../../sim/planet/planet';
-import { smoothstep } from '../../core/math';
+import { moveAlong, smoothstep, tangentTo } from '../../core/math';
 import { CELL_H, CELL_W, U } from '../shared';
 import { angle } from '../../core/math';
 import { VOLCANO } from '../../data/volcano';
@@ -33,6 +34,7 @@ export class CellTexture {
     const mark = (dir: { x: number; y: number; z: number }, r: number, glow = 0) => { for (const c of P.grid.within(dir, (r + glow) / R)) { const g = P.grid.pos, k = c * 3, a = Math.hypot(g[k] - dir.x, g[k + 1] - dir.y, g[k + 2] - dir.z) * R; d[c * 4 + 3] = Math.max(d[c * 4 + 3], a <= r ? 255 : 72 * (1 - (a - r) / glow)); } };
     for (const b of this.sim.s.buildings) mark(b.dir, BUILDINGS[b.type].radius + (b.type === 'field' ? 0.4 : 0.9), b.state !== 'active' ? 0 : b.type === 'lamp' ? 9 : BUILDINGS[b.type].decor ? 2 : 5);
     for (const p of P.pois) mark(p.dir, (p.def.radius ?? 5) * 0.8);
+    for (const v of this.sim.s.vaults) { mark(v.d, VAULT_R + 1.1); mark(moveAlong(v.d, tangentTo(v.d, P.base), 5.2 / R), 2.9); }
     this.tex.needsUpdate = true;
   }
   private wet() {

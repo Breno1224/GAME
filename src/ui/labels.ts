@@ -14,6 +14,13 @@ import { LEGEND } from '../data/legends';
 import { fallFlow, fallSeen } from '../sim/systems/falls';
 import { angle } from '../core/math';
 import { stationName } from './works';
+import { MOON_SITES } from '../data/moon';
+import { HOME, moonName, siteDir } from '../sim/systems/moon';
+import { cometName } from '../sim/systems/heavens';
+import { taleOf } from '../sim/systems/vaults';
+import { deepOf } from '../sim/systems/sub';
+import { CONTACTS } from '../data/trade';
+import { esc } from './text';
 
 /** Rótulos que seguem o mundo. DOM direto, reciclado, atualizado a cada quadro sem passar pela interface. */
 export class Labels {
@@ -29,7 +36,7 @@ export class Labels {
   }
   update() {
     const g = this.g, s = g.sim.s, d = g.world.rig.view, now = performance.now(); this.used.clear(); const cine = !!g.intro || (!!g.ending && !g.ending.closed) || g.mode?.k === 'photo';
-    if (!cine) {
+    if (!cine && g.onMoon) this.moon(g, s); else if (!cine) {
       // Com muita gente, só aparecem os nomes de quem está perto do centro da vista; alertas aparecem sempre.
       const many = s.colonists.length > 8, t = g.world.rig.target, near = many && d < 60 ? new Set([...s.colonists].filter((c) => c.inside <= 0).sort((a, b) => b.pos.x * t.x + b.pos.y * t.y + b.pos.z * t.z - (a.pos.x * t.x + a.pos.y * t.y + a.pos.z * t.z)).slice(0, 9).map((c) => c.id)) : null;
       for (const c of s.colonists) {
@@ -50,6 +57,13 @@ export class Labels {
         if (O.station) sky('station', { k: 'station', id: 0 }, O.station.name, '#ffffff', on({ k: 'station', id: 0 }));
         if (g.thing?.k === 'junk') { const j = O.junk.find((q) => q.id === g.thing!.id); if (j) sky('junk', { k: 'junk', id: j.id }, JUNK_NAMES[j.kind], '#c3cdd0', true); }
       }
+      const on = (k: string, id: string | number) => g.thing?.k === k && g.thing.id === id;
+      for (const v of s.vaults) if (v.known && (d < 150 || on('vault', v.id)) && (v.open < 2 || d < 70)) this.put('u' + v.id, `lb poi ${v.open >= 2 ? 'done' : 'known'} ${on('vault', v.id) ? 'sel' : ''}`, `<b>${taleOf(g.sim, v.id).name}</b>`, v.d, 6);
+      if (g.thing?.k === 'deep') { const q = deepOf(g.sim, g.thing.id); if (q) this.put('q' + q.def.id, 'lb poi known sel', `<b>${q.def.name}</b>`, q.d, 1); }
+      const u = s.sub; if (u && u.ph !== 'build' && (d < 90 || on('sub', 0))) this.put('sub', `lb who bot ${on('sub', 0) ? 'sel' : ''}`, `<b style="--c:#ffd166">${u.name}</b>`, u.pos, 2.4, 0.92);
+      for (const x of s.trade.ships) if (x.dir && x.ph === 'here' && d < 130) this.put('h' + x.id, `lb who bot ${on('ship', x.id) ? 'sel' : ''}`, `<b style="--c:${CONTACTS[x.who].color}">Cargueiro de ${g.sim.homeName(x.who)}</b>`, x.dir, 6.6, 0.92);
+      if (g.world.comet.shown && (d > 300 || on('comet', 0))) this.place('comet', `lb who bot sky ${on('comet', 0) ? 'sel' : ''}`, `<b style="--c:#c9e6ff">${esc(cometName(g.sim))}</b>`, g.world.projectAt(g.world.comet.pos), 0.95, 22);
+      if (g.world.moon.fade > 0.5 && (d > 300 || on('moon', 'all'))) this.place('moon', `lb who bot sky ${on('moon', 'all') ? 'sel' : ''}`, `<b style="--c:#f3ead6">${esc(moonName(g.sim))}</b>`, g.world.projectAt(g.world.moon.pos), 0.95, 0);
       const hint = tutorTarget(g); if (hint) this.put('guide', 'lb hint', `<b>${hint.text}</b>`, hint.dir, 1.6);
       if (d < 135) for (const b of s.buildings) {
         const def = BUILDINGS[b.type], st = STATUS[b.status], need = b.state === 'site' ? b : b.up;
@@ -61,6 +75,13 @@ export class Labels {
     for (const f of g.floaters) { const k = (now - f.born) / 1500; this.put('f' + f.id, 'lb fl', `<span style="color:${f.res ? RESOURCES[f.res].color : '#fff'}">${f.text}</span> ${f.res ? RESOURCES[f.res].name.toLowerCase() : ''}`, f.dir, 2.2, 1 - k * k, -k * 34); }
     g.pings.forEach((p, i) => this.put('g' + i, 'lb ping', `<i style="border-color:${p.c}"></i>`, p.dir, 0.2, 1 - p.t / 0.9));
     for (const [k, e] of this.pool) if (!this.used.has(k)) { if (/^[fg]/.test(k)) { e.remove(); this.pool.delete(k); } else e.style.display = 'none'; }
+  }
+  /** Na lua só valem os lugares, a base e quem está lá. */
+  private moon(g: Game, s: Game['sim']['s']) {
+    const M = s.moon, w = g.world.moon, on = (id: string) => g.thing?.k === 'moon' && g.thing.id === id; if (g.gazing) return;
+    for (const q of MOON_SITES) if (!M.done.includes(q.id) || on('site:' + q.id)) this.place('m' + q.id, `lb poi known ${on('site:' + q.id) ? 'sel' : ''}`, `<b>${q.name}</b>${M.left[q.id] !== undefined ? `<small>${Math.ceil(M.left[q.id])}</small>` : ''}`, g.world.projectAt(w.world(siteDir(q), 3)), 0.95);
+    if (M.landed) this.place('mhome', `lb poi done ${on('home') ? 'sel' : ''}`, '<b>Base lunar</b>', g.world.projectAt(w.world(HOME, 6)), 0.95);
+    for (const m of M.men) { const c = M.crew.find((x) => x.id === m.id); if (c) this.place('mm' + m.id, `lb who ${on('man:' + m.id) ? 'sel' : ''}`, `<b style="--c:${c.look.trim}">${c.name}</b>`, g.world.projectAt(w.world(m.d, 3.1)), 1); }
   }
   dispose() { for (const e of this.pool.values()) e.remove(); this.pool.clear(); }
 }

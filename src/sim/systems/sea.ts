@@ -6,6 +6,8 @@ import { BOAT, BOAT_NAMES, ISLES, POST, POST_COST, type BoatRole, type IsleDef }
 import { R, type Planet } from '../planet/planet';
 import { isleRelic, rollRelic } from './museum';
 import type { Sim } from '../sim';
+import { CORAL } from '../../data/deep';
+import { coralSum } from './sub';
 import type { Boat, Building } from '../state';
 import { reveal } from './exploration';
 import { sfx } from './seasons';
@@ -90,7 +92,8 @@ export function addBoat(sim: Sim, b: Building) {
   const at = b.dock ?? b.dir; s.boats.push({ id: s.nextId++, hub: b.id, name, role: fishy(sim) || mine ? roles[mine % 3] : 'clean', pos: { ...at }, fwd: tangentTo(b.dir, at), phase: 'dock', t: 3 + mine * 2, to: null, cargo: {} });
 }
 /** Quanto peixe há para pescar, de 0 a 1. */
-export const fishy = (sim: Sim) => Math.max(sim.s.wild.fish, (sim.s.species.fish ?? 0) / 100);
+/** Vida no mar: peixes que voltaram e recifes replantados. */
+export const fishy = (sim: Sim) => Math.max(sim.s.wild.fish, (sim.s.species.fish ?? 0) / 100) + (sim.s.wild.fish > 0.04 ? coralSum(sim) * CORAL.fish : 0);
 const rough = (sim: Sim) => sim.s.events.active.some((e) => e.warn < 8 && ['sandstorm', 'lightning', 'blizzard', 'acid', 'eruption', 'meteors'].includes(e.id) && (e.id !== 'eruption' || e.strong));
 
 /** Pede um posto na ilha: o material sai do estoque e viaja no próximo barco livre. */

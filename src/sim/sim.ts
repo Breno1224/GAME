@@ -40,6 +40,14 @@ import { updateFalls, whyNoWater, riverNear, fallNear } from './systems/falls';
 import { cutCable, isOutpost, linesOf, updateCable } from './systems/cable';
 import { addBalloon, padLost, updateBalloons } from './systems/balloon';
 import { blessing, updateLegends } from './systems/legends';
+import { blankFeast, feastMult, updateFeast } from './systems/feast';
+import { blankComet, blankHeaven, chartMult, updateHeavens } from './systems/heavens';
+import { blankMoon, updateMoon } from './systems/moon';
+import { blankTrade, updateTrade } from './systems/trade';
+import { restoreDeeps, updateSub, type Deep } from './systems/sub';
+import { placeVaults, updateVaults } from './systems/vaults';
+import { VAULT_R } from '../data/vaults';
+import type { CampaignId } from '../data/campaigns/types';
 
 export const DAY = 480;
 export const STEP = 0.1;
@@ -54,6 +62,10 @@ export class Sim {
   /** Caminhos por água funda, para os barcos. */
   readonly seaNav: Nav;
   readonly isles: Isle[];
+  /** Lugares no fundo do mar: a cidade afundada, barcos e recifes. */
+  deeps: Deep[] = [];
+  /** O que se sabe das outras colônias de quem joga: quem carrega a partida é que informa. */
+  net: Partial<Record<CampaignId, { pop: number; rest: number; ended: boolean }>> = {};
   /** Muda quando o terreno da margem muda. */
   seaV = 0;
   /** Só existe em mundos congelados. */
@@ -91,9 +103,11 @@ export class Sim {
     this.isles = findIsles(this);
     while (this.s.isles.length < this.isles.length) this.s.isles.push({ done: false, post: 0, store: 0, t: 0 });
     setupVolcanoes(this);
+    if (!saved?.vaults?.length) this.s.vaults = placeVaults(this, this.s.buildings.map((b) => b.dir)); for (const v of this.s.vaults) this.planet.flatten(v.d, VAULT_R);
     for (const [i, amount, marked, k] of nodeDiff) { const n = this.s.nodes[i]; if (n && n.max > 0) { n.amount = amount; n.marked = !!marked; n.k = k; } }
     this.rng = new Rng(this.s.rng);
     for (const f of this.s.flat) this.planet.flatten(f.d, f.r, f.h);
+    restoreDeeps(this);
     this.planet.dirtyCells.clear();
     if (this.def.ice) this.ice = new IceField(this);
     this.seaNav = new Nav(this.planet, true, this.ice ? (c) => !this.ice!.melted(c) : null);
@@ -132,6 +146,7 @@ export class Sim {
       events: { active: [], next: d.events.first }, seen: [],
       season: { n: FIRST_SEASON[climateOf(this)], v: 0 }, orbit: blankOrbit(d.id, d.gen.seed), relics: [], volcanoes: [], boats: [], isles: [], robots: [], paths: [], past: [], photos: [],
       auto: { on: false, lvl: 1, keep: {} }, balloons: [], lines: [], falls: [], dry: [], legends: [], bless: null, radio: { part: 0, day: -1, tip: -1, found: [], lull: 0 }, flag: '',
+      feast: blankFeast(), sky: blankHeaven(), comet: blankComet(), moon: blankMoon(), trade: blankTrade(), sub: null, deep: {}, vaults: [], vaultAt: null,
       stats: { gathered: {}, produced: {}, built: {}, run: {}, walked: 0, maxKw: 0, orbit: false, timeline: [] },
       core: { on: false, wave: 0 }, ended: false, history: [],
     };
@@ -170,19 +185,20 @@ export class Sim {
   /** Hora contínua, para animar entre um passo e outro. */
   get clock() { return this.s.time + this.acc; }
   advance(dt: number) {
-    if (this.s.scene) return;
+    if (this.s.scene || this.s.vaultAt) return;
     this.acc += Math.min(dt, 1.2);
-    while (this.acc >= STEP) { this.acc -= STEP; this.step(); if (this.s.scene) { this.acc = 0; break; } }
+    while (this.acc >= STEP) { this.acc -= STEP; this.step(); if (this.s.scene || this.s.vaultAt) { this.acc = 0; break; } }
   }
   step() {
     const s = this.s, dt = STEP;
     s.time += dt; s.missionT += dt; this.tick++;
     this.routes = 4; if (s.lines.length) updateCable(this, dt); updateColonists(this, dt); if (s.balloons.length) updateBalloons(this, dt); updateLegends(this, dt); updateRobots(this, dt);
-    updateLogistics(this, dt); updateSea(this, dt);
+    updateLogistics(this, dt); updateSea(this, dt); updateSub(this, dt); updateMoon(this, dt);
     updateProduction(this, dt);
     if (this.tick % 10 === 8) { updatePopulation(this, dt * 10); updateHealth(this, dt * 10); if (this.tick % 50 === 8) for (const b of this.active('medlab')) pickVaccine(this, b); }
     if (this.tick % 5 === 0) { updatePower(this, dt * 5); updateResearch(this); }
     if (this.tick % 10 === 6) { updateOrbit(this, dt * 10); updateFalls(this, dt * 10); }
+    if (this.tick % 10 === 3) { updateHeavens(this, dt * 10); updateFeast(this, dt * 10); updateTrade(this, dt * 10); updateVaults(this); }
     if (this.tick % 5 === 2) { updateExploration(this); checkMissions(this); }
     if (this.tick % 10 === 4) { updateSeasons(this); updateEnvironment(this, dt * 10); updateEvents(this, dt * 10); updateVolcanoes(this, dt * 10); if (this.tick % 50 === 4) { this.ice?.update(dt * 50); this.thawLines(); record(this); updateAging(this, dt * 50); checkOurs(this); } }
     if (this.tick % 100 === 7) regrow(this, dt * 100);
@@ -242,16 +258,18 @@ export class Sim {
   /** Gente e robôs: todo mundo que carrega, planta e conserta. */
   get crew(): Colonist[] { return this.s.robots.length ? [...this.s.colonists, ...this.s.robots] : this.s.colonists; }
   /** Existe neste planeta? Braseiros e espelhos só fazem sentido no gelo. */
-  exists(type: BId) { return !BUILDINGS[type].ice || !!this.def.ice; }
+  exists(type: BId) { return (!BUILDINGS[type].ice || !!this.def.ice) && BUILDINGS[type].gift !== this.def.id; }
+  /** Nome de outra colônia, como aparece no rádio. */
+  homeName(id: CampaignId) { return CAMPAIGNS[id].name; }
   techExists(id: string) { return !TECHS[id].ice || !!this.def.ice; }
   get ash() { return ash(this); }
   active(type: BId) { return this.s.buildings.filter((b) => b.type === type && b.state === 'active'); }
   hasRunning(type: BId) { return this.s.buildings.some((b) => b.type === type && b.state === 'active' && b.run > 0); }
   tech(id: string) { return this.s.techs.includes(id); }
-  mult(k: MultKey): number { let m = museumMult(this, k) * (k === 'gather' && this.s.orbit.map >= 1 ? 1.1 : 1) * blessing(this, k) * (k === 'rest' && this.s.radio.lull > this.s.time ? 1.15 : 1); for (const t of this.s.techs) m *= TECHS[t].effects?.[k] ?? 1; return m; }
+  mult(k: MultKey): number { let m = museumMult(this, k) * (k === 'gather' && this.s.orbit.map >= 1 ? 1.1 : 1) * blessing(this, k) * (k === 'rest' && this.s.radio.lull > this.s.time ? 1.15 : 1) * feastMult(this, k) * (k === 'research' ? chartMult(this) : 1); for (const t of this.s.techs) m *= TECHS[t].effects?.[k] ?? 1; return m; }
   get vegStage() { let v = 0; for (const t of this.s.techs) v = Math.max(v, TECHS[t].veg ?? 0); return v; }
   recipesOf(type: BId): Recipe[] { return (BUILDINGS[type].recipes ?? []).filter((r) => (!r.tech || this.tech(r.tech)) && (!r.vaccine || studied(this, r.vaccine))); }
-  unlocked(type: BId) { if (!this.exists(type)) return false; const t = BUILDINGS[type].tech; return !t || this.tech(t); }
+  unlocked(type: BId) { if (!this.exists(type)) return false; const { tech, gift } = BUILDINGS[type]; return (!tech || this.tech(tech)) && (!gift || !!this.s.trade.who[gift]?.gift); }
   isStore(b: Building) { return b.state === 'active' && (!!BUILDINGS[b.type].cap || (b.type === 'cableStation' && isOutpost(this, b))); }
   /** Guarda no depósito. Em uma estação de teleférico distante, a carga espera a próxima cabine. */
   storeAt(b: Building | undefined, r: ResId, n: number): number {
@@ -277,6 +295,7 @@ export class Sim {
     if (def.unique && this.s.buildings.some((b) => b.type === type)) return 'Só pode existir uma';
     for (const b of this.s.buildings) if (angle(b.dir, dir) * R < BUILDINGS[b.type].radius + r + (soft || isDecor(b.type) ? 0.15 : 0.7)) return 'Sobrepõe outra construção';
     for (const p of P.pois) if (angle(p.dir, dir) * R < (p.def.radius ?? 5) + r + 1) return 'Área de um local histórico';
+    for (const v of this.s.vaults) if (angle(v.d, dir) * R < VAULT_R + r + 1.4) return 'Área de uma sala selada';
     for (const v of this.s.volcanoes) if (angle(v.d, dir) * R < 12 + r) return 'Encosta do vulcão';
     if (port) { const w = whyNoHarbor(this, dir); if (w) return w; }
     if (wet) { const w = this.whyNoSea(dir, r); if (w) return w; }
@@ -352,7 +371,7 @@ export class Sim {
     if (b.type === 'harbor') { addBoat(this, b); this.once('boat'); } if (b.type === 'balloonPad') addBalloon(this, b);
     this.netDirty = true; reveal(this, b.dir, isDecor(b.type) ? 6 : 26);
     this.bus.emit('built', { b });
-    if (['launchPad', 'museum', 'hive', 'windBig', 'hydro', 'antenna', 'balloonPad'].includes(b.type)) this.once(b.type);
+    if (['launchPad', 'museum', 'hive', 'windBig', 'hydro', 'antenna', 'balloonPad', 'observatory', 'relay', 'moonLamp', 'starGarden'].includes(b.type)) this.once(b.type);
     if (isDecor(b.type)) this.once('decor'); this.toast('good', `${BUILDINGS[b.type].name}: obra concluída`, b.dir, b.type);
   }
   addDrone(b: Building) { this.s.drones.push({ id: this.s.nextId++, hub: b.id, pos: copy(b.dir), alt: 1.6, job: null, phase: 0, t: this.rng.next() * 2, cargo: {} }); }
@@ -394,6 +413,7 @@ export class Sim {
   private blockStatics() {
     const P = this.planet;
     for (const p of P.pois) for (const c of P.grid.within(p.dir, ((p.def.radius ?? 5) - 1) / R)) P.obst[c]++;
+    for (const v of this.s.vaults) for (const c of P.grid.within(v.d, (VAULT_R - 0.4) / R)) P.obst[c]++;
     for (const n of this.s.nodes) if (n.amount > 0 && n.type !== 'tree' && n.type !== 'bush' && n.type !== 'puddle') P.obst[n.cell]++;
   }
   nodeGone(i: number) {

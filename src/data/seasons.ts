@@ -38,6 +38,8 @@ export interface SeasonLook {
 }
 export interface SeasonDef { id: string; name: string; icon: 'sun' | 'wind' | 'leafy' | 'snow' | 'rain' | 'flower' | 'moon'; desc: string; fx: Partial<SeasonFx>; events?: Partial<Record<EventId, number>>; look: SeasonLook; say?: Line[] }
 
+/** As quatro estações de um planeta vivo, na ordem do ano. */
+export type LivingSeason = 'spring' | 'summer' | 'autumn' | 'winter';
 const alive: SeasonDef[] = [
   { id: 'spring', name: 'Primavera', icon: 'flower', desc: 'Tudo brota ao mesmo tempo. A melhor hora para plantar e reflorestar.', fx: { crop: 1.3, regen: 1.45, hydro: 0.4, fauna: 1.15 }, events: { lightning: 1.4, sandstorm: 0.2, heatwave: 0.3 }, look: { bloom: 1, fall: 'petals' }, say: [{ who: 'maya', text: 'Olha o chão. Isso é primavera de verdade. Eu só conhecia de foto.' }] },
   { id: 'summer', name: 'Verão', icon: 'sun', desc: 'Dias claros e mar cheio de peixe. Painéis rendem mais e a sede também.', fx: { sun: 1.25, crop: 1.1, temp: 4, thirst: 1.15 }, events: { heatwave: 1.6, sandstorm: 0.4 }, look: { bloom: 0.4, fall: 'pollen', sky: ['#5fb8ff', 0.15] }, say: [{ who: 'alex', text: 'Calor bom. Existe calor bom. Precisei atravessar a galáxia para descobrir.' }] },

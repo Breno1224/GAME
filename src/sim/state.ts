@@ -10,12 +10,16 @@ import type { Vitality } from '../data/seasons';
 import type { CargoId } from '../data/orbit';
 import type { AutoS } from '../data/auto';
 import type { LegendId } from '../data/legends';
+import type { LivingSeason } from '../data/seasons';
+import type { MenuId, ShowId } from '../data/feasts';
+import type { MoonMod } from '../data/moon';
+import type { PuzzleS } from './puzzles';
 
 export type JobCat = 'build' | 'haul' | 'craft' | 'research' | 'farm' | 'gather' | 'repair' | 'health';
 export const JOB_NAMES: Record<JobCat, string> = {
   build: 'Construir', haul: 'Transportar', craft: 'Operar oficina', research: 'Pesquisar', farm: 'Cultivar', gather: 'Coletar', repair: 'Reparar', health: 'Cuidar da saúde',
 };
-export type TaskKind = 'move' | 'gather' | 'build' | 'haul' | 'collect' | 'operate' | 'research' | 'repair' | 'explore' | 'plant' | 'care' | 'deposit' | 'study' | 'vaccine' | 'play' | 'pickup' | 'stroll' | 'charge' | 'fly' | 'greet';
+export type TaskKind = 'move' | 'gather' | 'build' | 'haul' | 'collect' | 'operate' | 'research' | 'repair' | 'explore' | 'plant' | 'care' | 'deposit' | 'study' | 'vaccine' | 'play' | 'pickup' | 'stroll' | 'charge' | 'fly' | 'greet' | 'party' | 'dive' | 'enter';
 
 export interface Task {
   kind: TaskKind;
@@ -55,7 +59,7 @@ export interface Colonist {
   prio: Record<JobCat, number>;
   xp: Record<SkillKey, number>;
   /** Animação corrente, lida pelo visual. */
-  anim: 'idle' | 'walk' | 'chop' | 'mine' | 'dig' | 'build' | 'work' | 'plant' | 'carry' | 'rest' | 'down' | 'inspect' | 'jump' | 'ball' | 'sit' | 'crawl' | 'pick' | 'wave';
+  anim: 'idle' | 'walk' | 'chop' | 'mine' | 'dig' | 'build' | 'work' | 'plant' | 'carry' | 'rest' | 'down' | 'inspect' | 'jump' | 'ball' | 'sit' | 'crawl' | 'pick' | 'wave' | 'dance';
   inside: number;
   down: number;
   idle: number;
@@ -63,7 +67,7 @@ export interface Colonist {
   up?: number;
   /** Viagem de teleférico: 0 = a caminho da estação, 1 = esperando a cabine, 2 = no cabo. */
   via?: { line: number; from: number; to: number; ph: 0 | 1 | 2; cab: 0 | 1; key: string };
-  /** Balão em que está. */
+  /** Balão ou submarino em que está. */
   aboard?: number;
   /** Linhas de teleférico já usadas na viagem atual, para não ir e voltar. */
   rode?: { key: string; lines: number[] };
@@ -120,13 +124,45 @@ export interface OrbitS {
   rocket: { cargo: CargoId; phase: 'build' | 'fuel' | 'ready' | 'board' | 'count' | 'fly'; fuel: number; t: number; who?: string[]; aboard?: Colonist[]; from?: V3 } | null;
   sats: SatS[]; junk: JunkS[]; junk0: number; station: StationS | null;
   /** Cápsulas descendo com carga ou gente. */
-  pods: { eta: number; dir: V3; bag: Bag; crew?: Colonist[] }[];
+  pods: { eta: number; dir: V3; bag: Bag; crew?: Colonist[]; /** A descida já apareceu no céu. */ told?: boolean }[];
   launches: number; lost: number;
   /** Lança sozinho assim que o foguete fica pronto e o tempo abre. */
   auto: boolean;
   /** Fração do mapa que o cartógrafo já viu e o lixo escolhido para ser o próximo. */
   map: number; mark?: number;
 }
+/** Festas da vila: dia da próxima, quantas já houve, escolhas de quem joga e a que está acontecendo. */
+export interface FeastS {
+  next: number; k0: number; n: number; menu: MenuId; show: ShowId;
+  on: { k: LivingSeason; t: number; menu: MenuId | null; show: ShowId; at: V3; r: number; seats: V3[]; who: string[] } | null;
+  /** Até quando dura a boa lembrança, e o que o espetáculo inspirou. */
+  until: number; boost: ShowId | null; told: number;
+}
+/** Tudo o que a colônia batizou ou descobriu no céu. `pet` guarda a última olhada pelo telescópio. */
+export interface HeavenS { stars: Record<number, string>; found: string[]; own: { id: number; name: string; lines: [number, number][] }[]; moon: string; comet: string; pet: number }
+export interface CometS { n: number; at: number; got: number; told: number; probe: { t: number; q: number } | null }
+/** Alguém andando na lua: direção no referencial dela, lugar escolhido e o que leva na mochila. */
+export interface MoonMan { id: string; d: V3; fwd: V3; ph: 'idle' | 'go' | 'work' | 'back'; site: string | null; t: number; bag: Bag }
+export interface MoonS {
+  crew: Colonist[]; men: MoonMan[]; mods: MoonMod[]; air: number; hold: Bag;
+  /** Selenita que resta em cada veio e lugares já visitados. */
+  left: Record<string, number>; done: string[];
+  ship: { t: number; crew: Colonist[]; mod?: MoonMod } | null; landed: boolean; low?: boolean; td: number; tg: number;
+}
+/** O que sabemos de outra colônia: amizade, variação de preço, vendas do dia e o pedido em aberto. */
+export interface ContactS { known: boolean; rep: number; drift: Bag; sold: Bag; ask: { res: ResId; n: number; until: number; cr: number; line: number } | null; next: number; helped: number; gift: boolean }
+export interface ShipS { id: number; who: CampaignId; ph: 'come' | 'here' | 'go'; t: number; buy: Bag; sell: Bag; dir: V3 | null; gift?: boolean }
+export interface TradeS { cr: number; who: Partial<Record<CampaignId, ContactS>>; ships: ShipS[]; deals: number; scan: number }
+/** Submarino: `deep` é a distância da superfície; `site`, o lugar da missão. */
+export interface SubS {
+  id: number; hub: number; name: string; pos: V3; fwd: V3; deep: number;
+  ph: 'build' | 'dock' | 'board' | 'out' | 'down' | 'look' | 'ask' | 'up' | 'back'; t: number; prog?: number;
+  air: number; site: string | null; crew: string[]; hold: Bag; dives: number;
+  /** Ar que a sala atual vai gastar e o que acabou de ser encontrado. */
+  cost?: number; found?: { text: string; gain: Bag }; path?: V3[] | null;
+}
+/** Sala selada: portas abertas (0 a 2) e o enigma da porta atual, do jeito que ficou. */
+export interface VaultS { id: string; d: V3; open: number; p: PuzzleS | null; known: boolean }
 /** Ilha: some no mapa até um barco chegar; com posto, junta recursos sozinha. */
 export interface IsleS { done: boolean; post: 0 | 1 | 2; store: number; t: number }
 /** Rio de lava: células do caminho, quantas já cobriu e quanto calor resta (1 a 0). */
@@ -227,6 +263,10 @@ export interface GameState {
   legends: LegendS[]; bless: { id: LegendId; until: number } | null;
   /** Rádio noturno: capítulos ouvidos, último dia em que houve capítulo e recado, e estações já sintonizadas. */
   radio: { part: number; day: number; tip: number; found: string[]; /** Até quando a música embala o descanso. */ lull: number };
+  feast: FeastS; sky: HeavenS; comet: CometS; moon: MoonS; trade: TradeS; sub: SubS | null;
+  /** Fundo do mar: salas já vistas e coral crescido (0 a 1) em cada lugar. */
+  deep: Record<string, { rooms: number; coral: number; d: V3; rot: number }>;
+  vaults: VaultS[]; /** Porta em que alguém está agora: o tempo espera. */ vaultAt: { id: string; who: string; hints: number } | null;
   /** Desenho da bandeira, uma cor por quadradinho; vazio = a de fábrica. */
   flag: string;
   /** Lajes de caminho: célula da grade de cada uma. */
@@ -276,6 +316,12 @@ export interface SimEvents {
   fall: { i: number };
   legend: { id: LegendId; what: 'seen' | 'greet' };
   flag: object;
+  feast: { phase: 'set' | 'open' | 'show' | 'close' };
+  sky: { what: 'comet' | 'name' | 'figure' };
+  moon: { what: 'ship' | 'land' | 'home' | 'shot' | 'mod' | 'tale' | 'dig'; id?: string };
+  trade: { what: 'contact' | 'deal' | 'ask' | 'help' | 'land' | 'leave'; id: CampaignId };
+  sub: { what: 'built' | 'out' | 'deep' | 'room' | 'coral' | 'home' };
+  vault: { id: string; what: 'known' | 'open' | 'door' | 'leave' };
   auto: { on: boolean };
   paths: object;
   species: { id: string };
@@ -285,7 +331,7 @@ export interface SimEvents {
   person: { id: string; how: 'arrived' | 'born' | 'grown' | 'left' | 'home' };
   /** Foguete: montado, pronto, contagem, partida, suspenso, em órbita ou perdido. */
   launch: { cargo: CargoId; phase: 'built' | 'ready' | 'count' | 'hold' | 'go' | 'up' | 'lost' };
-  orbit: { what: 'sat' | 'junk' | 'station' | 'hit'; id?: number };
+  orbit: { what: 'sat' | 'junk' | 'station' | 'hit' | 'far'; id?: number };
   relic: { id: string };
   /** Um prédio mudou de aparência. */
   look: { b: Building; stage: 0 | 1 | 2 };

@@ -31,7 +31,7 @@ export function whyNoFlight(sim: Sim, b: Balloon): string | null {
   if (b.fuel < 24) return sim.s.stock.wood < 1 ? 'Falta lenha' : 'Enchendo o tanque';
   return free(sim).length || b.crew.length ? null : 'Ninguém livre para pilotar';
 }
-const free = (sim: Sim) => sim.s.colonists.filter((c) => isAdult(c) && c.down <= 0 && c.aboard === undefined && !c.sick && c.health > 40 && c.task?.kind !== 'greet' && c.task?.kind !== 'fly');
+const free = (sim: Sim) => sim.s.colonists.filter((c) => isAdult(c) && c.down <= 0 && c.aboard === undefined && !c.sick && c.health > 40 && !['greet', 'fly', 'dive', 'enter'].includes(c.task?.kind ?? ''));
 /** O balão pode pousar aqui? */
 export function whyNoLanding(sim: Sim, d: V3): string | null {
   const P = sim.planet, c = P.grid.cellAt(d); if (P.depth(c, sim.s.env.hydro / 100) > 0.05) return 'Não dá para pousar na água';

@@ -1,5 +1,5 @@
 /** Som inteiramente sintetizado: nenhuma amostra gravada. A trilha e o ambiente respondem ao estado do planeta. */
-interface Mood { alive: number; night: number; wind: number; storm: number; danger: boolean; orbit: number; water: number; machines: number; birds: number; insects: number; frogs: number; wave: number; fall: number; paused: boolean }
+interface Mood { alive: number; night: number; wind: number; storm: number; danger: boolean; orbit: number; water: number; machines: number; birds: number; insects: number; frogs: number; wave: number; fall: number; paused: boolean; /** Festa por perto e o que está tocando: 0 dança, 1 fogueira, 2 fogos. */ feast: number; band: number }
 /** Rádio aberto: força do sinal e o que está tocando na estação mais próxima. */
 interface Tune { k: number; kind: 'story' | 'tip' | 'map' | 'song' }
 type Wave = OscillatorType;
@@ -11,7 +11,7 @@ const S_DEAD = [62, 65, 67, 69, 72], S_LIFE = [62, 64, 66, 69, 71, 74, 76, 78];
 class AudioEngine {
   private ctx: AudioContext | null = null; private out!: GainNode; private music!: GainNode; private sfx!: GainNode; private amb!: GainNode; private echo!: GainNode;
   private noise!: AudioBuffer; private vm = 0.5; private vs = 0.7; private bar = 0; private next = 0; private mood: Mood | null = null; private beds: Record<string, { g: GainNode; f: BiquadFilterNode }> = {}; private hum: GainNode | null = null; private on = false; private chirp = 0; private last: Record<string, number> = {};
-  private tune: Tune | null = null; private rad: { hiss: GainNode; whine: GainNode; osc: OscillatorNode; bus: GainNode } | null = null; private syl = 0; private pluck = 0; private chord = 0;
+  private tune: Tune | null = null; private rad: { hiss: GainNode; whine: GainNode; osc: OscillatorNode; bus: GainNode } | null = null; private syl = 0; private pluck = 0; private chord = 0; private beat = 0; private step = 0;
 
   /** Só pode nascer a partir de um gesto do jogador. */
   start() {
@@ -77,7 +77,33 @@ class AudioEngine {
       case 'call:stag': this.tone(210, t, { d: 1.6, v: 0.05 * v, a: 0.35, type: 'triangle', to: 330, echo: 0.8 }); this.seq([81, 88], 0.5, { d: 1.6, v: 0.018 * v, echo: 0.9 }); break;
       case 'call:turtle': this.tone(66, t, { d: 2.8, v: 0.16 * v, a: 0.8, to: 52, type: 'triangle', echo: 0.4 }); break;
       case 'call:fox': for (let i = 0; i < 2; i++) this.tone(760 + i * 120, t + i * 0.34, { d: 0.26, v: 0.035 * v, a: 0.03, type: 'triangle', to: 540, echo: 0.8 }); this.seq([88, 91, 95, 100], 0.13, { d: 1.2, v: 0.014 * v, echo: 0.9 }); break;
-      default:
+      case 'feast': this.seq([74, 78, 81, 86, 83, 86, 90], 0.12, { d: 0.9, v: 0.06, type: 'triangle', echo: 0.7 }); for (let i = 0; i < 6; i++) this.burst(t + i * 0.24, { d: 0.07, v: 0.1, f: 6200, type: 'highpass' }); break;
+      case 'whistle': this.tone(620, t, { d: 0.95, v: 0.035 * v, a: 0.1, to: 2100 }); break;
+      case 'boom': this.burst(t, { d: 0.9, v: 0.42 * v, f: 420, to: 70, type: 'lowpass' }); for (let i = 0; i < 9; i++) this.burst(t + 0.16 + Math.random() * 0.8, { d: 0.04, v: 0.07 * v * Math.random(), f: 3400 + Math.random() * 2600, type: 'highpass' }); break;
+      case 'comet': [93, 90, 86, 85, 81, 78, 74].forEach((n, i) => this.tone(mtof(n), t + i * 0.13, { d: 3 - i * 0.2, v: 0.034, a: 0.04, echo: 0.95 })); this.burst(t, { d: 3.4, v: 0.05, f: 5200, to: 900, q: 0.6, a: 0.5 }); break;
+      case 'moon': [50, 57, 64, 69, 73, 80].forEach((n, i) => this.tone(mtof(n), t + i * 0.34, { d: 5, v: 0.055, a: 0.7, type: i < 2 ? 'triangle' : 'sine', echo: 0.95 })); this.burst(t, { d: 1.6, v: 0.18, f: 300, to: 90, type: 'lowpass', a: 0.2 }); break;
+      case 'shot': this.tone(90, t, { d: 0.7, v: 0.16, type: 'sawtooth', to: 620, cut: 900 }); this.burst(t + 0.62, { d: 0.5, v: 0.22, f: 500, to: 120, type: 'lowpass' }); break;
+      case 'signal': for (let i = 0; i < 3; i++) this.seq2(t + i * 0.52, [81, 88], 0.09); this.seq2(t + 1.7, [74, 78, 81, 86], 0.16); break;
+      case 'coin': this.seq([88, 93], 0.07, { d: 0.5, v: 0.05, type: 'triangle', echo: 0.35 }); break;
+      case 'freight': this.burst(t, { d: 3.4, v: 0.24, f: 700, to: 150, type: 'lowpass', a: 1.1 }); this.tone(64, t, { d: 3.2, v: 0.11, a: 1.2, to: 44, type: 'triangle' }); break;
+      case 'dive': for (let i = 0; i < 14; i++) this.tone(260 + Math.random() * 520, t + i * 0.08 + Math.random() * 0.05, { d: 0.09, v: 0.035, to: 900 + Math.random() * 500 }); this.burst(t, { d: 1.3, v: 0.2, f: 900, to: 200, type: 'lowpass', a: 0.08 }); break;
+      case 'sonar': this.tone(1480, t, { d: 1.5, v: 0.05, a: 0.004, echo: 0.95 }); this.tone(1480, t + 0.9, { d: 1.2, v: 0.016, echo: 0.95 }); break;
+      case 'stone': this.burst(t, { d: 0.12, v: 0.16, f: 520, to: 240, q: 1.6 }); this.tone(150, t, { d: 0.09, v: 0.08, type: 'triangle', to: 105 }); break;
+      case 'door': this.burst(t, { d: 2.6, v: 0.4, f: 190, to: 70, type: 'lowpass', a: 0.35 }); this.burst(t + 0.1, { d: 2.2, v: 0.1, f: 900, to: 420, q: 2, a: 0.4 }); [57, 64, 69, 73, 76, 81].forEach((n, i) => this.tone(mtof(n), t + 1.5 + i * 0.12, { d: 2.4, v: 0.05, type: 'triangle', echo: 0.85 })); break;
+      default: if (k.startsWith('echo:')) this.stoneNote(+k.slice(5), t);
+    }
+  }
+  private seq2(t: number, ns: number[], step: number) { ns.forEach((n, i) => this.tone(mtof(n), t + i * step, { d: 0.22, v: 0.045, echo: 0.7 })); }
+  /** As cinco pedras que cantam: escala aberta, uma por cor. */
+  private stoneNote(i: number, t: number) { const f = mtof([62, 66, 69, 74, 78][i] ?? 62); this.tone(f, t, { d: 1.3, v: 0.12, type: 'triangle', echo: 0.55 }); this.tone(f * 2.76, t, { d: 0.4, v: 0.018 }); }
+  /** Banda da festa: zabumba, triângulo e sanfona na dança; violão calmo na fogueira. */
+  private band(t: number, v: number, kind: number) {
+    const st = kind === 1 ? 0.3 : 0.165; if (this.beat < t - 0.5) this.beat = t; while (this.beat < t + 0.3) {
+      const n = this.step++, k = n % 8, bar = Math.floor(n / 16) % 4, at = this.beat, P = [[50, 57, 62, 66], [55, 59, 62, 67], [57, 61, 64, 69], [50, 57, 62, 66]][bar]; this.beat += st;
+      if (kind === 1) { this.tone(mtof(P[[0, 2, 3, 2, 1, 2, 3, 2][k]]), at, { d: 1.5, v: 0.05 * v, type: 'triangle', cut: 2200, bus: this.music, echo: 0.3 }); if (k === 4 && Math.random() < 0.5) this.tone(mtof(P[3] + [12, 16, 19][n % 3]), at, { d: 1.7, v: 0.028 * v, a: 0.1, bus: this.music, echo: 0.6 }); continue; }
+      if (k === 0 || k === 3 || k === 6) this.tone(k ? 92 : 74, at, { d: 0.2, v: 0.17 * v, type: 'triangle', to: 46, bus: this.music }); this.tone(5200, at, { d: k % 4 === 2 ? 0.16 : 0.04, v: 0.012 * v, type: 'square', bus: this.music });
+      if (k === 2 || k === 6) for (const m of P.slice(1)) this.tone(mtof(m), at, { d: 0.13, v: 0.03 * v, type: 'sawtooth', cut: 1500, bus: this.music });
+      const M = [74, 76, 78, 81, 83, 86], h = ((n * 7 + Math.floor(n / 32) * 5) % 11) % 6; if (k !== 1 && k !== 5 && (n % 32 < 26)) this.tone(mtof(M[(h + bar) % 6]), at, { d: 0.2, v: 0.04 * v, type: 'sawtooth', cut: 2100, bus: this.music, echo: 0.2 });
     }
   }
   /** Liga, ajusta ou desliga o som do rádio. */
@@ -102,7 +128,7 @@ class AudioEngine {
     set('wind', (0.035 + 0.075 * m.wind * (1 - m.alive * 0.5)) * (0.4 + near * 0.6) * q, 260 + 340 * m.wind); set('storm', Math.min(0.42, m.storm * 0.34) * near * q, 500 + 700 * m.storm); set('water', Math.max(0, m.water - 0.25) * 0.045 * near * q); set('leaves', m.alive * 0.018 * m.wind * near * q);
     set('fall', m.fall * 0.2 * near * q); this.hum?.gain.setTargetAtTime(m.machines * 0.055 * q, t, 0.5);
     this.chirp -= dt; if (this.chirp <= 0 && !m.paused && near > 0.3) { this.chirp = 0.6 + Math.random() * 3.2; if (m.birds > 0.05 && m.night < 0.6 && Math.random() < 0.3 + m.birds) this.bird(t, m.birds * near); if (m.frogs > 0.05 && m.night > 0.4 && Math.random() < 0.7) this.frog(t, m.frogs * near); if (m.insects > 0.05 && m.night > 0.5) for (let i = 0; i < 5; i++) this.tone(4300 + Math.random() * 80, t + i * 0.055, { d: 0.035, v: 0.009 * near, bus: this.amb }); }
-    if (t > this.next - 0.6) this.compose(Math.max(this.next, t + 0.05));
+    if (m.feast > 0.06 && !m.paused) { this.band(t, m.feast * 0.9, m.band); this.next = Math.max(this.next, t + 1.2); } else if (t > this.next - 0.6) this.compose(Math.max(this.next, t + 0.05));
   }
   private frog(t: number, v: number) { const b = 150 + Math.random() * 120, n = 1 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 5; k++) this.tone(b * (1 + k * 0.05), t + i * 0.34 + k * 0.026, { d: 0.05, v: 0.03 * (0.4 + v), type: 'sawtooth', cut: 900, bus: this.amb }); }
   private bird(t: number, v: number) { const b = 2300 + Math.random() * 1500, n = 2 + Math.floor(Math.random() * 4); for (let i = 0; i < n; i++) this.tone(b * (1 + Math.random() * 0.2), t + i * (0.09 + Math.random() * 0.07), { d: 0.09, v: 0.024 * (0.4 + v), to: b * (0.75 + Math.random() * 0.6), bus: this.amb, echo: 0.25 }); }

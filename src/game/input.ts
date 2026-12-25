@@ -16,7 +16,7 @@ export class Input {
   }
   dispose() { clearTimeout(this.long); for (const f of this.off) f(); }
   private get upx() { return this.g.world.rig.unitsPerPx(this.el.clientHeight); }
-  private free() { return !this.g.intro && !(this.g.ending && !this.g.ending.closed) && !this.g.sim.s.scene; }
+  private free() { return !this.g.intro && !(this.g.ending && !this.g.ending.closed) && !this.g.sim.s.scene && !this.g.sim.s.vaultAt; }
 
   private down(e: PointerEvent) {
     (document.activeElement as HTMLElement | null)?.blur?.(); if (!this.free()) return;
@@ -63,8 +63,8 @@ export class Input {
     const el = e.target as HTMLElement; if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) { if (e.code === 'Escape') el.blur(); return; } if (e.ctrlKey || e.metaKey) return;
     const g = this.g; if (g.intro || (g.ending && !g.ending.closed)) { if (['Escape', 'Space', 'Enter'].includes(e.code)) { e.preventDefault(); if (g.intro) g.finishIntro(); } return; }
     this.keys.add(e.code); if (e.repeat) return;
-    const panels: Record<string, Panel> = { KeyB: 'build', KeyT: 'tech', KeyP: 'research', KeyJ: 'missions', KeyM: 'map', KeyI: 'inventory', KeyG: 'planet', KeyL: 'log', KeyO: 'work', KeyN: 'people', KeyV: 'health', KeyK: 'past', KeyU: 'orbit', KeyY: 'museum', Digit5: 'legends', Digit6: 'radio', Digit7: 'flag', F1: 'help' };
-    if (g.sim.s.scene) return;
+    const panels: Record<string, Panel> = { KeyB: 'build', KeyT: 'tech', KeyP: 'research', KeyJ: 'missions', KeyM: 'map', KeyI: 'inventory', KeyG: 'planet', KeyL: 'log', KeyO: 'work', KeyN: 'people', KeyV: 'health', KeyK: 'past', KeyU: 'orbit', KeyY: 'museum', Digit5: 'legends', Digit6: 'radio', Digit7: 'flag', Digit8: 'sky', Digit9: 'trade', Digit0: 'moon', F1: 'help' };
+    if (g.sim.s.scene) return; if (g.sim.s.vaultAt) { if (e.code === 'Escape') g.escape(); return; }
     if (panels[e.code]) { e.preventDefault(); return g.toggle(panels[e.code]); }
     switch (e.code) {
       case 'Escape': return g.escape(); case 'Space': e.preventDefault(); return g.togglePause(); case 'Digit1': return g.setSpeed(1); case 'Digit2': return g.setSpeed(2); case 'Digit3': return g.setSpeed(3); case 'Digit4': return g.toggleAuto();
@@ -74,7 +74,7 @@ export class Input {
     }
   }
   update(dt: number) {
-    const k = this.keys, rig = this.g.world.rig, sp = (14 + rig.dist * 0.75) * dt * settings.pan, x = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0), y = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+    const k = this.keys, rig = this.g.world.rig, sp = (rig.body ? 8 + rig.bodyDist * 0.35 : 14 + rig.dist * 0.75) * dt * settings.pan, x = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0), y = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
     if (x || y) { this.g.unfollow(); rig.pan(x * sp, y * sp); } if (k.has('KeyQ')) rig.rotate(1.5 * dt); if (k.has('KeyE')) rig.rotate(-1.5 * dt);
     if (k.has('Equal') || k.has('NumpadAdd')) rig.zoom(1 - 1.3 * dt); if (k.has('Minus') || k.has('NumpadSubtract')) rig.zoom(1 + 1.3 * dt);
   }

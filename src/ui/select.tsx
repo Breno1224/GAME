@@ -28,6 +28,7 @@ import { FlagP } from './flag';
 import { LookP, MuseumP } from './museum';
 import { ages } from '../sim/systems/aging';
 import { CARGO } from '../data/orbit';
+import { RelayP } from './trade';
 import { iceLock } from '../sim/systems/ice';
 import { isDecor } from '../sim/systems/decor';
 
@@ -37,7 +38,7 @@ const E = <K extends string>(b: Partial<Record<K, number>>) => Object.entries(b)
 export function Selection() {
   const g = game, S = g.sim; if (g.mode || S.s.scene) return null;
   const b = S.b(g.building ?? undefined); if (b) return <Side><BuildingP b={b} /></Side>;
-  if (g.multi.length) return <Side><Multi /></Side>; if (g.nodes.length) return <Side><Nodes /></Side>; if (g.poi) return <Side><Poi id={g.poi} /></Side>; if (g.thing && g.thingDir(g.thing)) return <Side><ThingP t={g.thing} /></Side>;
+  if (g.multi.length) return <Side><Multi /></Side>; if (g.nodes.length) return <Side><Nodes /></Side>; if (g.poi) return <Side><Poi id={g.poi} /></Side>; if (g.thing && (g.thing.k === 'moon' || g.thing.k === 'comet' || g.thingDir(g.thing))) return <Side><ThingP t={g.thing} /></Side>;
   if (g.colonists.size) return <Side><Crew ids={[...g.colonists]} /></Side>; return null;
 }
 const close = () => { game.clearSel(); game.colonists.clear(); game.ui(); };
@@ -99,7 +100,7 @@ function BuildingP({ b }: { b: Building }) {
       <div class="kv"><span>Estrutura</span><Bar v={b.hp / 100} c={hue(b.hp / 100)} label="Estrutura" /><em>{num(b.hp)}%</em>{d.storeKJ && net ? <><span>Carga da rede</span><Bar v={net.stored / Math.max(1, net.cap)} c="#ffd166" label="Carga" /><em>{num(net.stored)} kJ</em></> : null}</div>
       {(d.use || d.gen) && <div class="stats">{d.gen ? <span><Ic n="bolt" s={15} />Gera <b>{num(gen, 1)} kW</b></span> : <span><Ic n="bolt" s={15} />Consome <b>{num(use, 1)} kW</b><small>máx. {num((d.use ?? 0) * levelPower(b.level), 1)}</small></span>}{net ? <span>Rede <b>{num(net.supply)} / {num(net.demand)} kW</b></span> : <span class="bad">Fora da rede</span>}</div>}
       {d.fuel && <p class="line"><span>Combustível</span><IO bag={b.in} /></p>}
-      {d.beds && <HomeP b={b} />}{b.type === 'medlab' && <MedP b={b} />}{b.type === 'harbor' && <HarborP b={b} />}{b.type === 'robotBay' && <BayP />}{isDecor(b.type) && <DecorP />}{b.type === 'launchPad' && <PadP />}{b.type === 'museum' && <MuseumP />}{isTurbine(b.type) && <WindP b={b} />}{(b.type === 'hydro' || b.type === 'waterWheel') && <WaterP b={b} />}{b.type === 'hive' && <HiveP b={b} />}{b.type === 'balloonPad' && <FieldP b={b} />}{b.type === 'cableStation' && <StationP b={b} />}{b.type === 'antenna' && <AntennaP />}{b.type === 'banner' && <FlagP />}
+      {d.beds && <HomeP b={b} />}{b.type === 'medlab' && <MedP b={b} />}{b.type === 'harbor' && <HarborP b={b} />}{b.type === 'robotBay' && <BayP />}{isDecor(b.type) && <DecorP />}{b.type === 'launchPad' && <PadP />}{b.type === 'museum' && <MuseumP />}{isTurbine(b.type) && <WindP b={b} />}{(b.type === 'hydro' || b.type === 'waterWheel') && <WaterP b={b} />}{b.type === 'hive' && <HiveP b={b} />}{b.type === 'balloonPad' && <FieldP b={b} />}{b.type === 'cableStation' && <StationP b={b} />}{b.type === 'antenna' && <AntennaP />}{b.type === 'banner' && <FlagP />}{b.type === 'relay' && <RelayP />}{b.type === 'observatory' && <div class="row"><Btn small kind="main" icon="telescope" onClick={() => game.toggle('sky')}>Olhar o céu</Btn></div>}
       {b.type === 'planetCore' && <CoreP />}
       {recs.length > 0 && b.type !== 'planetCore' && <><h4>{b.type === 'medlab' ? 'Vacinas' : recs.length > 1 ? 'Produção' : 'Processo'}</h4><div class="recipes">{recs.map((r) => <RecipeRow key={r.id} b={b} r={r} />)}{locked.map((r) => <div key={r.id} class="recipe lock"><b>{r.name}</b><em><Ic n="lock" s={12} />{r.tech ? TECHS[r.tech].name : ''}</em></div>)}</div>
         {rc && b.type !== 'field' && <div class="kv"><span>Ciclo</span><Bar v={b.busy ? b.cycle : 0} c="#6ff0d8" label="Ciclo" /><em>{num(b.run * 100)}%</em></div>}

@@ -10,7 +10,7 @@ import type { Effects } from './fx/effects';
 import { face, stand } from './geo';
 import { modelMaterial, type ModelMat } from './models/material';
 import { flagDecal, flagMesh } from './flag';
-import { junkKit, moduleKit, PAD, rocketKit, satKit } from './models/space';
+import { junkKit, moduleKit, PAD, rocketKit, satKit, wide } from './models/space';
 import { Kit, PAL } from './models/kit';
 import { U } from './shared';
 
@@ -51,7 +51,7 @@ export class OrbitView {
     if (!r || !at) { if (this.rocket) { this.group.remove(this.rocket.o); this.rocket.site.dispose(); this.rocket = null; } return; }
     if (this.rocket?.cargo !== r.cargo) {
       if (this.rocket) this.group.remove(this.rocket.o); const o = new THREE.Group(), kit = rocketKit(r.cargo), mesh = new THREE.Mesh(this.g('rk-' + r.cargo, () => kit), this.mat), site = modelMaterial({ site: true }), flame = glowCone(6.2, 0.16, 0.7, '#ffa94f');
-      mesh.castShadow = mesh.receiveShadow = true; site.u.uH.value = kit.height; flame.position.y = 0.1; flame.renderOrder = 7; const flag = flagDecal(CARGO[r.cargo].kind === 'module' ? 0.79 : 0.775, 0.86); flag.position.y = 1.42; o.add(mesh, flame, flag); o.userData.flag = flag; this.group.add(o); this.rocket = { o, mesh, site, flame, cargo: r.cargo, t: 0, go: r.phase === 'fly' ? this.sim.s.time - r.t : 0 };
+      mesh.castShadow = mesh.receiveShadow = true; site.u.uH.value = kit.height; flame.position.y = 0.1; flame.renderOrder = 7; const flag = flagDecal(wide(r.cargo) ? 0.79 : 0.775, 0.86); flag.position.y = 1.42; o.add(mesh, flame, flag); o.userData.flag = flag; this.group.add(o); this.rocket = { o, mesh, site, flame, cargo: r.cargo, t: 0, go: r.phase === 'fly' ? this.sim.s.time - r.t : 0 };
     }
     const v = this.rocket!, P = this.sim.planet; v.t += dt; stand(v.o, P, at, pad?.rot ?? 0, 1.18 * PAD); v.o.scale.setScalar(0.9);
     const build = r.phase === 'build'; v.mesh.material = build ? v.site : this.mat; (v.o.userData.flag as THREE.Mesh).visible = !build; if (build) v.site.u.uBuild.value += (Math.max(pad?.up?.progress ?? 0, Object.keys(pad?.up?.got ?? {}).length ? 0.05 : 0) - v.site.u.uBuild.value) * Math.min(1, dt * 5);
@@ -84,11 +84,12 @@ export class OrbitView {
     if (lost) { this.fx.pt.emit({ p: at, c: '#ffb35c', n: 90, j: 9, size: 0.7, grow: 1.5, life: 1.3 }); this.fx.pt.emit({ p: at, c: '#5a4a42', add: 0, a: 0.6, n: 40, j: 5, size: 1.1, grow: 2.6, life: 2.6 }); this.chunks(at, 9); this.fx.onFlash(0.35, '#ffd0a0'); return; }
     this.fx.pt.emit({ p: at, c: '#dff4ff', n: 30, j: 4, size: 0.3, life: 0.9 });
     // Duas metades da coifa se abrem e o estágio vazio cai queimando.
-    const w = c.kind === 'module' ? 1 : 0.72;
+    const w = wide(cargo) ? 1 : 0.72;
     for (const s of [-1, 1]) { const o = this.mesh(`coifa${w}${s}`, () => { const k = new Kit(); const g = new THREE.LatheGeometry([[w, 0], [w, 1.1], [w * 0.9, 1.6], [w * 0.62, 2.15], [w * 0.28, 2.55], [0, 2.7]].map(([x, y]) => new THREE.Vector2(x, y)), 10, s > 0 ? 0 : Math.PI, Math.PI); const b = g.clone().scale(-0.96, 0.98, 0.96); k.add(g, { c: '#f6f4ee' }); k.add(b, { c: '#c9b9a0' }); return k; }); o.position.copy(at).addScaledVector(F, 3); o.quaternion.copy(v.o.quaternion); A.set(s, 0.25, 0).applyQuaternion(v.o.quaternion); this.group.add(o); this.bits.push({ o, v: A.clone().multiplyScalar(2.6), w: A.clone().cross(F).multiplyScalar(1.5), t: 0, life: 6, burn: false }); }
     const st = this.mesh('estagio', () => { const k = new Kit(); k.cyl(0.72, 0.78, 2.7, 16, { c: '#eef0ec' }); k.cyl(0.79, 0.8, 0.28, 16, { c: PAL.dark }); k.cyl(0.6, 0.6, 0.1, 16, { y: 2.7, c: PAL.darker }); return k; }); st.position.copy(at); st.quaternion.copy(v.o.quaternion); this.group.add(st); this.bits.push({ o: st, v: up.clone().multiplyScalar(-3.4), w: new THREE.Vector3(0.6, 0.3, 0.5), t: 0, life: 9, burn: true });
     if (c.kind === 'sat') { const s = this.sim.s.orbit.sats[this.sim.s.orbit.sats.length - 1]; if (s) { const f = this.flier('s' + s.id, s.id, s.k, () => satKit(s.k)); f.born = 0; } }
-    else { const o = new THREE.Group(); o.add(this.mesh(c.kind === 'module' ? 'md-' + cargo : 'boat', () => (c.kind === 'module' ? moduleKit(cargo) : boatKit()))); this.group.add(o); this.ship = { o, from: d, t: 0, cargo }; }
+    // Sonda e naves da lua seguem viagem em outro desenho (heavensView).
+    else if (c.kind !== 'moon' && c.kind !== 'probe') { const o = new THREE.Group(); o.add(this.mesh(c.kind === 'module' ? 'md-' + cargo : 'boat', () => (c.kind === 'module' ? moduleKit(cargo) : boatKit()))); this.group.add(o); this.ship = { o, from: d, t: 0, cargo }; }
   }
 
   // ------------------------------------------------------------ satélites, lixo e estação

@@ -23,7 +23,7 @@ describe('conteúdo', () => {
     for (const r of Object.values(RECIPES)) { Object.keys(r.in).forEach((x) => use.add(x)); Object.keys(r.out).forEach((x) => made.add(x)); }
     for (const t of Object.values(TECHS)) Object.keys(t.cost).forEach((x) => use.add(x));
     use.add('honey'); // vai direto para a mesa, sem receita: tests/nature.test.ts confere a colherada
-    for (const x of ['wood', 'stone', 'sand', 'soil', 'fiber', 'seeds', 'iron', 'copper', 'aluminum', 'silicon', 'coal', 'crystal', 'rawWater']) made.add(x);
+    for (const x of ['wood', 'stone', 'sand', 'soil', 'fiber', 'seeds', 'iron', 'copper', 'aluminum', 'silicon', 'coal', 'crystal', 'rawWater', 'selenite', 'stardust']) made.add(x); // selenita vem da lua; poeira estelar, do cometa (tests/moon e tests/feasts)
     expect(RES_IDS.filter((r) => !use.has(r))).toEqual([]);
     expect(RES_IDS.filter((r) => !made.has(r))).toEqual([]);
   });

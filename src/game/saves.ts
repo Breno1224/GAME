@@ -2,10 +2,11 @@ import type { SaveData } from '../sim/save';
 import { serialize } from '../sim/save';
 import type { Sim } from '../sim/sim';
 import type { CampaignId } from '../data/campaigns/types';
+import { away } from '../sim/systems/orbit';
 import { restoration } from '../sim/systems/environment';
 
 const KEY = 'planet-reborn:';
-export interface SlotInfo { slot: string; campaign: CampaignId; at: number; day: number; mission: number; green: number; time: number }
+export interface SlotInfo { slot: string; campaign: CampaignId; at: number; day: number; mission: number; green: number; time: number; /** Para as outras partidas, que veem esta como uma colônia vizinha. */ pop?: number; ended?: boolean }
 const mem = new Map<string, string>();
 /** O navegador pode negar o armazenamento; nesse caso o jogo guarda em memória e avisa. */
 export const storage = {
@@ -16,7 +17,7 @@ export const storage = {
   keys(): string[] { const s = new Set(mem.keys()); try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; if (k.startsWith(KEY)) s.add(k.slice(KEY.length)); } } catch { this.ok = false; } return [...s]; },
 };
 export function saveGame(sim: Sim, slot: string): boolean {
-  const d = serialize(sim), info: SlotInfo = { slot, campaign: d.campaign, at: d.savedAt, day: sim.day, mission: Math.max(0, sim.s.mission), green: restoration(sim), time: sim.s.time };
+  const d = serialize(sim), info: SlotInfo = { slot, campaign: d.campaign, at: d.savedAt, day: sim.day, mission: Math.max(0, sim.s.mission), green: restoration(sim), time: sim.s.time, pop: sim.s.colonists.length + away(sim).length, ended: sim.s.ended };
   const key = `save:${d.campaign}:${slot}`; let ok = storage.set(key, JSON.stringify(d));
   // Sem espaço: abre mão das fotos antes de perder a partida.
   const ph = d.state.photos; if (!ok && ph?.length) for (const keep of [ph.length > 2 ? [ph[0], ph[ph.length - 1]] : [], []]) { storage.ok = true; if ((ok = storage.set(key, JSON.stringify({ ...d, state: { ...d.state, photos: keep } })))) break; }

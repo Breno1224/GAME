@@ -1,3 +1,4 @@
+import type { CampaignId } from './campaigns/types';
 import type { Bag, ResId } from './resources';
 import { DISEASES } from './diseases';
 import { ROBOT_COST } from './robots';
@@ -39,6 +40,7 @@ export type BId =
   | 'launchPad' | 'museum'
   | 'windBig' | 'waterWheel' | 'hydro' | 'hive' | 'balloonPad' | 'cableStation' | 'antenna'
   | 'harbor' | 'robotBay' | 'seismo' | 'brazier' | 'heatTower' | 'sunMirror'
+  | 'observatory' | 'relay' | 'moonLamp' | 'starGarden' | 'pergola' | 'teapot' | 'chime' | 'sauna'
   | 'path' | 'garden' | 'bench' | 'lamp' | 'banner' | 'statue' | 'fountain' | 'playground';
 
 export interface BDef {
@@ -79,6 +81,8 @@ export interface BDef {
   warm?: number;
   /** Só existe em planetas congelados. */
   ice?: boolean;
+  /** Gasta energia o tempo todo, mesmo sem receita. */
+  on?: boolean;
   /** Queima combustível mesmo sem a rede pedir energia. */
   always?: boolean;
   /** Pode ficar em água rasa, perto da margem. */
@@ -87,6 +91,8 @@ export interface BDef {
   pollen?: number;
   /** Precisa de água corrente por perto: margem de rio ou cachoeira. */
   water?: 'river' | 'fall';
+  /** Projeto que só outra colônia ensina, quando vira aliada. */
+  gift?: CampaignId;
   /** Barcos atracados no nível 1. */
   boats?: number;
 }
@@ -241,6 +247,10 @@ const list: BDef[] = [
     ] },
   { id: 'launchPad', name: 'Plataforma de lançamento', cat: 'avancadas', tech: 'rocketry', unique: true, maxLevel: 2, desc: 'Monta, abastece e lança foguetes: satélites, rebocadores e, no nível 2, os módulos da estação espacial.',
     cost: { plates: 24, bricks: 24, pipes: 10, electronics: 8 }, time: 50, radius: 4.2, height: 8.4, use: 9, hint: 'A água vira combustível com a energia da rede.' },
+  { id: 'observatory', name: 'Observatório', cat: 'avancadas', tech: 'astronomy', unique: true, maxLevel: 1, desc: 'A cúpula se abre quando escurece. Procure as constelações antigas, dê nome às estrelas, à lua e ao cometa, e descubra quais pontos de luz são gente.',
+    cost: { bricks: 16, glass: 12, electronics: 6, parts: 6 }, time: 40, radius: 3, height: 5.6, use: 3, decor: 3, hint: 'Cada constelação encontrada acelera a pesquisa em 3%.' },
+  { id: 'relay', name: 'Antena interplanetária', cat: 'avancadas', tech: 'deepradio', unique: true, maxLevel: 1, desc: 'Fala com as outras três colônias. Compre o que falta, venda o que sobra e atenda pedidos de ajuda. O cargueiro pousa aqui ao lado.',
+    cost: { plates: 18, copper: 14, electronics: 8, parts: 6 }, time: 40, radius: 3, height: 7.6, use: 6, on: true, hint: 'Sozinha, ela acha cada colônia em alguns minutos. Pelo Observatório é mais rápido.' },
   { id: 'planetCore', name: 'Núcleo planetário de restauração', cat: 'avancadas', tech: 'planetCore', unique: true, maxLevel: 1, desc: 'Sincroniza todos os sistemas do planeta. Ligado cedo demais, mata. Ligado na hora certa, acorda um mundo.',
     cost: { alloy: 28, core: 3, magnet: 12, electronics: 20, glass: 16, polymer: 14 }, time: 100, radius: 5.6, height: 11, use: 60, heal: 60,
     recipes: [R('pc', 'Sincronizar o planeta', 90, {}, {}, { env: {} })] },
@@ -303,6 +313,18 @@ const list: BDef[] = [
     cost: { bricks: 12, pipes: 4, glass: 2, water: 10 }, time: 18, radius: 2.1, height: 2.6, use: 0.6, decor: 10, maxLevel: 1 },
   { id: 'playground', name: 'Parquinho', cat: 'decoracao', desc: 'Balanço, escorregador e uma caixa de areia. A areia é o que mais tem.',
     cost: { planks: 10, parts: 3, sand: 6 }, time: 16, radius: 2.3, height: 2.6, decor: 8, maxLevel: 1, hint: 'As crianças vêm brincar aqui.' },
+  { id: 'moonLamp', name: 'Lanterna lunar', cat: 'decoracao', tech: 'lunar', desc: 'Um cristal de selenita num pedestal. Bebe luz de dia e brilha a noite inteira, sem gastar energia.',
+    cost: { selenite: 2, stone: 4 }, time: 8, radius: 0.8, height: 2.4, decor: 7, maxLevel: 1 },
+  { id: 'starGarden', name: 'Jardim das estrelas', cat: 'decoracao', tech: 'astronomy', desc: 'Flores regadas com poeira de cometa. Acendem quando escurece, e ninguém sabe explicar por quê.',
+    cost: { stardust: 2, seeds: 6, stone: 6 }, time: 14, radius: 1.8, height: 1.4, decor: 12, maxLevel: 1 },
+  { id: 'pergola', name: 'Pérgola da Jacira', cat: 'decoracao', gift: 'eden', desc: 'Projeto de EDEN-01: madeira, trepadeira e sombra. O manual tem uma folha só: "ponha uma mesa embaixo".',
+    cost: { planks: 14, seeds: 6, fiber: 6 }, time: 16, radius: 2.1, height: 3, decor: 12, maxLevel: 1 },
+  { id: 'teapot', name: 'Tanque-cafeteira', cat: 'decoracao', gift: 'nexus', desc: 'Projeto de NEXUS-07: um tanque de guerra que agora só dispara café. O canhão é o bico.',
+    cost: { plates: 10, parts: 6, water: 10 }, time: 18, radius: 2, height: 2.6, decor: 12, maxLevel: 1 },
+  { id: 'chime', name: 'Cristais que cantam', cat: 'decoracao', gift: 'helios', desc: 'Projeto de HELIOS-09: lâminas de cristal que o vento toca. Desafinam ao meio-dia e se acertam à tarde.',
+    cost: { crystal: 3, glass: 6, pipes: 2 }, time: 16, radius: 1.5, height: 3.6, decor: 12, maxLevel: 1 },
+  { id: 'sauna', name: 'Sauna da Vó Runa', cat: 'decoracao', gift: 'boreas', desc: 'Projeto de BOREAS-12: pedra quente, banco de madeira e uma placa: "deixe as botas e os problemas aqui fora".',
+    cost: { planks: 16, stone: 10, coal: 6 }, time: 18, radius: 2, height: 3, decor: 12, maxLevel: 1 },
 ];
 
 export const BUILDINGS = Object.fromEntries(list.map((b) => [b.id, b])) as Record<BId, BDef>;

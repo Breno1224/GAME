@@ -77,15 +77,17 @@ export const exhibitKit = (i: number): Kit => {
 export const exhibitAt = (i: number): [number, number, number, number] => { const a = 0.95 + (i % 2 ? 1 : 0) * (2 * PI - 1.9) + (i % 2 ? -1 : 1) * Math.floor(i / 2) * 0.42, r = 2.66; return [Math.sin(a) * r, 0.29, Math.cos(a) * r, a]; };
 
 /** Foguete em pé, com a base em y = 0. Módulos da estação vão em uma coifa mais larga. */
+/** Módulos da estação e peças da lua viajam na coifa larga. */
+export const wide = (id: CargoId) => CARGO[id].kind === 'module' || CARGO[id].kind === 'moon';
 export function rocketKit(id: CargoId): Kit {
-  const k = K(), c = CARGO[id], w = c.kind === 'module' ? 1 : 0.72, H = c.kind === 'module' ? 5 : 4.3;
+  const k = K(), c = CARGO[id], big = wide(id), w = big ? 1 : 0.72, H = big ? 5 : 4.3;
   for (const a of [0, 2.09, 4.19]) nozzle(k, 0.26, { x: Math.sin(a) * 0.36, z: Math.cos(a) * 0.36, y: -0.12 });
   k.cyl(0.72, 0.78, H * 0.62, 18, { y: 0.35, c: '#eef0ec', rough: 0.45, metal: 0.15 }); k.cyl(0.73, 0.73, 0.34, 18, { y: 0.35 + H * 0.2, c: c.color, rough: 0.5 }); k.cyl(0.735, 0.735, 0.1, 18, { y: 0.35 + H * 0.31, c: P.dark }); k.cyl(0.79, 0.8, 0.28, 18, { y: 0.32, c: P.dark, metal: 0.4 });
   k.cyl(0.74, 0.74, 0.22, 18, { y: 0.35 + H * 0.6, c: P.dark, metal: 0.4 }); if (w > 0.8) k.cyl(w, 0.74, 0.4, 18, { y: 0.35 + H * 0.64, c: c.color }); const y = 0.35 + H * (w > 0.8 ? 0.72 : 0.65);
   k.lathe([[w, 0], [w, 1.1], [w * 0.9, 1.6], [w * 0.62, 2.15], [w * 0.28, 2.55], [0, 2.7]], 18, { y, c: '#f6f4ee', rough: 0.4 }); k.torus(w + 0.005, 0.035, { y: y + 0.12, c: c.color, glow: 0.35, seg: 28 }); k.cyl(0.02, 0.03, 0.5, 5, { y: y + 2.65, c: P.steel, metal: 0.7 });
   for (let i = 0; i < 3; i++) { const a = i * 2.09 + 1.05; k.at(0, 0, 0, a, () => k.plate([[0, 0], [0.72, -0.15], [0.72, 0.35], [0, 1.25]], 0.07, { x: 0.74, y: 0.3, z: -0.035, c: c.color, rough: 0.5 })); }
-  if (c.kind === 'module' || id === 'sentinel') for (const s of [-1, 1]) { k.cyl(0.32, 0.34, 2.7, 14, { x: s * 1.06, y: 0.35, c: '#e6e3da', rough: 0.45 }); k.cone(0.32, 0.65, 14, { x: s * 1.06, y: 3.05, c: c.color }); nozzle(k, 0.24, { x: s * 1.06, y: 0 }); }
-  if (id === 'ferry') { k.ring(3, w * 0.98, () => k.cyl(0.17, 0.17, 0.08, 12, { y: y + 0.85, rx: PI / 2, c: '#ffe2b0', glow: 0.85, rough: 0.1 }), 0.3); k.box(0.42, 0.75, 0.08, { y: y - 0.05, z: w * 0.96, c: P.dark }); }
+  if (big || id === 'sentinel') for (const s of [-1, 1]) { k.cyl(0.32, 0.34, 2.7, 14, { x: s * 1.06, y: 0.35, c: '#e6e3da', rough: 0.45 }); k.cone(0.32, 0.65, 14, { x: s * 1.06, y: 3.05, c: c.color }); nozzle(k, 0.24, { x: s * 1.06, y: 0 }); }
+  if (id === 'ferry' || id === 'lander') { k.ring(3, w * 0.98, () => k.cyl(0.17, 0.17, 0.08, 12, { y: y + 0.85, rx: PI / 2, c: '#ffe2b0', glow: 0.85, rough: 0.1 }), 0.3); k.box(0.42, 0.75, 0.08, { y: y - 0.05, z: w * 0.96, c: P.dark }); }
   return k;
 }
 /** Satélites: o lado de baixo (-y) olha para o planeta. */

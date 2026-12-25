@@ -14,7 +14,7 @@ import { towersTo } from '../sim/systems/power';
 import { antenna, isNight, story, whyNoRadio } from '../sim/systems/radio';
 import { bagKg, bagN } from '../sim/systems/jobs';
 import { levelSpeed } from '../data/buildings';
-import { Bar, Btn, Empty, cx } from './kit';
+import { Bar, Btn, Empty, cx, useStable } from './kit';
 import { Cost, Ic, Portrait } from './icons';
 import { num, span } from './text';
 import { hue } from './hud';
@@ -67,8 +67,8 @@ export function balloonText(b: Balloon): string {
   }
 }
 function BalloonCtl({ b }: { b: Balloon }) {
-  const S = game.sim, hub = S.b(b.hub); if (!hub) return null; const crew = crewOf(S, b), up = flying(b), no = whyNoFlight(S, b), seats = seatsOf(hub), kg = bagKg(b.hold); game.crewN = Math.max(1, Math.min(seats, game.crewN));
-  const O = ({ on, icon, t, act, off }: { on: boolean; icon: string; t: string; act: () => void; off?: boolean }) => <button type="button" class={cx(on && 'on')} aria-pressed={on} aria-disabled={off} onClick={() => { if (off) game.note(no ?? 'Já está no campo'); else act(); }}><Ic n={icon} s={20} />{t}</button>;
+  const O = useStable(({ on, icon, t, act, off }: { on: boolean; icon: string; t: string; act: () => void; off?: boolean }) => <button type="button" class={cx(on && 'on')} aria-pressed={on} aria-disabled={off} onClick={() => { if (off) game.note(no ?? 'Já está no campo'); else act(); }}><Ic n={icon} s={20} />{t}</button>);
+  const S = game.sim, hub = S.b(b.hub), no = whyNoFlight(S, b); if (!hub) return null; const crew = crewOf(S, b), up = flying(b), seats = seatsOf(hub), kg = bagKg(b.hold); game.crewN = Math.max(1, Math.min(seats, game.crewN));
   return <><div class="kv"><span>Lenha no tanque</span><Bar v={b.fuel / 100} c={hue(b.fuel / 80)} label="Lenha" /><em>{span(airLeft(b))}</em></div>
     <h4>Ordem de voo</h4><div class="roles four"><O on={up && b.goal === 'tour'} icon="eye" t="Passear" off={!!no} act={() => game.sail(b.id, 'tour')} /><O on={up && b.goal === 'look'} icon="target" t="Olhar um lugar" off={!!no} act={() => game.startFlight(b.id, 'look')} /><O on={up && b.goal === 'land'} icon="down" t="Pousar e coletar" off={!!no} act={() => game.startFlight(b.id, 'land')} /><O on={up && b.goal === 'home'} icon="home" t={b.phase === 'board' ? 'Cancelar' : 'Voltar'} off={b.phase === 'dock'} act={() => game.sail(b.id, 'home')} /></div>
     {no && b.phase === 'dock' && <p class="why warn">{no}</p>}{!up && b.phase === 'dock' && seats > 1 && <div class="line"><span>Pessoas por voo</span><Stepper v={game.crewN} max={seats} set={(n) => { game.crewN = Math.max(1, n); }} /></div>}

@@ -1,9 +1,10 @@
 import type { CampaignId } from './campaigns/types';
 import type { MultKey } from './techs';
 
-export type SetId = 'ruins' | 'isles' | 'fire' | 'sea' | 'kids' | 'orbit' | 'ours' | 'myth';
+export type SetId = 'ruins' | 'isles' | 'fire' | 'sea' | 'kids' | 'orbit' | 'ours' | 'myth' | 'heaven' | 'deep' | 'vault' | 'worlds';
 /** Desenho da peça no museu. */
-export type RelicArt = 'boots' | 'jar' | 'lamp' | 'paper' | 'disc' | 'eye' | 'model' | 'medal' | 'cup' | 'radio' | 'cards' | 'key' | 'plant' | 'bubble' | 'ticket' | 'drawing' | 'tape' | 'lever' | 'coil' | 'toy' | 'pot' | 'net' | 'book' | 'wheel' | 'bench' | 'stone' | 'glass' | 'bottle' | 'compass' | 'shell' | 'marble' | 'button' | 'feather' | 'glove' | 'camera' | 'flask' | 'plate' | 'cloth' | 'wheat' | 'shoe' | 'flower' | 'pin' | 'helmet';
+export type RelicArt = 'boots' | 'jar' | 'lamp' | 'paper' | 'disc' | 'eye' | 'model' | 'medal' | 'cup' | 'radio' | 'cards' | 'key' | 'plant' | 'bubble' | 'ticket' | 'drawing' | 'tape' | 'lever' | 'coil' | 'toy' | 'pot' | 'net' | 'book' | 'wheel' | 'bench' | 'stone' | 'glass' | 'bottle' | 'compass' | 'shell' | 'marble' | 'button' | 'feather' | 'glove' | 'camera' | 'flask' | 'plate' | 'cloth' | 'wheat' | 'shoe' | 'flower' | 'pin' | 'helmet'
+  | 'moonrock' | 'comet' | 'chart' | 'bell' | 'clock' | 'die' | 'prism' | 'flute' | 'lens' | 'scarf';
 export interface SetDef { id: SetId; name: string; icon: string; color: string; from: string; bonus: { k: MultKey; v: number; text: string } }
 
 /** Coleções. Completar uma, com o museu aberto, dá o bônus para sempre. */
@@ -16,6 +17,10 @@ export const SETS: SetDef[] = [
   { id: 'orbit', name: 'O que ficou lá em cima', icon: 'rocket', color: '#b79bff', from: 'Recolha lixo espacial com o rebocador', bonus: { k: 'rocket', v: 0.75, text: 'Foguetes 25% mais baratos' } },
   { id: 'ours', name: 'Nossa história', icon: 'flag', color: '#7cc95a', from: 'Momentos marcantes da colônia', bonus: { k: 'build', v: 1.15, text: 'Obras 15% mais rápidas' } },
   { id: 'myth', name: 'Lendas e vozes', icon: 'legend', color: '#8dffd6', from: 'Encontre os animais lendários e ouça o rádio à noite', bonus: { k: 'regen', v: 1.2, text: 'A natureza se regenera 20% mais rápido' } },
+  { id: 'heaven', name: 'Lua, cometa e estrelas', icon: 'moon', color: '#cfe0ff', from: 'Vá à lua, alcance o cometa e complete a carta do céu', bonus: { k: 'research', v: 1.15, text: 'Pesquisas mais 15% rápidas' } },
+  { id: 'deep', name: 'A cidade do fundo', icon: 'sub', color: '#4fc3d9', from: 'Mergulhe com o submarino', bonus: { k: 'carry', v: 1.2, text: 'Cada pessoa carrega 20% mais' } },
+  { id: 'vault', name: 'Salas seladas', icon: 'lock', color: '#d9b36a', from: 'Resolva os enigmas das portas antigas', bonus: { k: 'speed', v: 1.12, text: 'Máquinas 12% mais rápidas' } },
+  { id: 'worlds', name: 'Cartas de longe', icon: 'dish', color: '#ff9d8a', from: 'Vire aliada das outras colônias', bonus: { k: 'build', v: 1.1, text: 'Obras mais 10% rápidas' } },
 ];
 export const SET = Object.fromEntries(SETS.map((s) => [s.id, s])) as Record<SetId, SetDef>;
 
@@ -25,7 +30,7 @@ export interface RelicDef {
   text: string;
   /** Local que guarda a peça, ou número da ilha. */
   poi?: string; isle?: number;
-  only?: CampaignId;
+  only?: CampaignId; not?: CampaignId;
   /** Como conseguir, para as que não vêm de um local do mapa. */
   how?: string;
 }
@@ -109,6 +114,28 @@ export const RELICS: RelicDef[] = [
   { id: 'l_whale', set: 'myth', name: 'Craca com estrela', art: 'shell', c: '#6fd6ff', text: 'Desprendeu-se da Velha Maré durante o encontro. Quem encosta o ouvido escuta um trecho do canto, sempre um diferente.', how: 'Vá ao encontro da lendária do mar.' },
   { id: 'l_bird', set: 'myth', name: 'Pena de Arrebol', art: 'feather', c: '#ff9d6b', text: 'Muda de cor com a hora. A equipe parou de usar relógio perto desta vitrine.', how: 'Vá ao encontro da lendária do céu.' },
   { id: 'l_radio', set: 'myth', name: 'Fita da última transmissão', art: 'tape', c: '#ffd57a', text: 'A gravação completa, do primeiro "boa noite" ao último. Na etiqueta, escrita à mão: "Para quem vier depois".', how: 'Ouça a história do rádio até o fim.' },
+  // Lua, cometa e estrelas
+  { id: 'y_moon', set: 'heaven', name: 'Primeira pedra da lua', art: 'moonrock', c: '#cfd6e2', text: 'Pequena, cinza e sem graça nenhuma. É a peça que mais recebe suspiros.', how: 'Leve alguém à lua.' },
+  { id: 'y_mark', set: 'heaven', name: 'Decalque da pedra riscada', art: 'paper', c: '#dfe8ff', text: 'Papel, carvão e um capacete no caminho. Ficou torto, como o original.', how: 'Visite a Pedra riscada, na lua.' },
+  { id: 'y_comet', set: 'heaven', name: 'Gelo que não derrete', art: 'comet', c: '#8ff0e0', text: 'Fica no freezer do museu por precaução. Tem quatro bilhões de anos e cheiro de fósforo riscado.', how: 'Alcance o cometa com uma sonda.' },
+  { id: 'y_chart', set: 'heaven', name: 'Carta do céu, completa', art: 'chart', c: '#ffd57a', text: 'As cinco figuras antigas e, a lápis, todas as que a colônia inventou depois. A legenda tem duas letras diferentes, com um século entre elas.', how: 'Encontre as cinco constelações antigas pelo Observatório.' },
+  // Fundo do mar
+  { id: 'd_bell', set: 'deep', name: 'Sino da Praça das Marés', art: 'bell', c: '#c9a06a', text: 'Tocou uma vez na superfície, para testar. Todo mundo parou o que estava fazendo. Foi decidido que uma vez por dia está bom.', how: 'Explore a Praça das Marés, na cidade afundada.' },
+  { id: 'd_book', set: 'deep', name: 'Livro da página marcada', art: 'book', c: '#7fd0ff', text: 'Um marcador de tricô na página 41. O museu mandou imprimir cópias, para quem quiser saber o final.', how: 'Explore a Biblioteca afundada.' },
+  { id: 'd_clock', set: 'deep', name: 'Relógio das seis e doze', art: 'clock', c: '#d9d2c2', text: 'Foi consertado, limpo e acertado. No dia seguinte marcava seis e doze de novo. Ninguém insistiu.', how: 'Explore a Estação Central afundada.' },
+  { id: 'd_shell', set: 'deep', name: 'Samambaia de cem anos', art: 'plant', c: '#5fe08a', text: 'Viveu um século numa bolha de ar do tamanho de uma casa. Na vitrine nova, já pediu mais espaço.', how: 'Explore o Jardim de Inverno afundado.' },
+  { id: 'd_lens', set: 'deep', name: 'Lente do barco de pesquisa', art: 'lens', c: '#8fe0ff', text: 'Ainda foca. O último ajuste foi feito para ver muito longe, não muito perto.', how: 'Explore o Barco de pesquisa.' },
+  { id: 'd_stone', set: 'deep', name: 'Chave da cidade', art: 'key', c: '#e8c35a', text: 'Estava pendurada do lado de fora do portão principal, com um cartão: "Entrem. Só não reparem na água."', how: 'Explore os quatro bairros da cidade afundada.' },
+  // Salas seladas
+  { id: 'v_disc', set: 'vault', name: 'Disco de porta', art: 'disc', c: '#d9b36a', text: 'Girava para um lado só. Quem fez esta porta não esperava que alguém quisesse sair.', how: 'Abra por inteiro a sala selada mais próxima da base.' },
+  { id: 'v_die', set: 'vault', name: 'Dado de seis símbolos', art: 'die', c: '#ece7dc', text: 'Sol, gota, folha, raio, lua e coração. As regras se perderam. As crianças já inventaram onze.', how: 'Abra por inteiro a segunda sala selada.' },
+  { id: 'v_prism', set: 'vault', name: 'Prisma do corredor', art: 'prism', c: '#bfe6ff', text: 'Às quatro da tarde, joga um arco-íris no teto do museu. Os horários de visita mudaram por causa dele.', how: 'Abra por inteiro a terceira sala selada.' },
+  { id: 'v_flute', set: 'vault', name: 'Flauta de pedra', art: 'flute', c: '#a9b8a0', text: 'Toca as cinco notas da porta e mais uma, que nenhuma porta usava. É a mais bonita.', how: 'Abra por inteiro a sala selada mais distante.' },
+  // Presentes das outras colônias
+  { id: 'w_eden', set: 'worlds', not: 'eden', name: 'Vaso embrulhado em jornal', art: 'pot', c: '#c0694a', text: 'O jornal é de EDEN-01 e traz a manchete "Choveu". A equipe não sabe se expõe o vaso ou o jornal. Expôs os dois.', how: 'Vire aliada de EDEN-01.' },
+  { id: 'w_nexus', set: 'worlds', not: 'nexus', name: 'Botão que não se deve apertar', art: 'button', c: '#b79bff', text: 'Alguém apertou. Toca uma valsa de onze segundos. O recado era para guardar a surpresa.', how: 'Vire aliada de NEXUS-07.' },
+  { id: 'w_helios', set: 'worlds', not: 'helios', name: 'Primeiro litro de ar', art: 'bottle', c: '#ffd57a', text: 'Garrafa lacrada, conteúdo invisível. O rótulo traz data, hora e a assinatura de todos que respiraram naquele dia.', how: 'Vire aliada de HELIOS-09.' },
+  { id: 'w_boreas', set: 'worlds', not: 'boreas', name: 'Cachecol comprido demais', art: 'scarf', c: '#8fe0ff', text: 'Dá sete voltas na vitrine e sobra ponta. Vó Runa avisou que está fazendo a continuação.', how: 'Vire aliada de BOREAS-12.' },
 ];
 export const RELIC = Object.fromEntries(RELICS.map((r) => [r.id, r])) as Record<string, RelicDef>;
 /** Chance por limpeza de água, por achado de criança e por pedaço de lixo espacial. */

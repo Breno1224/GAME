@@ -1,3 +1,4 @@
+import type { Who } from '../data/campaigns/types';
 import type { Sim } from '../sim/sim';
 import type { Building, BStatus, Colonist, Task } from '../sim/state';
 import { BUILDINGS, RECIPES, type EnvFx } from '../data/buildings';
@@ -17,6 +18,8 @@ import type { SeasonDef } from '../data/seasons';
 import { game } from '../game/game';
 
 export const num = (n: number, d = 0) => n.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+/** Nome de quem fala nos diálogos. */
+export const WHO: Record<Who, string> = { alex: 'Alex', maya: 'Maya', lia: 'Lia', teo: 'Téo', iris: 'ÍRIS', log: 'Gravação', jacira: 'Jacira', baltazar: 'Baltazar', sefa: 'Doutora Sefa', runa: 'Vó Runa' };
 export const clock = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 6) * 10).padStart(2, '0')}`;
 export const span = (s: number) => { s = Math.max(0, Math.round(s)); return s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min${s % 60 && s < 600 ? ` ${s % 60} s` : ''}` : `${s} s`; };
 export const bagText = (b?: Bag) => (Object.entries(b ?? {}) as [ResId, number][]).filter(([, n]) => n > 0).map(([r, n]) => `${num(n)} ${RESOURCES[r].name.toLowerCase()}`).join(', ');
@@ -30,7 +33,7 @@ export const STATUS: Record<BStatus, { t: string; c: 'ok' | 'idle' | 'warn' | 'b
 };
 const bn = (sim: Sim, id?: number) => { const b = sim.b(id); return b ? BUILDINGS[b.type].name : 'construção'; };
 export function taskText(sim: Sim, c: Colonist): string {
-  if (c.down > 0) return 'Inconsciente, em recuperação'; if (c.aboard !== undefined) return `No balão ${sim.s.balloons.find((b) => b.id === c.aboard)?.name ?? ''}`.trim(); if (c.via) return 'Viajando de teleférico'; const t = c.task; return t ? describe(sim, t, c) : 'À disposição';
+  if (c.down > 0) return 'Inconsciente, em recuperação'; if (c.aboard !== undefined && c.aboard === sim.s.sub?.id) return `No submarino ${sim.s.sub.name}`; if (c.aboard !== undefined) return `No balão ${sim.s.balloons.find((b) => b.id === c.aboard)?.name ?? ''}`.trim(); if (c.via) return 'Viajando de teleférico'; const t = c.task; return t ? describe(sim, t, c) : 'À disposição';
 }
 export function describe(sim: Sim, t: Task, c?: Colonist): string {
   switch (t.kind) {
@@ -43,6 +46,7 @@ export function describe(sim: Sim, t: Task, c?: Colonist): string {
     case 'explore': return `Explorando: ${sim.def.pois.find((p) => p.id === t.poi)?.name ?? 'local'}`; case 'plant': return 'Plantando uma muda'; case 'care': return c?.anim === 'rest' ? (c.sick ? 'Em repouso, recebendo cuidados' : 'Descansando, comendo e bebendo') : c?.sick ? 'Indo se tratar' : 'Indo descansar';
     case 'study': { const id = studyTarget(sim); return `Estudando: ${id ? DISEASE[id].name : 'amostras'}`; } case 'vaccine': return `Tomando vacina: ${DISEASE[t.poi!].name}`;
     case 'play': return { ball: 'Jogando bola', jump: 'Pulando', sit: 'Brincando no chão', wave: 'Acenando', crawl: 'Engatinhando' }[t.how as string] ?? 'Brincando'; case 'pickup': return t.phase === 2 ? 'Levando o que achou para casa' : 'Catando coisinhas'; case 'stroll': return 'Dando uma volta';
+    case 'party': return t.phase ? { dance: 'Dançando na festa', stories: 'Ouvindo histórias na fogueira', sparks: 'Vendo os fogos' }[sim.s.feast.on?.show ?? 'dance'] : 'Indo para a festa'; case 'dive': return 'Embarcando no submarino'; case 'enter': return 'Indo entrar na ruína';
     case 'fly': return 'Embarcando no balão'; case 'greet': return `Indo ao encontro de ${LEGEND[t.poi as LegendId]?.name ?? 'um animal lendário'}`; case 'charge': return 'Recarregando a bateria';
   }
 }
@@ -64,3 +68,6 @@ export function seasonFx(sim: Sim, d: SeasonDef): { text: string; good: boolean 
 }
 export const envVal = (k: keyof typeof IND, v: number) => `${num(v, IND[k].dec)}${IND[k].unit === '%' ? '%' : ' °C'}`;
 export const recipeOf = (b: Building) => (b.recipe ? RECIPES[b.recipe] : null);
+
+/** Nomes digitados pelo jogador entram nos rótulos como texto, nunca como HTML. */
+export const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);

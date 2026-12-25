@@ -22,6 +22,12 @@ import { Head, IO } from './select';
 import { SkyP } from './orbit';
 import { BalloonP, CableP, FallP } from './works';
 import { LegendP } from './legends';
+import { ShipP } from './trade';
+import { MoonP } from './moon';
+import { DeepP, SubP, SubYard } from './dive';
+import { VaultP } from './vault';
+import { CometInfo } from './sky';
+import { cometName } from '../sim/systems/heavens';
 
 const go = (t: Thing, dist: number) => { game.selectThing(t); const d = game.thingDir(t); if (d) game.focus(d, dist); };
 const Pic = ({ n, c }: { n: string; c?: string }) => <span class="npic" style={{ color: c }}><Ic n={n} s={34} /></span>;
@@ -33,6 +39,12 @@ export function ThingP({ t }: { t: Thing }) {
   if (t.k === 'legend') return <LegendP id={t.id} />;
   if (t.k === 'balloon') { const b = S.s.balloons.find((x) => x.id === t.id); return b ? <BalloonP b={b} /> : null; }
   if (t.k === 'cable') { const l = S.s.lines.find((x) => x.id === t.id); return l ? <CableP l={l} /> : null; }
+  if (t.k === 'ship') return <ShipP id={t.id} />;
+  if (t.k === 'moon') return <MoonP id={t.id} />;
+  if (t.k === 'sub') return <SubP />;
+  if (t.k === 'deep') return <DeepP id={t.id} />;
+  if (t.k === 'vault') return <VaultP id={t.id} />;
+  if (t.k === 'comet') return <><Head pic={<Pic n="comet" c="#c9e6ff" />} title={cometName(S)} sub="Gelo e poeira mais velhos que o planeta" /><CometInfo /></>;
   return t.k === 'fall' ? <FallP i={t.id} /> : t.k === 'isle' ? <IsleP i={t.id} /> : <VolcanoP i={t.id} />;
 }
 
@@ -76,7 +88,7 @@ function BoatP({ b }: { b: Boat }) {
 export function HarborP({ b }: { b: Building }) {
   const S = game.sim, l = S.s.boats.filter((x) => x.hub === b.id), max = boatsMax(b), n = b.dock ? islesFrom(S, b.dir) : 0, near = S.isles.filter((q) => harborFor(S, q.i)?.id === b.id);
   return <><h4>Barcos <em>{l.length} de {max}</em></h4>{l.map((x) => <div class="boat" key={x.id}><button type="button" onClick={() => go({ k: 'boat', id: x.id }, 34)}><b>{x.name}</b><small class={x.why && x.phase === 'dock' ? 'lim' : ''}>{boatText(x)}</small></button><BoatRoles b={x} /></div>)}{l.length < 3 && b.level < 3 && <p class="hints">Cada nível do porto traz mais um barco.</p>}
-    <h4>Ilhas deste mar <em>{near.length || n}</em></h4>{near.length ? <div class="list">{near.map((q) => <IsleRow key={q.i} i={q.i} />)}</div> : <p class="mut">{n ? 'O caminho até elas ainda está bloqueado.' : 'Este mar não tem ilhas. Os barcos podem pescar e limpar a água.'}</p>}</>;
+    <h4>Ilhas deste mar <em>{near.length || n}</em></h4>{near.length ? <div class="list">{near.map((q) => <IsleRow key={q.i} i={q.i} />)}</div> : <p class="mut">{n ? 'O caminho até elas ainda está bloqueado.' : 'Este mar não tem ilhas. Os barcos podem pescar e limpar a água.'}</p>}<SubYard b={b} /></>;
 }
 export function IsleRow({ i }: { i: number }) { const o = game.sim.s.isles[i]; return <button type="button" class="duo" onClick={() => go({ k: 'isle', id: i }, 70)}><Ic n={o.done ? 'flag' : 'eye'} s={20} /><span><b>{o.done ? ISLES[i].name : 'Ilha sem nome'}</b><small>{!o.done ? 'Nenhum barco chegou lá' : o.post === 2 ? `Posto: ${num(o.store)} de ${POST.max} ${RESOURCES[ISLES[i].res].name.toLowerCase()}` : o.post === 1 ? 'Material do posto a caminho' : 'Pode receber um posto'}</small></span></button>; }
 function IsleP({ i }: { i: number }) {

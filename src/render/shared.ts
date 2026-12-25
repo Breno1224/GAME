@@ -15,6 +15,8 @@ export const U = {
   /** Escala do relevo: diminui na órbita, onde montanhas de jogo pareceriam espinhos. */
   uFlat: { value: 1 },
   /** Lanternas dos exploradores (xyz) e intensidade (w). */
+  /** Janelas na água: posição e raio; a transparência de cada uma vai em `uHoleK`. */
+  uHole: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0.001)) }, uHoleK: { value: [0, 0, 0, 0] },
   uLamp: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] },
   uAir: { value: 0 },
   uFill: { value: 0 },

@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { ComponentChild, ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Ic } from './icons';
 import { game } from '../game/game';
@@ -22,3 +22,6 @@ export function Thumb({ id, s = 64 }: { id: BId; s?: number }) {
   return u ? <img class="thumb" src={u} width={s} height={s} alt="" draggable={false} /> : <span class="thumb" style={{ width: `${s}px`, height: `${s}px` }} />;
 }
 export const Empty = ({ children }: { children: ComponentChildren }) => <p class="empty">{children}</p>;
+
+/** Peça de tela declarada dentro de outra: mantém a mesma identidade a cada atualização, senão o botão é recriado no meio do toque. */
+export function useStable<P>(f: (p: P) => ComponentChild): (p: P) => ComponentChild { const now = useRef(f), own = useRef<((p: P) => ComponentChild) | null>(null); now.current = f; return (own.current ??= (p: P) => now.current(p)); }

@@ -87,7 +87,7 @@ const FRAG_NORMAL = /* glsl */ `
 // Luz das construções (por célula) e das lanternas da equipe, só à noite.
 const LAMPS = /* glsl */ `
   totalEmissiveRadiance += gGlow;
-  { float l = smoothstep(0.02, 1.0, min(vC.a * 1.4, 1.0)) * 0.55; for (int i = 0; i < 2; i++) { float d = distance(vW, uLamp[i].xyz); l += uLamp[i].w * 0.85 / (1.0 + d * d * 0.16) * smoothstep(11.0, 3.0, d); }
+  { float l = smoothstep(0.02, 1.0, min(vC.a * 1.4, 1.0)) * 0.55; for (int i = 0; i < 2; i++) { float d = distance(vW, uLamp[i].xyz), rr = 8.0 + 3.0 * uLamp[i].w; l += uLamp[i].w * 0.85 / (1.0 + d * d * 0.16) * smoothstep(rr, rr * 0.27, d); }
     totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.72, 0.42) * l * uNight * 1.05; }`;
 
 /** Relevo do planeta em 320 pedaços, com a mesma malha usada pela simulação. */

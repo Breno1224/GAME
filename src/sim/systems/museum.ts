@@ -5,7 +5,7 @@ import type { Sim } from '../sim';
 /** Peças que existem neste planeta: as ruínas são de cada um, o resto é comum. */
 const own = new WeakMap<Sim, RelicDef[]>();
 export function relicsOf(sim: Sim, set?: SetId): RelicDef[] {
-  let l = own.get(sim); if (!l) { l = RELICS.filter((r) => (!r.only || r.only === sim.def.id) && (r.isle === undefined || r.isle < sim.isles.length)); own.set(sim, l); }
+  let l = own.get(sim); if (!l) { l = RELICS.filter((r) => (!r.only || r.only === sim.def.id) && r.not !== sim.def.id && (r.isle === undefined || r.isle < sim.isles.length)); own.set(sim, l); }
   return set ? l.filter((r) => r.set === set) : l;
 }
 export const hasRelic = (sim: Sim, id: string) => sim.s.relics.some((r) => r.id === id);
@@ -22,7 +22,7 @@ export function museumMult(sim: Sim, k: MultKey): number {
 const memo = new WeakMap<Sim, { t: number; n: number; m: Partial<Record<MultKey, number>> }>();
 /** Guarda uma peça nova. `quiet` serve para completar salvamentos de versões antigas. */
 export function addRelic(sim: Sim, id: string, quiet = false): boolean {
-  const r = RELIC[id]; if (!r || hasRelic(sim, id) || (r.only && r.only !== sim.def.id)) return false;
+  const r = RELIC[id]; if (!r || hasRelic(sim, id) || (r.only && r.only !== sim.def.id) || r.not === sim.def.id) return false;
   sim.s.relics.push({ id, t: Math.round(sim.s.time) }); if (quiet) return true;
   const open = museumOpen(sim), whole = setDone(sim, r.set), set = SETS.find((x) => x.id === r.set)!;
   sim.toast('find', `Para o museu: ${r.name}`, undefined, 'museum'); sim.bus.emit('relic', { id });

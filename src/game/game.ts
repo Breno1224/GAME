@@ -14,7 +14,7 @@ import { restoration } from '../sim/systems/environment';
 import { studyTarget } from '../sim/systems/health';
 import { audio } from '../audio/audio';
 import { Input } from './input';
-import { loadGame, saveGame, saveSettings, settings, storage } from './saves';
+import { listSaves, loadGame, saveGame, saveSettings, settings, storage } from './saves';
 import { Tutor } from './tutorial';
 import { isDecor, layPath, liftPath, pathAt, whyNoPath } from '../sim/systems/decor';
 import { FINDERS, findSpot } from './spots';
@@ -32,11 +32,18 @@ import { CARGO } from '../data/orbit';
 import { padOf } from '../sim/systems/orbit';
 import type { OrbRef } from '../render/orbitView';
 import { addPhoto, savePicture } from './photos';
+import { MOON, MOON_SITE } from '../data/moon';
+import { SHOWS } from '../data/feasts';
+import { VAULT_R } from '../data/vaults';
+import { HOME, hasMoonMod, moonName, sendTo, siteDir } from '../sim/systems/moon';
+import { cometName } from '../sim/systems/heavens';
+import { deepOf } from '../sim/systems/sub';
+import { act, leaveVault, taleOf, vault, type VaultAct } from '../sim/systems/vaults';
 
-export type Panel = 'build' | 'research' | 'tech' | 'missions' | 'map' | 'inventory' | 'planet' | 'log' | 'work' | 'people' | 'health' | 'past' | 'orbit' | 'museum' | 'legends' | 'radio' | 'flag' | 'menu' | 'help' | null;
+export type Panel = 'build' | 'research' | 'tech' | 'missions' | 'map' | 'inventory' | 'planet' | 'log' | 'work' | 'people' | 'health' | 'past' | 'orbit' | 'museum' | 'legends' | 'radio' | 'flag' | 'sky' | 'trade' | 'moon' | 'dive' | 'feast' | 'menu' | 'help' | null;
 export type Mode = null | { k: 'build'; type: BId; rot: number; dir: V3 | null; why: string | null } | { k: 'link'; kind: 'belt' | 'pipe'; from: number | null; over: number | null; why: string | null; cost: Partial<Record<ResId, number>>; len: number } | { k: 'plant' } | { k: 'path'; from: V3 | null; dir: V3 | null; why: string | null; lift: boolean; n: number } | { k: 'photo' } | { k: 'fly'; b: number; goal: 'look' | 'land'; dir: V3 | null; why: string | null };
 /** O que dá para selecionar além de pessoas, construções, jazidas e locais. */
-export type Thing = { k: 'robot'; id: string } | { k: 'legend'; id: LegendId } | { k: 'boat' | 'isle' | 'volcano' | 'balloon' | 'fall' | 'cable'; id: number } | OrbRef;
+export type Thing = { k: 'robot'; id: string } | { k: 'legend'; id: LegendId } | { k: 'boat' | 'isle' | 'volcano' | 'balloon' | 'fall' | 'cable' | 'ship' | 'sub' | 'comet'; id: number } | { k: 'vault'; id: string } | { k: 'deep'; id: string } | { /** `all` é a lua vista do planeta; lá em cima, `home`, `site:x` ou `man:x`. */ k: 'moon'; id: string } | OrbRef;
 const inSky = (t: Thing | null): t is OrbRef => t?.k === 'sat' || t?.k === 'junk' || t?.k === 'station';
 export interface Toast { id: number; kind: string; text: string; dir?: V3; icon?: string; born: number; n: number }
 export interface Banner { title: string; sub: string; kind: string; until: number; bag?: Partial<Record<ResId, number>> }
@@ -64,6 +71,8 @@ export class Game {
   show: { f: unknown; until: number } | null = null;
   /** Foto da vila esperando um momento com sol e sem tempestade. */
   private shot: string | null = null;
+  /** Outra colônia aberta no painel de comércio, lugar da lua e do mar em destaque. */
+  focusColony: CampaignId | null = null;
   private listeners = new Set<() => void>(); private raf = 0; private last = 0; private nextId = 1; private autoT = 0; private uiT = 0; private follow: Who | null = null; private wasOver = false;
 
   on(f: () => void) { this.listeners.add(f); return () => { this.listeners.delete(f); }; }
@@ -75,20 +84,27 @@ export class Game {
     this.screen = 'loading'; this.error = null; this.ui(); await new Promise((r) => setTimeout(r, 60));
     try {
       const d = data ?? (slot ? loadGame(c, slot) : null);
-      this.sim = d ? deserialize(d) : new Sim(c);
+      this.sim = d ? deserialize(d) : new Sim(c); this.neighbours();
       const canvas = document.getElementById('view') as HTMLCanvasElement;
       const fresh = canvas.cloneNode(false) as HTMLCanvasElement; canvas.replaceWith(fresh); // contexto WebGL novo por partida
       this.world = new World(fresh, this.sim); this.applySettings();
       fresh.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.error = 'A placa de vídeo interrompeu o jogo. Seu progresso foi salvo; recarregue a página para continuar.'; this.save('auto'); this.paused = true; this.ui(); });
       this.reset(); this.seenRelics = this.sim.s.relics.length; this.wire(); this.input?.dispose(); this.input = new Input(this, fresh);
       this.screen = 'play';
-      if (!d) { this.intro = { t: 0, lines: this.introLines(c) }; this.world.rig.want = this.world.rig.dist = this.world.rig.max * 0.93; }
+      if (!d) { this.intro = { t: 0, lines: this.introLines(c) }; this.world.rig.want = this.world.rig.dist = this.world.rig.whole * 0.93; }
       else { this.world.rig.dist = 70; this.world.rig.want = 42; }
       audio.start(); this.last = performance.now(); cancelAnimationFrame(this.raf); this.raf = requestAnimationFrame(this.loop);
     } catch (e) {
       console.error(e); this.screen = 'title'; this.error = e instanceof Error && /WebGL/i.test(e.message) ? 'Este navegador não conseguiu iniciar o WebGL2. Ative a aceleração de hardware ou use outro navegador.' : `Não foi possível abrir a partida: ${e instanceof Error ? e.message : e}`;
     }
     this.ui();
+  }
+  /** As outras colônias são as suas outras partidas, quando existem. */
+  private neighbours() {
+    for (const id of Object.keys(CAMPAIGNS) as CampaignId[]) if (id !== this.sim.def.id) {
+      const i = listSaves(id)[0]; if (!i) continue; let { pop, ended } = i; if (pop === undefined) { const o = loadGame(id, i.slot)?.state; if (!o) continue; pop = o.colonists?.length ?? 2; ended = !!o.ended; }
+      this.sim.net[id] = { pop, rest: i.green, ended: !!ended };
+    }
   }
   private introLines(c: CampaignId) { const d = CAMPAIGNS[c]; return [...d.story.split(/(?<=\.)\s+/).slice(0, 3), d.objective]; }
   private reset() {
@@ -119,12 +135,12 @@ export class Game {
     bus.on('placed', ({ b }) => { if (b.state === 'site') audio.at('place', 1); }); bus.on('upgraded', ({ b }) => audio.at('built', this.near(b.dir)));
     bus.on('tech', () => audio.play('tech')); bus.on('species', () => audio.play('species')); bus.on('wild', () => audio.play('species'));
     bus.on('person', ({ id, how }) => { if (how === 'left') { this.colonists.delete(id); if (this.follow === id) this.follow = null; } audio.play(how === 'born' ? 'birth' : how === 'grown' || how === 'left' ? 'good' : 'find'); }); bus.on('sick', () => audio.play('sick')); bus.on('studied', () => audio.play('tech'));
-    bus.on('landing', ({ dir }) => { audio.play('landing'); if (!this.mode && !this.panel && !S.s.scene) { this.follow = null; this.world.rig.flyTo(dir, Math.min(this.world.rig.want, 40)); } });
+    bus.on('landing', ({ dir }) => { audio.play('landing'); if (!this.busy) { this.follow = null; this.world.rig.flyTo(dir, Math.min(this.world.rig.want, 40)); } });
     bus.on('launch', ({ cargo, phase }) => this.liftoff(cargo, phase)); bus.on('relic', () => audio.play('relic')); bus.on('look', ({ b, stage }) => { if (stage === 2) audio.at('species', this.near(b.dir) * 0.5); });
     bus.on('auto', ({ on }) => audio.play(on ? 'good' : 'tick')); bus.on('flag', () => audio.play('flag')); bus.on('cable', () => audio.play('robot'));
     bus.on('fall', ({ i }) => { const f = S.planet.falls[i]; audio.at('species', f ? Math.max(0.4, this.near(f.lip)) : 0.4); });
     bus.on('balloon', ({ id, what }) => { const b = S.s.balloons.find((x) => x.id === id); if (b && what === 'up') audio.at('burner', Math.max(0.35, this.near(b.pos))); });
-    bus.on('legend', ({ id, what }) => { audio.play(what === 'seen' ? 'legend' : 'bless'); const l = legendAt(S, id); if (what === 'seen' && l && !this.mode && !this.panel && !S.s.scene && !this.riding) { this.follow = null; this.world.rig.flyTo(l.pos, LEGEND[id].realm === 'sky' ? 70 : 46); } });
+    bus.on('legend', ({ id, what }) => { audio.play(what === 'seen' ? 'legend' : 'bless'); const l = legendAt(S, id); if (what === 'seen' && l && !this.busy && !this.riding) { this.follow = null; this.world.rig.flyTo(l.pos, LEGEND[id].realm === 'sky' ? 70 : 46); } });
     bus.on('orbit', ({ what }) => { if (what === 'hit') audio.at('impact', 0.3); });
     bus.on('strike', ({ dir, kind }) => audio.at(kind === 'lightning' ? 'thunder' : 'impact', Math.max(0.35, this.near(dir))));
     bus.on('mission', ({ index, phase }) => {
@@ -134,19 +150,30 @@ export class Game {
     });
     bus.on('event', ({ phase, e }) => { if (phase === 'warn') audio.play('alert'); else if (phase === 'start' && e.id === 'eruption') { const v = S.s.volcanoes[e.vol ?? 0]; audio.at('eruption', Math.max(0.3, v ? this.near(v.d) : 0.3) * (e.strong ? 1 : 0.6)); } });
     bus.on('bomb', ({ dir }) => audio.at('impact', this.near(dir) * 0.7)); bus.on('season', () => audio.play('season')); bus.on('isle', () => audio.play('species')); bus.on('robot', () => audio.play('robot'));
-    bus.on('scene', ({ scene }) => { if (scene) { const p = S.planet.pois.find((x) => x.def.id === scene.poi); if (p) this.world.rig.flyTo(p.dir, 30); this.panel = null; this.mode = null; audio.play('scene'); } this.ui(); });
-    bus.on('coreOn', ({ dir }) => { this.panel = null; this.clearSel(); this.world.rig.flyTo(dir, 60); audio.play('core'); setTimeout(() => { if (this.screen === 'play') this.world.rig.want = this.world.rig.max; }, 3800); });
-    bus.on('ended', () => { this.ending = { t: 0, closed: false }; this.panel = null; this.save('auto'); audio.play('ending'); });
+    bus.on('feast', ({ phase }) => { const on = S.s.feast.on; if (phase === 'open') { audio.play('feast'); if (on && !this.busy && !this.riding) { this.follow = null; this.world.rig.flyTo(on.at, 34); } } else if (phase === 'set') audio.play('good'); });
+    bus.on('sky', ({ what }) => audio.play(what === 'comet' ? 'comet' : what === 'figure' ? 'bless' : 'select'));
+    bus.on('moon', ({ what }) => {
+      if (what === 'dig') { if (this.onMoon) audio.at('hit:crystal', 0.5); return; } audio.play(what === 'land' ? 'moon' : what === 'mod' ? 'built' : what === 'shot' ? 'shot' : what === 'home' ? 'freight' : what === 'tale' ? 'relic' : 'orbit');
+      if ((what === 'land' || what === 'mod') && this.show && this.world.rig.ride === this.show.f) this.visitMoon();
+    });
+    bus.on('trade', ({ what }) => audio.play(what === 'contact' ? 'signal' : what === 'deal' || what === 'help' ? 'coin' : what === 'ask' ? 'iris' : 'freight'));
+    bus.on('sub', ({ what }) => audio.play(what === 'built' || what === 'home' ? 'built' : what === 'out' ? 'dive' : what === 'deep' ? 'sonar' : what === 'room' ? 'relic' : 'species'));
+    bus.on('vault', ({ id, what }) => { audio.play(what === 'door' ? 'door' : what === 'open' ? 'scene' : what === 'known' ? 'find' : 'tick'); const v = vault(S, id); if (what === 'open' && v) { this.panel = null; this.mode = null; this.focus(v.d, 24); } this.ui(); });
+    this.world.feast.heard = (k) => { const at = S.s.feast.on?.at; audio.at(k === 'rise' ? 'whistle' : 'boom', at ? Math.max(0.12, this.near(at)) : 0.3); };
+    bus.on('scene', ({ scene }) => { if (scene) { this.world.rig.leaveBody(); const p = S.planet.pois.find((x) => x.def.id === scene.poi); if (p) this.world.rig.flyTo(p.dir, 30); this.panel = null; this.mode = null; audio.play('scene'); } this.ui(); });
+    bus.on('coreOn', ({ dir }) => { this.panel = null; this.clearSel(); this.focus(dir, 60); audio.play('core'); setTimeout(() => { if (this.screen === 'play') this.world.rig.want = this.world.rig.whole; }, 3800); });
+    bus.on('ended', () => { this.world.rig.leaveBody(); this.ending = { t: 0, closed: false }; this.panel = null; this.save('auto'); audio.play('ending'); });
   }
   /** Som e câmera de cada etapa do lançamento. */
   private liftoff(cargo: CargoId, phase: 'built' | 'ready' | 'count' | 'hold' | 'go' | 'up' | 'lost') {
-    const rig = this.world.rig, o = this.world.orbit, pad = padOf(this.sim), sky = CARGO[cargo].kind === 'sat';
+    const rig = this.world.rig, o = this.world.orbit, pad = padOf(this.sim), kind = CARGO[cargo].kind, sky = kind === 'sat';
     if (phase === 'count') {
-      audio.play('count'); if (!settings.launchCam || this.mode || this.panel || this.sim.s.scene || this.ending) return;
+      audio.play('count'); if (!settings.launchCam || this.busy || this.ending) return;
       const f = () => o.flight(); this.follow = null; this.clearSel(); this.colonists.clear(); rig.track(f, 34); this.show = { f, until: Infinity };
     } else if (phase === 'go') audio.at('launch', this.show ? 1 : Math.max(0.35, pad ? this.near(pad.dir) : 0.35));
     else if (phase === 'up') {
       audio.play('orbit'); if (!this.show || rig.ride !== this.show.f) return; const last = this.sim.s.orbit.sats[this.sim.s.orbit.sats.length - 1];
+      if (kind === 'moon' || kind === 'probe') { const m = this.world.moon, far = () => m.at(kind === 'moon' ? 'ship' : 'probe'); rig.track(far, 46); this.show = { f: far, until: kind === 'moon' ? Infinity : this.sim.s.time + 11 }; return; }
       const f = sky && last ? () => o.where({ k: 'sat', id: last.id }) : () => o.escort(); rig.track(f, sky ? 24 : 40); this.show = { f, until: this.sim.s.time + (sky ? 7 : 13) };
     } else if (phase === 'hold' || phase === 'lost') { if (phase === 'lost') audio.at('impact', 0.7); if (this.show && rig.ride === this.show.f) { rig.release(); if (pad) rig.flyTo(pad.dir, 50); } this.show = null; }
   }
@@ -155,12 +182,36 @@ export class Game {
   /** Volta a acompanhar o foguete que está subindo. */
   chase() { const f = () => this.world.orbit.flight(); this.follow = null; this.world.rig.track(f, 40); this.show = { f, until: Infinity }; }
   /** Volta do espaço para a base. */
-  land() { if (this.tailing) { this.tailing = null; this.world.rig.release(); return this.ui(); } const p = padOf(this.sim); this.clearSel(); this.focus(p?.dir ?? this.sim.planet.base, 46); this.ui(); }
+  land() { if (this.onMoon) { this.clearSel(); this.focus(this.sim.planet.base, 46); return this.ui(); } if (this.tailing) { this.tailing = null; this.world.rig.release(); return this.ui(); } const p = padOf(this.sim); this.clearSel(); this.focus(p?.dir ?? this.sim.planet.base, 46); this.ui(); }
   get riding() { return !!this.world?.rig.ride; }
+  /** Nada deve mexer na câmera agora: há um painel, um modo, uma cena, um enigma ou uma visita à lua. */
+  private get busy() { return !!(this.mode || this.panel || this.sim.s.scene || this.sim.s.vaultAt || this.onMoon); }
+
+  // ------------------------------------------------------------ lua, cometa, submarino e salas seladas
+  get onMoon() { return !!this.world?.rig.body; }
+  /** Leva a câmera até a superfície da lua. */
+  visitMoon(spot: V3 = HOME, dist = 38) {
+    this.follow = null; this.show = null; this.tailing = null; this.panel = null; if (this.mode) this.cancelMode(); this.colonists.clear(); if (this.thing?.k !== 'moon' || this.thing.id === 'all') this.clearSel();
+    if (this.onMoon) this.world.rig.flySpot(spot, dist); else { this.world.rig.landOn(this.world.moon.body, spot, dist); audio.play('orbit'); } this.ui();
+  }
+  /** De pé no Mirante, olhando o planeta inteiro no céu preto. */
+  watchPlanet() { const d = siteDir(MOON_SITE.view); if (!this.onMoon) this.visitMoon(d); this.clearSel(); this.world.rig.watch(d); this.ui(); }
+  get gazing() { return this.onMoon && this.world.rig.gaze; }
+  moonDir(id: string): V3 | null { return id === 'home' ? HOME : id.startsWith('site:') ? siteDir(MOON_SITE[id.slice(5)]) : id.startsWith('man:') ? this.sim.s.moon.men.find((m) => m.id === id.slice(4))?.d ?? null : null; }
+  sendMoon(site: string, who?: string) { const w = sendTo(this.sim, site, who); if (w) this.note(w); else audio.play('order'); this.ui(); }
+  visitComet() { this.follow = null; this.show = null; this.panel = null; const f = this.world.comet.where; if (!f()) return this.note('O cometa está longe demais para ver'); this.world.rig.track(f, 120); this.tailing = { f, name: cometName(this.sim) }; this.selectThing({ k: 'comet', id: 0 }); }
+  /** Manda alguém até a porta de uma sala selada. */
+  enter(id: string, who = this.workers(vault(this.sim, id)?.d)) {
+    const v = vault(this.sim, id); if (!v) return; if (v.open >= 2) return this.note(`${taleOf(this.sim, id).name}: todas as portas já estão abertas`); const c = who[0]; if (!c) return this.note('Ninguém disponível no momento');
+    this.sim.order(c, { kind: 'enter', poi: id }); this.ping(v.d, '#ffd97a'); audio.play('order'); this.ui();
+  }
+  /** Jogada em um enigma. */
+  solve(a: VaultAct): 'open' | 'ok' | 'no' { const r = act(this.sim, a); if (r === 'no') audio.play('bad'); else if (r === 'ok') audio.play(a.k === 'echo' || a.k === 'guess' ? 'good' : 'stone'); this.ui(); return r; }
+  leaveVault() { leaveVault(this.sim); this.ui(); }
   /** O que a câmera acompanha aqui embaixo: animal lendário, balão ou cabine. */
   private tailing: { f: unknown; name: string } | null = null;
   get tailName(): string | null { return this.tailing && this.world.rig.ride === this.tailing.f ? this.tailing.name : null; }
-  private near(d: V3) { const t = this.world.rig.target; return clamp(1.25 - angle(d, { x: t.x, y: t.y, z: t.z }) * R / 60) * clamp(1.4 - this.world.rig.dist / 170); }
+  private near(d: V3) { if (this.onMoon) return 0; const t = this.world.rig.target; return clamp(1.25 - angle(d, { x: t.x, y: t.y, z: t.z }) * R / 60) * clamp(1.4 - this.world.rig.dist / 170); }
 
   /** Barulho das cachoeiras perto da câmera. */
   private roar(): number { let v = 0; for (const f of this.sim.planet.falls) { const n = this.near(f.lip); if (n > v && fallFlow(this.sim, f) > 0.05) v = Math.max(v, n * Math.sqrt(fallFlow(this.sim, f)) * clamp(f.drop / 4, 0.6, 1.2)); } return v; }
@@ -181,7 +232,7 @@ export class Game {
     const t1 = performance.now();
     if (this.intro) { // Descida da órbita até a cápsula.
       this.intro.t += dt; const k = clamp((this.intro.t - this.introHold) / 4.2), e = k * k * (3 - 2 * k); w.rig.rotate(dt * 0.05 * (1 - k)); w.rig.want = w.rig.dist = Math.exp(lerp(Math.log(520), Math.log(48), e)); if (k >= 1) this.finishIntro();
-    } else if (this.ending && !this.ending.closed) { this.ending.t += dt; w.rig.want = w.rig.max; w.rig.rotate(dt * 0.045); }
+    } else if (this.ending && !this.ending.closed) { this.ending.t += dt; w.rig.want = w.rig.whole; w.rig.rotate(dt * 0.045); }
     else { this.input.update(dt); this.tut.tick(this, dt); if (this.follow) { const c = this.col(this.follow); w.rig.flyTo(c.pos); } }
     if (this.show && (w.rig.ride !== this.show.f || sim.s.time > this.show.until)) { if (w.rig.ride === this.show.f) this.land(); this.show = null; }
     if (viewLevel(w.rig.dist) === 'orbita' && w.rig.dist > 400 && !this.intro && !sim.s.stats.orbit) sim.s.stats.orbit = true;
@@ -192,7 +243,7 @@ export class Game {
     const before = this.toasts.length; this.toasts = this.toasts.filter((t) => now - t.born < (t.kind === 'info' ? 4200 : 6500)); if (this.banner && now > this.banner.until) this.banner = null;
     if (this.dialogue.length && !this.intro && !(this.ending && !this.ending.closed)) { this.dlgT += dt; if (this.dlgT > Math.max(3.4, this.dialogue[0].text.length * 0.062 + 1.2)) this.nextLine(); }
     this.autoT += dt; if (this.autoT > 60) { this.autoT = 0; if (run) this.save('auto'); }
-    audio.update(dt, { alive: restoration(sim), night: 1 - sim.daylight, wind: sim.wind, storm: sim.storm + sim.eventPower('acid') * 0.5, danger: sim.s.events.active.some((e) => e.warn <= 0), orbit: w.rig.orbitK, water: sim.s.env.hydro / 100, machines: clamp(sim.s.buildings.reduce((a, b) => a + (b.run > 0 ? 1 : 0), 0) / 14) * clamp(1.3 - w.rig.dist / 130), birds: Math.max((sim.s.species.bird ?? 0) / 100, sim.s.wild.bird * 0.8), insects: Math.max((sim.s.species.insect ?? 0) / 100, sim.s.wild.insect * 0.8), frogs: sim.s.wild.frog, wave: sim.s.core.on && !sim.s.ended ? 1 : 0, fall: this.roar(), paused: this.paused }); if (run) this.calls(dt);
+    audio.update(dt, { alive: restoration(sim), night: 1 - sim.daylight, wind: sim.wind, storm: sim.storm + sim.eventPower('acid') * 0.5, danger: sim.s.events.active.some((e) => e.warn <= 0), orbit: Math.max(w.rig.orbitK, w.rig.bodyK), feast: sim.s.feast.on ? this.near(sim.s.feast.on.at) : 0, band: sim.s.feast.on ? SHOWS.findIndex((x) => x.id === sim.s.feast.on!.show) : 0, water: sim.s.env.hydro / 100, machines: clamp(sim.s.buildings.reduce((a, b) => a + (b.run > 0 ? 1 : 0), 0) / 14) * clamp(1.3 - w.rig.dist / 130), birds: Math.max((sim.s.species.bird ?? 0) / 100, sim.s.wild.bird * 0.8), insects: Math.max((sim.s.species.insect ?? 0) / 100, sim.s.wild.insect * 0.8), frogs: sim.s.wild.frog, wave: sim.s.core.on && !sim.s.ended ? 1 : 0, fall: this.roar(), paused: this.paused }); if (run) this.calls(dt);
     this.uiT += dt; if (this.uiT > 0.18 || before !== this.toasts.length) { this.uiT = 0; this.ui(); }
     this.frameHook?.();
   }
@@ -212,7 +263,7 @@ export class Game {
   selectThing(t: Thing) { this.clearSel(); this.colonists.clear(); this.thing = t; audio.play('select'); this.ui(); }
   selectPoi(id: string) { this.clearSel(); this.poi = id; audio.play('select'); this.ui(); }
   click(x: number, y: number, shift: boolean) {
-    const w = this.world, m = this.mode;
+    const w = this.world, m = this.mode; if (this.gazing && !m) { this.visitMoon(siteDir(MOON_SITE.view), 26); return; }
     if (m?.k === 'build') { this.hoverAt(x, y); this.preview(); this.placeGhost(shift); return; }
     if (m?.k === 'photo') return;
     if (m?.k === 'fly') { this.hoverAt(x, y); this.takeOff(); return; }
@@ -227,12 +278,13 @@ export class Game {
     if (h?.node !== undefined) { const had = shift ? this.nodes : []; this.clearSel(); this.nodes = [...new Set([...had, h.node])]; audio.play('select'); this.ui(); return; }
     this.clearSel(); if (!shift) this.colonists.clear(); this.ui();
   }
-  doubleClick(x: number, y: number) { const h = this.world.pick(x, y); if (h?.colonist) { this.focus(this.col(h.colonist).pos, 24); this.follow = h.colonist; } else if (h?.building !== undefined) this.focus(this.sim.b(h.building)!.dir, 32); else if (h?.poi) this.focus(this.sim.planet.pois.find((p) => p.def.id === h.poi)!.dir, 32); else { const t = thingOf(h), at = t && this.thingDir(t); if (inSky(t)) return this.visit(t); if (at) t.k === 'legend' || t.k === 'balloon' ? this.tail(t) : this.focus(at, t.k === 'robot' ? 24 : t.k === 'boat' || t.k === 'fall' ? 34 : 70); } }
+  doubleClick(x: number, y: number) { const h = this.world.pick(x, y); if (h?.colonist) { this.focus(this.col(h.colonist).pos, 24); this.follow = h.colonist; } else if (h?.building !== undefined) this.focus(this.sim.b(h.building)!.dir, 32); else if (h?.poi) this.focus(this.sim.planet.pois.find((p) => p.def.id === h.poi)!.dir, 32); else { const t = thingOf(h), at = t && this.thingDir(t); if (inSky(t)) return this.visit(t); if (t?.k === 'comet') return this.visitComet(); if (t?.k === 'moon') return this.visitMoon(this.moonDir(t.id) ?? HOME, t.id === 'all' ? 38 : 20); if (at) t.k === 'legend' || t.k === 'balloon' || t.k === 'sub' ? this.tail(t) : this.focus(at, t.k === 'robot' ? 24 : t.k === 'boat' || t.k === 'fall' ? 34 : 70); } }
   /** Onde está o que foi selecionado; null se já não existe. */
-  thingDir(t: Thing): V3 | null { const s = this.sim.s; if (inSky(t)) return this.world.orbit.where(t)?.d ?? null; return (t.k === 'robot' ? s.robots.find((r) => r.id === t.id)?.pos : t.k === 'boat' ? s.boats.find((b) => b.id === t.id)?.pos : t.k === 'isle' ? this.sim.isles[t.id]?.center : t.k === 'legend' ? legendAt(this.sim, t.id)?.pos : t.k === 'balloon' ? s.balloons.find((b) => b.id === t.id)?.pos : t.k === 'fall' ? this.sim.planet.falls[t.id]?.lip : t.k === 'cable' ? this.midLine(t.id) : s.volcanoes[t.id]?.d) ?? null; }
+  thingDir(t: Thing): V3 | null { const s = this.sim.s; if (inSky(t)) return this.world.orbit.where(t)?.d ?? null; if (t.k === 'moon' || t.k === 'comet') return null; return (t.k === 'vault' ? vault(this.sim, t.id)?.d : t.k === 'deep' ? deepOf(this.sim, t.id)?.d : t.k === 'sub' ? s.sub?.pos : t.k === 'ship' ? s.trade.ships.find((x) => x.id === t.id)?.dir : t.k === 'robot' ? s.robots.find((r) => r.id === t.id)?.pos : t.k === 'boat' ? s.boats.find((b) => b.id === t.id)?.pos : t.k === 'isle' ? this.sim.isles[t.id]?.center : t.k === 'legend' ? legendAt(this.sim, t.id)?.pos : t.k === 'balloon' ? s.balloons.find((b) => b.id === t.id)?.pos : t.k === 'fall' ? this.sim.planet.falls[t.id]?.lip : t.k === 'cable' ? this.midLine(t.id) : s.volcanoes[t.id]?.d) ?? null; }
   private midLine(id: number): V3 | null { const l = this.sim.s.lines.find((x) => x.id === id), a = this.sim.b(l?.a), b = this.sim.b(l?.b); return a && b ? slerp(a.dir, b.dir, 0.5) : null; }
   /** Arrastar com o botão esquerdo: pessoas primeiro, depois construções, depois recursos. */
   boxSelect(x0: number, y0: number, x1: number, y1: number, add: boolean) {
+    if (this.onMoon) return;
     const [a, b, c, d] = [Math.min(x0, x1), Math.max(x0, x1), Math.min(y0, y1), Math.max(y0, y1)], w = this.world, inside = (v: V3, l = 0.8) => { const p = w.project(v, l); return p.on && p.x >= a && p.x <= b && p.y >= c && p.y <= d; };
     const cs = this.sim.s.colonists.filter((q) => inside(q.pos)); const keep = add ? this.nodes : []; this.clearSel(); if (!add) this.colonists.clear();
     if (cs.length) for (const q of cs) this.colonists.add(q.id);
@@ -252,10 +304,13 @@ export class Game {
   command(x: number, y: number, append: boolean) {
     if (this.mode) { if (this.mode.k !== 'photo') this.cancelMode(); return; }
     const w = this.world, h = w.pick(x, y), g = w.pickGround(x, y), S = this.sim, near = g ?? undefined, who = this.workers(near);
+    if (this.onMoon) { if (h?.moon?.startsWith('site:')) { const t = this.thing; this.sendMoon(h.moon.slice(5), t?.k === 'moon' && t.id.startsWith('man:') ? t.id.slice(4) : undefined); } return; }
+    if (h?.moon || h?.comet) return;
     if (!who.length) return this.note('Ninguém disponível no momento');
     if (this.colonists.size && !who.some((c) => this.colonists.has(c.id))) return this.note('Bebês e crianças não recebem ordens: brincam e catam coisas por conta própria');
     if (h?.legend) { this.approach(h.legend); return; }
     if (h?.node !== undefined) { const n = S.s.nodes[h.node]; who.forEach((c, i) => S.order(c, { kind: 'gather', node: i ? this.sibling(h.node!, i) : h.node! }, append)); this.ping(n.dir, '#ffb648'); }
+    else if (h?.vault) return this.enter(h.vault, who);
     else if (h?.poi) this.explore(h.poi, who, append);
     else if (h?.building !== undefined) this.orderBuilding(S.b(h.building)!, who, append);
     else if (g) { who.forEach((c, i) => S.order(c, { kind: 'move', dir: i ? this.beside(g, i) : g }, append)); this.ping(g, '#6ff0d8'); }
@@ -287,7 +342,7 @@ export class Game {
   note(text: string) { this.sim.toast('warn', text); this.ui(); }
 
   // ------------------------------------------------------------ modos de construção
-  startBuild(type: BId) { this.spots = []; this.mode = { k: 'build', type, rot: this.lastRot, dir: null, why: null }; this.panel = null; this.clearSel(); this.world.buildings.setGhost(type); if (this.world.rig.dist > 130) this.world.rig.want = 70; audio.play('select'); this.ui(); }
+  startBuild(type: BId) { this.world.rig.leaveBody(); this.spots = []; this.mode = { k: 'build', type, rot: this.lastRot, dir: null, why: null }; this.panel = null; this.clearSel(); this.world.buildings.setGhost(type); if (this.world.rig.dist > 130) this.world.rig.want = 70; audio.play('select'); this.ui(); }
   private lastRot = 0.6;
   /** Põe a obra onde está a prévia. Enfeites continuam na mão: ninguém planta uma flor só. */
   placeGhost(keep = false) {
@@ -302,7 +357,7 @@ export class Game {
   }
   get found() { return this.spots.length; }
   // ------------------------------------------------------------ caminhos
-  startPath() { this.mode = { k: 'path', from: null, dir: null, why: null, lift: false, n: 0 }; this.panel = null; this.clearSel(); if (this.world.rig.dist > 90) this.world.rig.want = 50; audio.play('select'); this.ui(); }
+  startPath() { this.world.rig.leaveBody(); this.mode = { k: 'path', from: null, dir: null, why: null, lift: false, n: 0 }; this.panel = null; this.clearSel(); if (this.world.rig.dist > 90) this.world.rig.want = 50; audio.play('select'); this.ui(); }
   private stepPath() {
     const m = this.mode, S = this.sim; if (m?.k !== 'path' || !m.dir) return;
     if (m.lift) { const i = pathAt(S, m.dir); if (i < 0) this.note('Toque em uma laje para retirar'); else { liftPath(S, i); audio.play('select'); } }
@@ -314,7 +369,7 @@ export class Game {
 
   // ------------------------------------------------------------ balão, animais lendários, teleférico e coleta
   /** Escolher no planeta o destino do balão. */
-  startFlight(b: number, goal: 'look' | 'land') { this.panel = null; this.clearSel(); this.colonists.clear(); this.mode = { k: 'fly', b, goal, dir: null, why: null }; if (this.world.rig.ride) this.world.rig.release(); if (this.world.rig.want < 70) this.world.rig.want = 90; audio.play('select'); this.ui(); }
+  startFlight(b: number, goal: 'look' | 'land') { this.world.rig.leaveBody(); this.panel = null; this.clearSel(); this.colonists.clear(); this.mode = { k: 'fly', b, goal, dir: null, why: null }; if (this.world.rig.ride) this.world.rig.release(); if (this.world.rig.want < 70) this.world.rig.want = 90; audio.play('select'); this.ui(); }
   /** Quem embarca: os selecionados primeiro, depois quem está mais perto. */
   private flyers(hub: V3): string[] { return this.sim.adults.filter((c) => c.down <= 0 && !c.sick && c.aboard === undefined).sort((a, b) => angle(a.pos, hub) - angle(b.pos, hub)).slice(0, this.crewN).map((c) => c.id); }
   takeOff() {
@@ -328,8 +383,9 @@ export class Game {
     const s = this.sim.s; this.follow = null; this.show = null; this.panel = null;
     if (t.k === 'legend') { const sky = LEGEND[t.id].realm === 'sky'; this.world.rig.track(() => { const l = legendAt(this.sim, t.id); return l ? { d: l.pos, alt: l.alt } : null; }, sky ? 40 : 30); }
     else if (t.k === 'balloon') this.world.rig.track(() => { const b = s.balloons.find((x) => x.id === t.id); return b ? { d: b.pos, alt: b.alt + 4 } : null; }, 38);
+    else if (t.k === 'sub') this.world.rig.track(this.world.deep.where, 26);
     else if (t.k === 'cable') this.world.rig.track(() => { const l = s.lines.find((x) => x.id === t.id), a = this.sim.b(l?.a), b = this.sim.b(l?.b); if (!l || !a || !b) return null; const q = cabAt(l, cab), d = slerp(a.dir, b.dir, q); return { d, alt: Math.max(0, cableH(shapeOf(this.sim, l), q) - Math.max(0, this.sim.planet.heightAt(d)) - 1.5) }; }, 24);
-    this.tailing = this.world.rig.ride ? { f: this.world.rig.ride, name: t.k === 'legend' ? `Junto de ${LEGEND[t.id].name}` : t.k === 'balloon' ? `No balão ${s.balloons.find((x) => x.id === t.id)?.name ?? ''}` : `Na cabine ${cab + 1}` } : null; this.ui();
+    this.tailing = this.world.rig.ride ? { f: this.world.rig.ride, name: t.k === 'legend' ? `Junto de ${LEGEND[t.id].name}` : t.k === 'sub' ? s.sub?.name ?? '' : t.k === 'balloon' ? `No balão ${s.balloons.find((x) => x.id === t.id)?.name ?? ''}` : `Na cabine ${cab + 1}` } : null; this.ui();
   }
   approach(id: LegendId) { const w = greet(this.sim, id, [...this.colonists].find((c) => this.sim.canDo(this.col(c), 'move'))); if (w) this.note(w); else { const l = legendAt(this.sim, id)!; this.ping(l.pos, LEGEND[id].color); audio.play('order'); } this.selectThing({ k: 'legend', id }); }
   toggleAuto() { setAuto(this.sim, !this.sim.s.auto.on); this.ui(); }
@@ -341,7 +397,7 @@ export class Game {
   async keepPicture(img: string, name: string) { const r = await savePicture(img, name); this.sim.toast(r.ok ? 'good' : 'warn', r.text, undefined, 'camera'); this.ui(); }
   /** Retrato automático da vila, sempre do mesmo ângulo, para comparar depois. */
   private autoShot() {
-    const S = this.sim; if (!this.shot || this.intro || this.ending || S.s.scene || this.mode || document.hidden) return;
+    const S = this.sim; if (!this.shot || this.intro || this.ending || S.s.scene || this.mode || this.onMoon || document.hidden) return;
     if (S.daylight < 0.75 || S.storm > 0.1 || S.ash > 0.1 || S.s.events.active.some((e) => e.warn <= 0)) return;
     const label = this.shot; this.shot = null; addPhoto(S, { t: Math.round(S.s.time), label, auto: true, img: this.world.photo(S.planet.base, 384, 0.72) });
   }
@@ -366,20 +422,20 @@ export class Game {
     if (m?.k === 'photo') { v.select(null); v.range(null); return; }
     const b = this.sim.b(this.building ?? (m?.k === 'link' ? m.from ?? undefined : undefined));
     if (b) { const d = BUILDINGS[b.type]; v.select(b.dir, d.radius + 0.4); v.range(b.dir, d.heal ?? d.shield ?? (this.sim.ice ? d.warm : undefined) ?? d.cooling ?? (b.type === 'seismo' ? VOLCANO.station : b.type === 'cableStation' ? CABLE.max : d.pollen ?? (d.drones ? 75 : 0)), d.heal ? '#86e07a' : d.warm && this.sim.ice ? '#ffb27a' : '#59c8ff'); }
-    else if (this.thing) { const t = this.thing, at = this.thingDir(t); if (!at) this.thing = null; v.select(inSky(t) ? null : at, t.k === 'robot' ? 0.9 : t.k === 'boat' ? 2.6 : t.k === 'isle' ? 6 : t.k === 'legend' ? (LEGEND[t.id].realm === 'sea' ? 7 : 4.6) : t.k === 'balloon' ? 3.2 : t.k === 'fall' ? 4 : t.k === 'cable' ? 1.4 : VOLCANO.radius, t.k === 'volcano' ? '#ff8f5a' : t.k === 'legend' ? LEGEND[t.id].color : '#6ff0d8'); v.range(null); }
+    else if (this.thing) { const t = this.thing, at = this.thingDir(t); if (t.k === 'comet' ? !this.world.comet.shown : t.k === 'moon' ? t.id.startsWith('man:') && !this.moonDir(t.id) : !at) this.thing = null; v.select(inSky(t) ? null : at, t.k === 'vault' ? VAULT_R + 0.8 : t.k === 'deep' ? 4.4 : t.k === 'sub' ? 2.6 : t.k === 'ship' ? 4.2 : t.k === 'robot' ? 0.9 : t.k === 'boat' ? 2.6 : t.k === 'isle' ? 6 : t.k === 'legend' ? (LEGEND[t.id].realm === 'sea' ? 7 : 4.6) : t.k === 'balloon' ? 3.2 : t.k === 'fall' ? 4 : t.k === 'cable' ? 1.4 : VOLCANO.radius, t.k === 'volcano' ? '#ff8f5a' : t.k === 'legend' ? LEGEND[t.id].color : '#6ff0d8'); v.range(null); }
     else if (this.poi) { const p = this.sim.planet.pois.find((q) => q.def.id === this.poi)!; v.select(p.dir, (p.def.radius ?? 5) + 1, '#ffb648'); v.range(null); }
     else if (this.colonists.size) { const c = this.col([...this.colonists][0]); void c; v.select(null); v.range(null); }
     else { v.select(null); v.range(null); }
   }
 
   // ------------------------------------------------------------ câmera e painéis
-  focus(d: V3, dist?: number) { this.follow = null; this.world.rig.flyTo(d, dist); }
+  focus(d: V3, dist?: number) { this.follow = null; this.world.rig.leaveBody(); this.world.rig.flyTo(d, dist); }
   unfollow() { this.follow = null; }
   home() { this.focus(this.sim.planet.base, 44); }
   toggle(p: Panel) { this.panel = this.panel === p ? null : p; if (this.panel && this.mode) this.cancelMode(); audio.play('tick'); this.ui(); }
   setSpeed(s: 1 | 2 | 3) { this.speed = s; this.paused = false; this.ui(); }
   togglePause() { this.paused = !this.paused; audio.play('tick'); this.ui(); }
-  escape() { if (this.confirm) this.confirm = null; else if (this.riding && !this.panel && !this.mode && !this.intro) return this.land(); else if (this.intro) return this.finishIntro(); else if (this.mode) return this.cancelMode(); else if (this.panel) this.panel = null; else if (this.side) { this.clearSel(); this.colonists.clear(); } else this.panel = 'menu'; this.ui(); }
+  escape() { if (this.confirm) this.confirm = null; else if (this.sim.s.vaultAt) return this.leaveVault(); else if (this.onMoon && !this.panel && !this.mode) return this.gazing ? this.visitMoon(siteDir(MOON_SITE.view), 26) : this.side ? (this.clearSel(), this.ui()) : this.land(); else if (this.riding && !this.panel && !this.mode && !this.intro) return this.land(); else if (this.intro) return this.finishIntro(); else if (this.mode) return this.cancelMode(); else if (this.panel) this.panel = null; else if (this.side) { this.clearSel(); this.colonists.clear(); } else this.panel = 'menu'; this.ui(); }
   /** Há algo selecionado, e o painel lateral está aberto. */
   get side() { return this.building !== null || this.multi.length > 0 || this.nodes.length > 0 || !!this.poi || !!this.thing || this.colonists.size > 0; }
   /** Botão voltar do celular: fecha o que estiver aberto. Devolve false na tela inicial, quando o aplicativo pode sair. */
@@ -391,5 +447,5 @@ export class Game {
   /** Rolagem: em planejamento gira a peça com Alt; caso contrário, aproxima ou afasta. */
   wheel(dy: number, alt: boolean) { if (alt && this.mode?.k === 'build') { this.rotateGhost(Math.sign(dy) * 0.26); return; } this.world.rig.zoom(Math.exp(clamp(dy, -160, 160) * 0.0016)); }
 }
-const thingOf = (h: ReturnType<World['pick']>): Thing | null => (!h ? null : h.orb ? h.orb : h.robot !== undefined ? { k: 'robot', id: h.robot } : h.boat !== undefined ? { k: 'boat', id: h.boat } : h.isle !== undefined ? { k: 'isle', id: h.isle } : h.volcano !== undefined ? { k: 'volcano', id: h.volcano } : h.legend ? { k: 'legend', id: h.legend } : h.balloon !== undefined ? { k: 'balloon', id: h.balloon } : h.fall !== undefined ? { k: 'fall', id: h.fall } : h.cable !== undefined ? { k: 'cable', id: h.cable } : null);
+const thingOf = (h: ReturnType<World['pick']>): Thing | null => (!h ? null : h.orb ? h.orb : h.robot !== undefined ? { k: 'robot', id: h.robot } : h.boat !== undefined ? { k: 'boat', id: h.boat } : h.isle !== undefined ? { k: 'isle', id: h.isle } : h.volcano !== undefined ? { k: 'volcano', id: h.volcano } : h.legend ? { k: 'legend', id: h.legend } : h.balloon !== undefined ? { k: 'balloon', id: h.balloon } : h.fall !== undefined ? { k: 'fall', id: h.fall } : h.cable !== undefined ? { k: 'cable', id: h.cable } : h.sub ? { k: 'sub', id: 0 } : h.ship !== undefined ? { k: 'ship', id: h.ship } : h.vault ? { k: 'vault', id: h.vault } : h.deep ? { k: 'deep', id: h.deep } : h.moon ? { k: 'moon', id: h.moon } : h.comet ? { k: 'comet', id: 0 } : null);
 export const game = new Game();

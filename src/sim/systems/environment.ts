@@ -1,3 +1,5 @@
+import { CORAL } from '../../data/deep';
+import { coralSum } from './sub';
 import { angle, clamp, lerp, smoothstep, type V3 } from '../../core/math';
 import { BUILDINGS, RECIPES, levelSpeed, type EnvKey } from '../../data/buildings';
 import { TRAIL } from '../../data/legends';
@@ -67,7 +69,7 @@ export function updateEnvironment(sim: Sim, dt: number) {
   const hT = 100 * smoothstep(38, 9, tBad), hP = 100 * smoothstep(38, 84, e.press), hTech = sim.tech('oceans') ? 100 : 62;
   const hMin = Math.min(hT, hP, hTech), hCap = Math.max(D.init.hydro, hMin);
   set('hydro', fx.hydro + (tBad < 20 ? 0.3 : 0) + (e.hydro > D.init.hydro + 2 ? sfx(sim, 'hydro') : 0), hCap, hMin === hT ? 'Temperatura global' : hMin === hP ? 'Pressão atmosférica' : 'Pesquisa: Recuperação dos oceanos');
-  set('waterQ', fx.waterQ + 0.25 * vegP + 0.15 * W.fish - sim.eventPower('acid') * 2.5, 40 + 60 * clamp(e.air / 68), 'Qualidade atmosférica');
+  set('waterQ', fx.waterQ + 0.25 * vegP + 0.15 * W.fish + CORAL.water * coralSum(sim) - sim.eventPower('acid') * 2.5, 40 + 60 * clamp(e.air / 68), 'Qualidade atmosférica');
   const sW = 20 + 80 * clamp(e.waterQ / 62), sT = 100 * (0.3 + 0.7 * smoothstep(36, 13, tBad));
   set('soil', info.soil.machines + 0.55 * vegP * regen, Math.min(sW, sT), sW < sT ? 'Qualidade da água' : 'Temperatura global');
   // Vegetação: derivada de solo, água e temperatura, limitada pelo estágio pesquisado.

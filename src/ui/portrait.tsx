@@ -1,4 +1,5 @@
 import { PEOPLE, stageOf, type Look, type Stage } from '../data/people';
+import { CONTACTS } from '../data/trade';
 import { game } from '../game/game';
 import type { Colonist } from '../sim/state';
 
@@ -35,6 +36,6 @@ export function Face({ look, stage, s = 56, helmet, sick }: { look: Look; stage:
 export function Portrait({ who, c, s = 56, helmet }: { who?: string; c?: Colonist; s?: number; helmet?: boolean }) {
   if (who === 'iris') return <svg width={s} height={s} viewBox="0 0 64 64" class="portrait"><rect width="64" height="64" fill="#0d2a30" /><circle cx="32" cy="32" r="21" fill="none" stroke="#4fe3cf" stroke-width="1.500" stroke-dasharray="22 7" class="spin" /><circle cx="32" cy="32" r="14" fill="none" stroke="#4fe3cf" stroke-width="2.500" opacity=".6" /><circle cx="32" cy="32" r="6.500" fill="#c9fff4" /></svg>;
   if (who === 'log') return <svg width={s} height={s} viewBox="0 0 64 64" class="portrait"><rect width="64" height="64" fill="#2c241c" /><path d="M10 34h5l3-12 5 24 5-32 5 36 5-26 4 14 3-4h9" fill="none" stroke="#ffb648" stroke-width="2.200" stroke-linejoin="round" /></svg>;
-  const p = c ?? game.sim?.s.colonists.find((x) => x.id === who), look = p?.look ?? PEOPLE[who ?? '']?.look ?? PEOPLE.alex.look;
-  return <Face look={look} stage={p ? stageOf(p.grow) : 'adult'} s={s} helmet={helmet} sick={!!p?.sick} />;
+  const p = c ?? game.sim?.s.colonists.find((x) => x.id === who), look = p?.look ?? PEOPLE[who ?? '']?.look ?? Object.values(CONTACTS).find((k) => k.key === who)?.look ?? PEOPLE.alex.look, far = !p && !PEOPLE[who ?? ''];
+  return <Face look={look} stage={p ? stageOf(p.grow) : 'adult'} s={s} helmet={helmet && !far} sick={!!p?.sick} />;
 }

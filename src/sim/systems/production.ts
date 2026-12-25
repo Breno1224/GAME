@@ -45,7 +45,7 @@ function wantsToRun(sim: Sim, b: Building): boolean {
   if (b.paused) { b.status = 'paused'; return false; }
   if (b.hp <= 0) { b.status = 'broken'; return false; }
   if (b.type === 'launchPad') { const f = sim.s.orbit.rocket?.phase === 'fuel'; b.status = f ? 'ok' : 'idle'; return f; }
-  if (!rc) { b.status = 'ok'; return !!def.use && (!!def.shield || !!def.drones || !!def.boats || !!def.decor || !!def.research || b.type === 'medlab'); }
+  if (!rc) { b.status = 'ok'; return !!def.use && (!!def.shield || !!def.drones || !!def.boats || !!def.decor || !!def.research || !!def.on || b.type === 'medlab'); }
   if (b.busy) return true;
   if (rc.robot && sim.s.robots.length >= robotCap(sim)) { b.status = 'done'; return sim.s.robots.some((r) => r.task?.kind === 'charge' && r.task.phase === 1 && r.hub === b.id); }
   if (b.type === 'planetCore') { if (sim.s.core.wave >= 1) { b.status = 'done'; return false; } if (!sim.s.core.on) { b.status = 'cond'; return false; } return true; }

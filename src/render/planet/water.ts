@@ -20,7 +20,7 @@ void main() {
 const FRAG = /* glsl */ `
 #include <common>
 ${GLSL_NOISE}
-uniform float uTime, uWaterQ, uDist, uNight, uAlive, uWave; uniform vec3 uWaterDead, uWaterAlive, uSun, uSunColor, uSky, uDust, uWaveDir, uAmb;
+uniform vec4 uHole[4]; uniform float uHoleK[4]; uniform float uTime, uWaterQ, uDist, uNight, uAlive, uWave; uniform vec3 uWaterDead, uWaterAlive, uSun, uSunColor, uSky, uDust, uWaveDir, uAmb;
 uniform vec3 fogColor; uniform float fogNear, fogFar;
 varying vec3 vW; varying float vD; varying float vCam; varying float vIce;
 void main() {
@@ -56,7 +56,11 @@ void main() {
   float ang = acos(clamp(dot(up, uWaveDir), -1.0, 1.0)) / 3.14159;
   if (uWave >= 0.0) col += vec3(0.35, 1.0, 0.85) * exp(-pow((ang - uWave) * 30.0, 2.0)) * step(uWave, 0.999) * 1.4;
   col = mix(col, fogColor, smoothstep(fogNear, fogFar, vCam));
-  gl_FragColor = vec4(col, max(ice, mix(smoothstep(0.0, 0.22, vD) * mix(0.8, 0.97, deep), 1.0, far * 0.6)));
+  float al = mix(smoothstep(0.0, 0.22, vD) * mix(0.8, 0.97, deep), 1.0, far * 0.6), ring = 0.0;
+  // Água limpa em volta do submarino e dos recifes vivos: dá para ver o fundo.
+  for (int i = 0; i < 4; i++) { if (uHoleK[i] < 0.01) continue; float q = distance(vW, uHole[i].xyz) / uHole[i].w + (b1.x + b2.y) * 0.05; float k = (1.0 - smoothstep(0.62, 1.0, q)) * uHoleK[i]; al = mix(al, 0.3, k * (1.0 - ice)); ring = max(ring, k * (1.0 - k) * 4.0 * uHoleK[i]); }
+  col += vec3(0.25, 0.55, 0.6) * ring * 0.10 * (uAmb + day * 0.3);
+  gl_FragColor = vec4(col, max(ice, al));
 }`;
 
 /** Mares, lagos e rios: a lâmina sobe com a hidrosfera; onde não há água, some. */

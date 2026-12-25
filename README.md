@@ -38,6 +38,7 @@ A tela se ajusta ao celular deitado (a partir de 640×360), ao celular em pé, a
 | Órbita, museu | U, Y | barra inferior |
 | Coleta automática (liga e desliga) | 4 | chave abaixo da equipe |
 | Lendas, rádio, bandeira | 5, 6, 7 | barra inferior, menu |
+| Observatório, colônias, lua | 8, 9, 0 | barra inferior |
 | Missões, mapa, inventário, planeta, diário, trabalho | J, M, I, G, L, O | barra inferior |
 | Pausa e velocidade | Espaço, 1, 2, 3 | barra superior |
 | Fechar o que está aberto | Esc | botão voltar (aplicativo) |
@@ -85,6 +86,16 @@ Um robô termina cada campanha em cerca de 2 h de jogo só com a dupla, e em 70 
 - **Rádio noturno:** com a Antena de rádio, gire o botão à noite. Quatro estações e uma história em sete partes.
 - **Bandeira:** desenhada em uma grade de pontos, aparece no mastro, nos barcos, no balão, nos postos das ilhas e nos foguetes.
 - **Planeta na tela inicial (só no aplicativo Android):** um widget mostra o planeta como está agora, quanto já foi restaurado e a missão atual. Coloque pelo menu do jogo ou segurando o dedo na tela inicial.
+
+## Festas, céu, colônias, lua e fundo do mar
+
+- **Festas das estações:** a primeira acontece no anoitecer seguinte à chegada do planeta a 50% de restauração; depois, uma a cada 30 dias, cada vez de uma estação. A vila se enfeita sozinha e todo mundo vai à praça. Você escolhe a mesa e a atração, e cada atração dá um bônus diferente. Com tempestade ou com o planeta abaixo de 50%, a festa espera.
+- **Observatório:** uma vista do céu para girar e aproximar. Dá para batizar estrelas, a lua e o cometa, achar cinco constelações antigas e desenhar as suas. Os nomes aparecem no céu do jogo.
+- **Cometa:** passa a cada seis dias, sempre de noite. Uma sonda lançada na janela certa traz gelo, cristal e poeira estelar.
+- **Outras colônias:** com a Antena interplanetária você conversa com os outros três planetas, compra, vende, atende pedidos e recebe cargueiros. Se você joga mais de uma campanha, a colônia de lá é a sua outra partida.
+- **Lua:** a Nave lunar leva duas pessoas. Elas andam aos pulos, mineram selenita, visitam um módulo antigo e olham o planeta de longe. O ar da base acaba, e quatro construções resolvem isso aos poucos.
+- **Submarino:** sai do Porto para uma cidade afundada, naufrágios e uma fonte quente. A cada sala, ir mais fundo ou voltar com o que achou. Recifes replantados limpam a água e trazem peixes.
+- **Salas seladas:** quatro por planeta, com duas portas cada e enigmas de energia, símbolos, espelhos e melodia. Contam quem viveu ali. O tempo para enquanto você pensa, e a ÍRIS ajuda.
 
 ## Civilização
 

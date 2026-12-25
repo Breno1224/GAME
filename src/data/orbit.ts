@@ -1,8 +1,9 @@
 import type { Bag } from './resources';
 import type { CampaignId } from './campaigns/types';
 
-export type CargoId = 'mapper' | 'weather' | 'sunsat' | 'tug' | 'shade' | 'truce' | 'sentinel' | 'crown' | 'core' | 'olab' | 'ogarden' | 'forge' | 'dome' | 'ferry' | 'supply';
-export type CargoKind = 'sat' | 'module' | 'trip';
+export type CargoId = 'mapper' | 'weather' | 'sunsat' | 'tug' | 'shade' | 'truce' | 'sentinel' | 'crown' | 'core' | 'olab' | 'ogarden' | 'forge' | 'dome' | 'ferry' | 'supply'
+  | 'lander' | 'moonhab' | 'moondrill' | 'moongun' | 'moongreen' | 'probe';
+export type CargoKind = 'sat' | 'module' | 'trip' | 'moon' | 'probe';
 export interface CargoDef {
   id: CargoId; kind: CargoKind; name: string; short: string; icon: string; color: string;
   desc: string;
@@ -13,7 +14,7 @@ export interface CargoDef {
   time: number; fuel: number;
   /** Quantos podem existir ao mesmo tempo. */
   max: number;
-  tech: 'rocketry' | 'station';
+  tech: 'rocketry' | 'station' | 'lunar' | 'astronomy';
   /** Exige a plataforma no nível 2. */
   heavy?: boolean;
   /** Só faz sentido em um dos planetas. */
@@ -51,6 +52,18 @@ const list: CargoDef[] = [
 
   { id: 'ferry', kind: 'trip', name: 'Nave de tripulação', short: 'Tripulação', icon: 'users', color: '#ffe08a', desc: 'Leva até três pessoas adultas e a bagagem de mão. A volta é de cápsula, quando você quiser.',
     effect: 'Leva gente para a estação, com mantimentos para a chegada.', cost: { plates: 12, polymer: 4, food: 18, water: 28 }, time: 30, fuel: 26, max: 1, tech: 'station' },
+  { id: 'probe', kind: 'probe', name: 'Sonda do cometa', short: 'Sonda', icon: 'comet', color: '#8ff0e0', desc: 'Leve, rápida e com um pote vazio na ponta. Só pode partir quando o cometa está perto.',
+    effect: 'Volta com poeira estelar, gelo e cristais. Quanto mais perto do meio da passagem for o lançamento, mais cheio vem o pote.', cost: { plates: 10, electronics: 8, battery: 3, water: 14 }, time: 30, fuel: 22, max: 1, tech: 'astronomy' },
+  { id: 'lander', kind: 'moon', name: 'Nave lunar', short: 'Ida à lua', icon: 'moon', color: '#dfe8ff', heavy: true, desc: 'Duas pessoas, quatro pernas compridas e uma bandeira dobrada. A volta é de cápsula, quando você quiser.',
+    effect: 'Leva gente à lua. Na primeira viagem, a própria nave vira a base.', cost: { alloy: 10, electronics: 10, polymer: 6, water: 24, food: 10 }, time: 44, fuel: 36, max: 1, tech: 'lunar' },
+  { id: 'moonhab', kind: 'moon', name: 'Casa lunar', short: 'Casa', icon: 'moonhab', color: '#ffe2b0', heavy: true, desc: 'Cúpula enterrada até a metade, com beliches e uma janela para o planeta.',
+    effect: 'A base recebe até cinco pessoas e gasta 45% menos ar.', cost: { alloy: 14, glass: 8, polymer: 8, water: 20 }, time: 44, fuel: 34, max: 1, tech: 'lunar' },
+  { id: 'moondrill', kind: 'moon', name: 'Perfuratriz lunar', short: 'Perfuratriz', icon: 'drill', color: '#cfe6ff', heavy: true, desc: 'Trabalha em silêncio. Lá em cima, tudo trabalha em silêncio.',
+    effect: 'Junta uma selenita a cada 34 segundos, mesmo sem ninguém na lua.', cost: { alloy: 10, parts: 14, battery: 6, water: 18 }, time: 40, fuel: 32, max: 1, tech: 'lunar' },
+  { id: 'moongun', kind: 'moon', name: 'Catapulta lunar', short: 'Catapulta', icon: 'magnet', color: '#b79bff', heavy: true, desc: 'Com a gravidade de lá, um bom empurrão chega em casa.',
+    effect: 'Manda para o planeta o que houver no depósito da base, sozinha, a cada 14 unidades.', cost: { alloy: 10, magnet: 6, copper: 12, water: 18 }, time: 40, fuel: 32, max: 1, tech: 'lunar' },
+  { id: 'moongreen', kind: 'moon', name: 'Estufa lunar', short: 'Estufa', icon: 'leaf', color: '#8fe07a', heavy: true, desc: 'Um canteiro sob vidro grosso. As plantas crescem altas demais e ninguém reclama.',
+    effect: 'A base produz o próprio ar: ninguém mais precisa voltar por falta dele.', cost: { alloy: 8, glass: 12, seeds: 12, water: 24 }, time: 40, fuel: 32, max: 1, tech: 'lunar' },
   { id: 'supply', kind: 'trip', name: 'Nave de carga', short: 'Carga', icon: 'box', color: '#c9a06a', desc: 'Água, comida e um pacote de cartas de quem ficou.',
     effect: 'Enche a despensa da estação.', cost: { plates: 10, food: 36, water: 40 }, time: 28, fuel: 26, max: 1, tech: 'station' },
 ];

@@ -3,7 +3,7 @@ export type ResId =
   | 'iron' | 'copper' | 'aluminum' | 'silicon' | 'coal' | 'crystal'
   | 'planks' | 'bricks' | 'plates' | 'electronics' | 'glass' | 'parts' | 'battery' | 'pipes'
   | 'polymer' | 'alloy' | 'solarcell' | 'magnet' | 'filter' | 'core'
-  | 'food' | 'compost' | 'honey';
+  | 'food' | 'compost' | 'honey' | 'selenite' | 'stardust';
 
 export type ResCat = 'natural' | 'mineral' | 'processado' | 'avancado' | 'vital';
 export type Bag = Partial<Record<ResId, number>>;
@@ -50,6 +50,8 @@ export const RESOURCES: Record<ResId, ResDef> = {
   magnet: r('magnet', 'Componentes magnéticos', 'avancado', 2, '#e0566f', 'Bobinas supercondutoras.'),
   filter: r('filter', 'Filtros atmosféricos', 'avancado', 1, '#dfe7df', 'Retêm partículas e gases tóxicos.'),
   core: r('core', 'Núcleos de energia', 'avancado', 4, '#7ef0d2', 'Energia densa e estável. Alimentam a engenharia planetária.'),
+  selenite: r('selenite', 'Selenita', 'avancado', 1, '#cfe6ff', 'Cristal da lua. Guarda a luz do dia e devolve à noite. Só existe lá em cima.'),
+  stardust: r('stardust', 'Poeira estelar', 'avancado', 0.5, '#ffd9f2', 'Trazida da cauda de um cometa. Tem os ingredientes de quase tudo, inclusive de nós.'),
   compost: r('compost', 'Composto orgânico', 'processado', 1, '#5b4a2c', 'Devolve vida microbiana ao solo.'),
 };
 export const RES_IDS = Object.keys(RESOURCES) as ResId[];

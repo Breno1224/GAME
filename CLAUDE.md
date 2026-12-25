@@ -27,3 +27,11 @@
 - Lendas, balão, teleférico e rádio têm regra em `src/sim/systems`, números e textos em `src/data` e desenho em `src/render/legendsView.ts` e `skyViews.ts`. Animais lendários são sempre pacíficos: nada de caça, dano ou medo.
 - Bandeira: `state.flag` é um texto de pontos (`src/data/flag.ts`); toda bandeira do mundo usa a mesma textura (`src/render/flag.ts`).
 - Widget do Android: `src/game/widget.ts` manda retrato e frase por `PlanetShell.saveWidget` a cada salvamento; `PlanetShell.addWidget` pede para fixar. O desenho fica em `PlanetWidget.java` e em `android/res/layout`. Widgets só aceitam as visões do `RemoteViews`.
+- Festas: `src/sim/systems/feast.ts` e `src/data/feasts.ts`; desenho em `src/render/feastView.ts`. A regra dos 50% e dos 30 dias está em `FEAST`.
+- Céu (estrelas, constelações, cometa): `heavens.ts` e `src/data/sky.ts`. O céu depende só da semente. Nomes digitados passam por `cleanName` e, em rótulos com HTML, por `esc`. A lua (`moon.ts`) tem referencial próprio: posições lá são direções na lua, e `moonToWorld` leva para o planeta.
+- Câmera na lua: `rig.landOn`, `rig.watch` (olhar o planeta) e `rig.leaveBody`; `game.onMoon` diz se está lá. Entradas e rótulos do planeta ficam desligados.
+- Comércio: `trade.ts` e `src/data/trade.ts`. `sim.net` traz o resumo das outras campanhas salvas, preenchido por `game.neighbours()`: a simulação não lê salvamentos. Preço novo não pode permitir lucro comprando e vendendo ao mesmo planeta.
+- Submarino (`sub.ts`, `src/data/deep.ts`): os lugares do fundo saem do mar do porto e ficam em `state.deep` depois de escolhidos.
+- Salas seladas (`vaults.ts`, `src/data/vaults.ts`): enigmas puros em `src/sim/puzzles.ts`, sempre com solução. `sim.advance` para enquanto `state.vaultAt` existir.
+- Componente de tela declarado dentro de outro usa `useStable` (`src/ui/kit.tsx`); sem isso o botão é recriado a cada atualização e o clique se perde.
+- Classe `top` é da barra superior: camadas por cima de tudo usam `scrim over`.
