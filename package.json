@@ -1,6 +1,6 @@
 {
   "name": "planet-reborn",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "PLANET REBORN — estratégia, sobrevivência, construção e restauração planetária",
   "type": "module",
@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:single": "vite build --mode single",
+    "apk": "node android/build.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

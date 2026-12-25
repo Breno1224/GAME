@@ -16,6 +16,14 @@ Abra http://127.0.0.1:5173.
 - `npm run build` gera a versão para hospedar em `dist/`.
 - `npm run build:single` gera um único arquivo, `dist-single/index.html`, que abre com dois cliques e funciona sem internet.
 
+## Aplicativo Android
+
+`npm run apk` gera `android/build/PlanetReborn.apk`: o jogo inteiro dentro de um aplicativo em tela cheia, deitado, que funciona sem internet. Precisa do Android 7 ou mais novo, com o Android System WebView na versão 111 ou mais nova.
+
+O script precisa de JDK 11+ e de poucas ferramentas (`apt-get install aapt apksigner zipalign dalvik-exchange zip` no Ubuntu); não usa Gradle nem Android Studio. A assinatura é uma chave de desenvolvimento (`android/debug.keystore`, senha pública de costume), suficiente para instalar direto no aparelho e atualizar por cima. Para publicar em loja, use uma chave própria e guardada, com `KEYSTORE` e `KEYSTORE_PASS`.
+
+A tela se ajusta ao celular deitado (a partir de 640×360), ao celular em pé, ao tablet e ao computador.
+
 ## Controles
 
 | Ação | Mouse e teclado | Toque |
@@ -29,6 +37,7 @@ Abra http://127.0.0.1:5173.
 | População, saúde | N, V | barra inferior |
 | Missões, mapa, inventário, planeta, diário, trabalho | J, M, I, G, L, O | barra inferior |
 | Pausa e velocidade | Espaço, 1, 2, 3 | barra superior |
+| Fechar o que está aberto | Esc | botão voltar (aplicativo) |
 | Desempenho | F3 | |
 
 ## Campanhas
@@ -64,6 +73,7 @@ O jogo salva sozinho a cada minuto, por campanha, no navegador. O menu também c
 | `src/game` | controle da partida, entrada, salvamento e guia inicial |
 | `src/audio` | música e efeitos gerados por código |
 | `src/ui` | interface em Preact |
+| `android` | casca do aplicativo Android, ícone e script que gera o APK |
 | `tests` | testes e um robô que joga as três campanhas até o fim |
 
 Para criar conteúdo novo, edite `src/data`. Uma construção, receita, tecnologia ou missão nova não exige mudar a simulação.

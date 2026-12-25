@@ -11,3 +11,6 @@
 - Preact 11 não acrescenta `px` a números em `style`: escreva a unidade.
 - `window.game` existe em desenvolvimento e com `#teste` no endereço, para testes de navegador.
 - `vite build --mode single` gera o arquivo único em `dist-single/`.
+- Formas de tela: celular deitado é `(orientation: landscape) and (max-height: 500px)`, celular em pé é largura até 760px. O critério está no CSS e em `src/ui/screen.ts`; mude nos dois. Tudo que encosta na borda usa `--st`, `--sr`, `--sb` e `--sl` (entalhe da câmera).
+- No toque não existe passar o mouse por cima: informação que só aparece em `data-tip` ou no hover precisa de outro caminho.
+- `npm run apk` gera o aplicativo Android (`android/`). A casca chama `window.planetReborn.back()` e `.hide()`; as versões usam sempre a mesma `android/debug.keystore`, senão o Android recusa a atualização por cima.

@@ -3,8 +3,8 @@ import { STEPS } from '../game/tutorial';
 import { Bar, Btn } from './kit';
 import { Ic } from './icons';
 import { num } from './text';
+import { touch } from './screen';
 
-const touch = () => matchMedia('(pointer: coarse)').matches;
 /** Guia do começo: um passo por vez, medido pelo estado real da partida. */
 export function Guide() {
   const n = game.sim.s.tutorial, st = STEPS[n]; if (!st || game.sim.s.scene) return null; const list = st.list?.(game) ?? [], act = st.act && (st.act.show?.(game) ?? true) ? st.act : null, ok = st.done?.(game) ?? false;

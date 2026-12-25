@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Planet Reborn</string>
+    <color name="space">#05090D</color>
+    <style name="Game" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/space</item>
+        <item name="android:colorPrimaryDark">@color/space</item>
+        <item name="android:navigationBarColor">@color/space</item>
+        <item name="android:colorAccent">#23B8A2</item>
+    </style>
+</resources>

@@ -244,7 +244,15 @@ export class Game {
   toggle(p: Panel) { this.panel = this.panel === p ? null : p; if (this.panel && this.mode) this.cancelMode(); audio.play('tick'); this.ui(); }
   setSpeed(s: 1 | 2 | 3) { this.speed = s; this.paused = false; this.ui(); }
   togglePause() { this.paused = !this.paused; audio.play('tick'); this.ui(); }
-  escape() { if (this.confirm) this.confirm = null; else if (this.intro) return this.finishIntro(); else if (this.mode) return this.cancelMode(); else if (this.panel) this.panel = null; else if (this.building !== null || this.poi || this.nodes.length || this.multi.length || this.colonists.size) { this.clearSel(); this.colonists.clear(); } else this.panel = 'menu'; this.ui(); }
+  escape() { if (this.confirm) this.confirm = null; else if (this.intro) return this.finishIntro(); else if (this.mode) return this.cancelMode(); else if (this.panel) this.panel = null; else if (this.side) { this.clearSel(); this.colonists.clear(); } else this.panel = 'menu'; this.ui(); }
+  /** Há algo selecionado, e o painel lateral está aberto. */
+  get side() { return this.building !== null || this.multi.length > 0 || this.nodes.length > 0 || !!this.poi || this.colonists.size > 0; }
+  /** Botão voltar do celular: fecha o que estiver aberto. Devolve false na tela inicial, quando o aplicativo pode sair. */
+  back(): boolean {
+    if (this.screen === 'title') { if (!this.confirm) return false; this.confirm = null; this.ui(); return true; }
+    if (this.screen === 'play' && (this.confirm || (!this.sim.s.scene && !(this.ending && !this.ending.closed)))) this.escape();
+    return true;
+  }
   /** Rolagem: em planejamento gira a peça com Alt; caso contrário, aproxima ou afasta. */
   wheel(dy: number, alt: boolean) { if (alt && this.mode?.k === 'build') { this.rotateGhost(Math.sign(dy) * 0.26); return; } this.world.rig.zoom(Math.exp(clamp(dy, -160, 160) * 0.0016)); }
 }

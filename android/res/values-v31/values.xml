@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Game" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/space</item>
+        <item name="android:colorPrimaryDark">@color/space</item>
+        <item name="android:navigationBarColor">@color/space</item>
+        <item name="android:colorAccent">#23B8A2</item>
+        <item name="android:windowSplashScreenBackground">@color/space</item>
+    </style>
+</resources>
