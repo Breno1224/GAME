@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { R } from '../sim/planet/planet';
 import { clamp, lerp, smoothstep } from '../core/math';
 
-export const DIST_MIN = 13, DIST_ORBIT = 560;
+export const DIST_MIN = 13, DIST_ORBIT = 640;
 export type ViewLevel = 'perto' | 'regiao' | 'panorama' | 'orbita';
 export const viewLevel = (d: number): ViewLevel => (d < 48 ? 'perto' : d < 130 ? 'regiao' : d < 330 ? 'panorama' : 'orbita');
 
@@ -12,7 +12,7 @@ export class CameraRig {
   /** Direção do alvo (unitária) e rumo tangente. */
   readonly target = new THREE.Vector3(0, 1, 0);
   readonly heading = new THREE.Vector3(1, 0, 0);
-  dist = 46; want = 46; max = 170; ground = 2;
+  dist = 46; want = 46; max = DIST_ORBIT; ground = 2;
   private vel = new THREE.Vector2(); private goal: THREE.Vector3 | null = null; private yaw = 0; private shakeT = 0;
   private readonly q = new THREE.Quaternion(); private readonly v = new THREE.Vector3(); private readonly side = new THREE.Vector3();
 
@@ -35,6 +35,12 @@ export class CameraRig {
   }
   fling(right: number, fwd: number) { this.vel.set(right, fwd); }
   rotate(a: number) { this.yaw += a; }
+  /** Ajusta o campo de visão à tela e o afastamento máximo para o planeta inteiro caber, com folga para a atmosfera. */
+  fit(w: number, h: number) {
+    this.cam.aspect = w / h; this.cam.fov = w < h ? 42 : 30; this.cam.updateProjectionMatrix();
+    const half = Math.atan(Math.tan((this.cam.fov * Math.PI) / 360) * Math.min(1, this.cam.aspect));
+    this.max = Math.max(DIST_ORBIT, (R * 1.08) / Math.sin(half) - R); this.want = Math.min(this.want, this.max);
+  }
   zoom(f: number) { this.want = clamp(this.want * f, DIST_MIN, this.max); }
   /** Unidades do mundo por pixel no plano do alvo. */
   unitsPerPx(h: number) { return (2 * this.dist * Math.tan((this.cam.fov * Math.PI) / 360)) / h; }

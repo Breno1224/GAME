@@ -9,7 +9,6 @@ import { World } from '../render/world';
 import { viewLevel } from '../render/camera';
 import { angle, clamp, lerp, offsetBearing, type V3 } from '../core/math';
 import { R } from '../sim/planet/planet';
-import { currentMission } from '../sim/systems/missions';
 import { restoration } from '../sim/systems/environment';
 import { studyTarget } from '../sim/systems/health';
 import { audio } from '../audio/audio';
@@ -56,7 +55,7 @@ export class Game {
       fresh.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.error = 'A placa de vídeo interrompeu o jogo. Seu progresso foi salvo; recarregue a página para continuar.'; this.save('auto'); this.paused = true; this.ui(); });
       this.reset(); this.wire(); this.input?.dispose(); this.input = new Input(this, fresh);
       this.screen = 'play';
-      if (!d) { this.intro = { t: 0, lines: this.introLines(c) }; this.world.rig.max = 560; this.world.rig.want = this.world.rig.dist = 520; }
+      if (!d) { this.intro = { t: 0, lines: this.introLines(c) }; this.world.rig.want = this.world.rig.dist = this.world.rig.max * 0.93; }
       else { this.world.rig.dist = 70; this.world.rig.want = 42; }
       audio.start(); this.last = performance.now(); cancelAnimationFrame(this.raf); this.raf = requestAnimationFrame(this.loop);
     } catch (e) {
@@ -74,7 +73,7 @@ export class Game {
     const w = this.world; if (!w) return; w.sun.castShadow = settings.shadows; w.quality = { shadows: settings.shadows, effects: settings.effects }; w.post.bloom = settings.bloom; w.veg.density = settings.vegetation; w.scaleK = settings.resolution; w.resize(); audio.volumes(settings.music, settings.sfx);
   }
   finishIntro() {
-    if (!this.intro) return; this.intro = null; const b = this.sim.planet.base; this.world.rig.lookAt(b, this.world.rig.heading.clone()); this.world.rig.want = 44; this.world.rig.max = this.maxDist(); this.sim.begin(); if (settings.guided) this.sim.s.tutorial = -1; this.ui();
+    if (!this.intro) return; this.intro = null; const b = this.sim.planet.base; this.world.rig.lookAt(b, this.world.rig.heading.clone()); this.world.rig.want = 44; this.sim.begin(); if (settings.guided) this.sim.s.tutorial = -1; this.ui();
   }
   /** Encerra o guia; ele pode ser reaberto em Como jogar. */
   endGuide() { this.sim.s.tutorial = -1; settings.guided = true; saveSettings(); this.ui(); }
@@ -102,7 +101,7 @@ export class Game {
     });
     bus.on('event', ({ phase }) => { if (phase === 'warn') audio.play('alert'); });
     bus.on('scene', ({ scene }) => { if (scene) { const p = S.planet.pois.find((x) => x.def.id === scene.poi); if (p) this.world.rig.flyTo(p.dir, 30); this.panel = null; this.mode = null; audio.play('scene'); } this.ui(); });
-    bus.on('coreOn', ({ dir }) => { this.world.rig.max = 560; this.panel = null; this.clearSel(); this.world.rig.flyTo(dir, 60); audio.play('core'); setTimeout(() => { if (this.screen === 'play') this.world.rig.want = 540; }, 3800); });
+    bus.on('coreOn', ({ dir }) => { this.panel = null; this.clearSel(); this.world.rig.flyTo(dir, 60); audio.play('core'); setTimeout(() => { if (this.screen === 'play') this.world.rig.want = this.world.rig.max; }, 3800); });
     bus.on('ended', () => { this.ending = { t: 0, closed: false }; this.panel = null; this.save('auto'); audio.play('ending'); });
   }
   private near(d: V3) { const t = this.world.rig.target; return clamp(1.25 - angle(d, { x: t.x, y: t.y, z: t.z }) * R / 60) * clamp(1.4 - this.world.rig.dist / 170); }
@@ -120,8 +119,8 @@ export class Game {
     const t1 = performance.now();
     if (this.intro) { // Descida da órbita até a cápsula.
       this.intro.t += dt; const k = clamp((this.intro.t - this.introHold) / 4.2), e = k * k * (3 - 2 * k); w.rig.rotate(dt * 0.05 * (1 - k)); w.rig.want = w.rig.dist = Math.exp(lerp(Math.log(520), Math.log(48), e)); if (k >= 1) this.finishIntro();
-    } else if (this.ending && !this.ending.closed) { this.ending.t += dt; w.rig.max = 560; w.rig.want = 540; w.rig.rotate(dt * 0.045); }
-    else { this.input.update(dt); this.tut.tick(this, dt); w.rig.max = this.maxDist(); if (w.rig.want > w.rig.max) w.rig.want = w.rig.max; if (this.follow) { const c = this.col(this.follow); w.rig.flyTo(c.pos); } }
+    } else if (this.ending && !this.ending.closed) { this.ending.t += dt; w.rig.want = w.rig.max; w.rig.rotate(dt * 0.045); }
+    else { this.input.update(dt); this.tut.tick(this, dt); if (this.follow) { const c = this.col(this.follow); w.rig.flyTo(c.pos); } }
     if (viewLevel(w.rig.dist) === 'orbita' && w.rig.dist > 400 && !this.intro && !sim.s.stats.orbit) sim.s.stats.orbit = true;
     this.preview();
     w.frame(dt, run || this.intro || sim.s.scene ? dt * (run ? Math.min(2, this.speed) : 1) : 0);
@@ -138,12 +137,6 @@ export class Game {
   /** A interface registra aqui os rótulos que acompanham o mundo a cada quadro. */
   frameHook: (() => void) | null = null;
   get introHold() { return this.intro ? 1.2 + this.intro.lines.length * 4.4 : 0; }
-  /** Quanto maior a colônia, mais longe a câmera chega. */
-  maxDist(): number {
-    const s = this.sim.s, n = s.buildings.filter((b) => b.state === 'active').length, orbit = s.core.on || s.stats.orbit || currentMission(this.sim)?.goals.some((g) => g.o.k === 'orbit');
-    return orbit ? 560 : Math.exp(lerp(Math.log(150), Math.log(560), clamp((n - 1) / 17)));
-  }
-
   // ------------------------------------------------------------ falas
   private startLine() { this.dlgT = 0; const l = this.dialogue[0]; if (l) { audio.play(l.who === 'iris' ? 'iris' : 'voice'); audio.speak(l.who, l.text, settings.voice); } this.ui(); }
   nextLine() { this.dialogue.shift(); audio.hush(); if (this.dialogue.length) this.startLine(); else this.ui(); }
@@ -253,7 +246,6 @@ export class Game {
   togglePause() { this.paused = !this.paused; audio.play('tick'); this.ui(); }
   escape() { if (this.confirm) this.confirm = null; else if (this.intro) return this.finishIntro(); else if (this.mode) return this.cancelMode(); else if (this.panel) this.panel = null; else if (this.building !== null || this.poi || this.nodes.length || this.multi.length || this.colonists.size) { this.clearSel(); this.colonists.clear(); } else this.panel = 'menu'; this.ui(); }
   /** Rolagem: em planejamento gira a peça com Alt; caso contrário, aproxima ou afasta. */
-  wheel(dy: number, alt: boolean) { if (alt && this.mode?.k === 'build') { this.rotateGhost(Math.sign(dy) * 0.26); return; } this.world.rig.zoom(Math.exp(clamp(dy, -160, 160) * 0.0016)); if (dy > 0 && this.world.rig.want >= this.world.rig.max - 1 && this.world.rig.max < 540 && !this.limitTold) { this.limitTold = true; this.sim.toast('info', 'A câmera sobe mais conforme a colônia cresce'); } }
-  private limitTold = false;
+  wheel(dy: number, alt: boolean) { if (alt && this.mode?.k === 'build') { this.rotateGhost(Math.sign(dy) * 0.26); return; } this.world.rig.zoom(Math.exp(clamp(dy, -160, 160) * 0.0016)); }
 }
 export const game = new Game();

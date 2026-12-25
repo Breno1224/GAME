@@ -71,7 +71,7 @@ export class World {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight, pr = Math.min(devicePixelRatio, 2) * this.scaleK;
     this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false);
     this.post.setSize(Math.max(2, Math.floor(w * pr)), Math.max(2, Math.floor(h * pr)));
-    this.rig.cam.aspect = w / h; this.rig.cam.fov = w < h ? 42 : 30; this.rig.cam.updateProjectionMatrix();
+    this.rig.fit(w, h);
   }
 
   /** Luz, céu e cor conforme a hora, o clima e a saúde do planeta. */
