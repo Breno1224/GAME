@@ -22,6 +22,10 @@ import { FaunaView } from './fauna';
 import { Effects } from './fx/effects';
 import { Ambient } from './fx/ambient';
 import { Clouds } from './fx/clouds';
+import { VolcanoFx } from './fx/volcanoFx';
+import { IceCaps, PathsView, RobotsView, SeaView } from './lifeViews';
+import { season } from '../sim/systems/seasons';
+import { SEASON } from '../data/seasons';
 import { surf } from './geo';
 import { BUILDINGS, type BId } from '../data/buildings';
 import type { V3 } from '../core/math';
@@ -37,6 +41,7 @@ export class World {
   readonly sun = new THREE.DirectionalLight(0xffffff, 3);
   readonly hemi = new THREE.HemisphereLight(0xffffff, 0x886644, 1);
   readonly cells: CellTexture; readonly terrain: Terrain; readonly water: Water; readonly sky = new Sky(); readonly veg: Vegetation; readonly nodes: NodesView; readonly buildings: BuildingsView; readonly people: PeopleView; readonly pois: PoisView; readonly fauna: FaunaView; readonly fx: Effects; readonly ambient = new Ambient(); readonly clouds: Clouds;
+  readonly sea: SeaView; readonly robots: RobotsView; readonly paths: PathsView; readonly caps: IceCaps; readonly volcano: VolcanoFx; private seaV = 0; private seasonFirst = true;
   veil = 0; private modelMat = modelMaterial(); private flash = 0; private off: (() => void)[] = []; quality = { shadows: true, effects: 1 };
   private skyDead = new THREE.Color(); private skyAlive = new THREE.Color(); private limbDead = new THREE.Color(); private limbAlive = new THREE.Color();
   private envKey = ''; private pmrem: THREE.PMREMGenerator; private envScene = new THREE.Scene(); private envMat: THREE.ShaderMaterial; private envRT: THREE.WebGLRenderTarget | null = null;
@@ -51,10 +56,10 @@ export class World {
     const L = sim.def.look; applyLook(L);
     this.skyDead.set(L.skyDead); this.skyAlive.set(L.skyAlive); this.limbDead.set(L.limbDead); this.limbAlive.set(L.limbAlive); U.uSunColor.value.set(L.sun);
     this.post = new Post(this.renderer);
-    this.cells = new CellTexture(sim); this.terrain = new Terrain(sim); this.water = new Water(sim); this.veg = new Vegetation(sim); this.nodes = new NodesView(sim); this.buildings = new BuildingsView(sim); this.people = new PeopleView(sim, this.modelMat); this.pois = new PoisView(sim, this.modelMat, U.uTime); this.fauna = new FaunaView(sim); this.fx = new Effects(sim, this.buildings); this.clouds = new Clouds(sim.def.gen.seed);
+    this.cells = new CellTexture(sim); this.terrain = new Terrain(sim); this.water = new Water(sim); this.veg = new Vegetation(sim); this.nodes = new NodesView(sim); this.buildings = new BuildingsView(sim); this.people = new PeopleView(sim, this.modelMat); this.pois = new PoisView(sim, this.modelMat, U.uTime); this.fauna = new FaunaView(sim); this.fx = new Effects(sim, this.buildings); this.clouds = new Clouds(sim.def.gen.seed); this.sea = new SeaView(sim, this.modelMat); this.robots = new RobotsView(sim, this.modelMat); this.paths = new PathsView(sim, this.modelMat); this.caps = new IceCaps(sim); this.volcano = new VolcanoFx(sim, this.fx);
     this.scene.fog = new THREE.Fog(0xffffff, 60, 400);
     const s = this.sun; s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.06; s.shadow.radius = 3;
-    this.scene.add(this.sky.dome, this.sky.shell, this.terrain.group, this.water.group, this.veg.group, this.nodes.group, this.buildings.group, this.people.group, this.pois.group, this.fauna.group, this.fx.group, this.ambient.mesh, this.clouds.mesh, s, s.target, this.hemi);
+    this.scene.add(this.sky.dome, this.sky.shell, this.terrain.group, this.water.group, this.veg.group, this.nodes.group, this.buildings.group, this.people.group, this.pois.group, this.fauna.group, this.fx.group, this.ambient.mesh, this.clouds.mesh, this.sea.group, this.robots.group, this.paths.mesh, this.caps.group, s, s.target, this.hemi);
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envMat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: new THREE.Color() }, b: { value: new THREE.Color() }, c: { value: new THREE.Color() }, k: { value: 1 } },
       vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -82,11 +87,13 @@ export class World {
     for (const [v, k] of [[f.up, Math.sin(a) * 0.95], [f.east, Math.cos(a)], [f.north, 0.45]] as const) S.add(tmp.set(v.x, v.y, v.z).multiplyScalar(k)); S.normalize();
     if (o > 0) { const cam = this.rig, side = new THREE.Vector3().crossVectors(cam.heading, cam.target); tmp.copy(cam.target).multiplyScalar(0.8).addScaledVector(side, -0.62).addScaledVector(cam.heading, 0.42).normalize(); S.lerp(tmp, o).normalize(); }
     const el = S.dot(up), day = smoothstep(-0.1, 0.24, el), low = (1 - smoothstep(0.05, 0.42, el)) * day;
-    const air = clamp(progress(sim, 'air') * 0.75 + e.veg / 160), alive = restoration(sim), storm = clamp(sim.eventPower('sandstorm')), over = clamp(sim.eventPower('lightning') + sim.eventPower('acid') * 0.7) * (1 - o);
+    const air = clamp(progress(sim, 'air') * 0.75 + e.veg / 160), alive = restoration(sim), ash = sim.ash, storm = clamp(sim.eventPower('sandstorm') + sim.eventPower('blizzard')), over = clamp(sim.eventPower('lightning') + sim.eventPower('acid') * 0.7 + ash * 1.15) * (1 - o * 0.7);
     U.uNight.value = 1 - day; U.uAlive.value = alive; U.uAir.value = air; U.uFill.value = e.hydro / 100; U.uWaterQ.value = e.waterQ / 100; U.uWind.value = sim.wind; U.uStorm.value = storm * (1 - o);
     const sky = this.sky.u;
     c1.copy(this.skyDead).lerp(this.skyAlive, air); // horizonte
     sky.uSkyHor.value.copy(c1).multiplyScalar(0.92).lerp(c2.set('#ff9a5c'), low * 0.4);
+    // A estação puxa a cor do céu; a cinza do vulcão apaga tudo.
+    const lk = season(sim).look; if (lk.sky) c1.lerp(c2.set(lk.sky[0]), lk.sky[1] * this.seasonK * 0.6); if (ash > 0.01) c1.lerp(c2.set('#6a5c55'), ash * 0.82); sky.uSkyHor.value.lerp(c1, ash * 0.8 + (lk.sky ? 0.35 * this.seasonK : 0));
     sky.uSkyTop.value.copy(c1).multiply(c2.set('#7f97c4').lerp(c1, 0.35)).lerp(c1, 0.25 * (1 - air));
     sky.uLimb.value.copy(this.limbDead).lerp(this.limbAlive, air).multiplyScalar(0.35 + 0.65 * clamp(e.press / 90)); sky.uDay.value = day; sky.uShell.value = smoothstep(110, 330, this.rig.dist); sky.uCam.value.copy(this.rig.cam.position);
     sky.uAurora.value = smoothstep(50, 85, e.mag) * smoothstep(0.02, 0.12, progress(sim, 'mag'));
@@ -108,7 +115,7 @@ export class World {
     this.water.uAmb.value.copy(this.hemi.color).multiplyScalar(0.55);
     const fog = this.scene.fog as THREE.Fog, d = this.rig.dist;
     fog.color.copy(sky.uSkyHor.value).multiplyScalar(0.1 + 0.9 * day).lerp(c2.set('#0c1428'), (1 - day) * 0.6);
-    const clear = lerp(0.72, 1.5, air) * (1 - storm * 0.72);
+    const clear = lerp(0.72, 1.5, air) * (1 - storm * 0.72) * (1 - ash * 0.35);
     fog.near = lerp(d * 1.05 + 14 * clear, 5000, o); fog.far = lerp(d * 1.6 + 150 * clear, 9000, o);
     (this.water.material.uniforms.fogColor.value as THREE.Color).copy(fog.color); this.water.material.uniforms.fogNear.value = fog.near; this.water.material.uniforms.fogFar.value = fog.far;
     const pu = this.post.u; pu.uExp.value = lerp(1.32, 1, day) * lerp(1, 0.94, o); pu.uSat.value = lerp(0.9, 1.05, alive); pu.uTint.value.set(lerp(1.0, 1, alive), 1, lerp(0.95, 1.01, alive)); pu.uTime.value = this.time % 100; pu.uVig.value = lerp(0.34, 0.2, o);
@@ -130,11 +137,11 @@ export class World {
     const t = this.rig.target;
     this.rig.update(dt, this.sim.planet.heightAt(t));
     U.uDist.value = this.rig.dist; U.uFlat.value = lerp(1, 0.42, smoothstep(210, 430, this.rig.dist)); this.nodes.group.visible = this.rig.dist < 380; U.uTarget.value.copy(t);
-    this.cells.update(sdt); this.terrain.refresh();
+    this.seasons(dt); this.cells.update(sdt); if (this.sim.planet.dirtyCells.size) this.seaV = 1; this.terrain.refresh(); if (this.seaV) { this.seaV = 0; this.water.reground(); }
     this.atmosphere();
     this.terrain.update(this.rig.cam.position, this.rig.dist); this.water.update(this.rig.cam.position, this.rig.dist);
     this.veg.update(this.rig.cam.position, this.rig.dist); this.nodes.update(sdt, t, this.rig.dist, this.time); this.buildings.update(sdt, this.time);
-    this.people.update(sdt); this.pois.update(); this.fauna.update(sdt, t, this.rig.dist, this.time, this.rig.cam.position); this.fx.update(sdt, this.rig.dist, this.rig.cam.position, t);
+    this.people.update(sdt); this.pois.update(); this.fauna.update(sdt, t, this.rig.dist, this.time, this.rig.cam.position); this.sea.update(sdt, this.time, this.rig.dist, this.fx.pt); this.robots.update(sdt, this.fx.pt); this.caps.update(sdt); this.volcano.update(sdt, this.rig.dist); this.fx.update(sdt, this.rig.dist, this.rig.cam.position, t);
     // Só há duas lanternas no terreno: ficam com quem está mais perto do centro da vista.
     const tg = this.rig.target, lit = this.people.list.filter((p) => p.root.visible).map((p) => ({ p, d: p.pos.x * tg.x + p.pos.y * tg.y + p.pos.z * tg.z })).sort((a, b) => b.d - a.d); for (let i = 0; i < 2; i++) { const p = lit[i]?.p; U.uLamp.value[i].set(p?.pos.x ?? 0, p?.pos.y ?? 0, p?.pos.z ?? 0, p ? 1 : 0); }
     const core = this.sim.s.core; if (core.on) { const b = this.sim.s.buildings.find((x) => x.type === 'planetCore'); if (b) U.uWaveDir.value.set(b.dir.x, b.dir.y, b.dir.z); U.uWave.value = core.wave; } else U.uWave.value = -1;
@@ -142,6 +149,13 @@ export class World {
     this.sky.shell.visible = this.sky.u.uShell.value > 0.01;
     this.renderer.info.reset();
     this.post.render(this.scene, this.rig.cam);
+  }
+  /** Intensidade da estação: sobe e desce perto da virada. */
+  private get seasonK() { const t = this.sim.s.time % SEASON; return clamp(Math.min(t, SEASON - t) / 24); }
+  /** Neve no chão, folhas e flores mudam devagar de uma estação para a outra. */
+  private seasons(dt: number) {
+    const l = season(this.sim).look, k = this.seasonFirst ? 1 : 1 - Math.exp(-dt * 0.35); this.seasonFirst = false; const bl = this.sim.eventPower('blizzard') * 0.4;
+    U.uSnow.value += (Math.min(1, (l.snow ?? 0) + bl) - U.uSnow.value) * k; U.uLeaf.value += ((l.leaf ?? 0) - U.uLeaf.value) * k; U.uPetal.value += ((l.bloom ?? 0) - U.uPetal.value) * k;
   }
   /** Partículas do ar conforme o tempo: poeira, areia, chuva, pólen ou vaga-lumes. */
   private weather() {
@@ -151,8 +165,15 @@ export class World {
     this.clouds.update(clamp(e.hydro / 100 * 0.75 + (e.press - 40) / 400 + sim.eventPower('lightning') * 0.4 + acid * 0.4), d, amb, dirty);
     if (d >= 150) return;
     const rain = Math.max(acid, sim.eventPower('lightning') * 0.7);
-    if (sand > 0.05) A.set(1500 * sand * q, { box: [box, 18, box], vel: [26, 0.6, 7], c: c1.copy(U.uDust.value).lerp(c2.set('#ffe9c8'), 0.45).multiplyScalar(1.25 * sun), size: 0.07 + d * 0.0009, len: 14, a: 0.6 });
+    const ash = sim.ash, bliz = sim.eventPower('blizzard'), fall = season(sim).look.fall, sk = this.seasonK, W = sim.wind;
+    if (bliz > 0.05) A.set(1500 * bliz * q, { box: [box, 18, box], vel: [21, -5, 6], c: c1.set('#f4f9ff').multiplyScalar(1.1 * sun), size: 0.07 + d * 0.0009, len: 4, a: 0.85 });
+    else if (ash > 0.05) A.set(1100 * ash * q, { box: [box, 20, box], vel: [1.6, -1.7, 0.7], c: c1.set('#8b827c').multiplyScalar(0.8 * sun), size: 0.07 + d * 0.0006, len: 1.2, a: 0.75, tw: 0.4 });
+    else if (sand > 0.05) A.set(1500 * sand * q, { box: [box, 18, box], vel: [26, 0.6, 7], c: c1.copy(U.uDust.value).lerp(c2.set('#ffe9c8'), 0.45).multiplyScalar(1.25 * sun), size: 0.07 + d * 0.0009, len: 14, a: 0.6 });
     else if (rain > 0.05) A.set(1300 * rain * q, { box: [box, 26, box], vel: [2.5, -30, 1], c: acid > 0 ? c1.set('#c6e86a').multiplyScalar(0.8 * sun) : c1.set('#a9c8e8').multiplyScalar(0.8 * sun), size: 0.022 + d * 0.0004, len: 17, a: 0.55 });
+    else if (fall === 'snow') A.set(620 * sk * q, { box: [box, 18, box], vel: [1.6 * W, -2.1, 0.7], c: c1.set('#f7fbff').multiplyScalar(1.05 * sun), size: 0.06 + d * 0.0006, len: 1, a: 0.85, tw: 0.35 });
+    else if (fall === 'rain') A.set(620 * sk * q, { box: [box, 24, box], vel: [2, -24, 0.8], c: c1.set('#b4d2ea').multiplyScalar(0.75 * sun), size: 0.02 + d * 0.0004, len: 15, a: 0.45 });
+    else if (fall === 'leaves' && alive > 0.3) A.set(150 * sk * q, { box: [box, 13, box], vel: [2.4 * W, -1.1, 0.9], c: c1.set('#d9772a').multiplyScalar(1.1 * sun), size: 0.1 + d * 0.0006, len: 1.7, a: 0.95, tw: 0.7 });
+    else if (fall === 'petals' && alive > 0.3 && U.uNight.value < 0.7) A.set(200 * sk * q, { box: [box, 12, box], vel: [1.7 * W, -0.6, 0.7], c: c1.set('#ffc3d6').multiplyScalar(1.1 * sun), size: 0.075 + d * 0.0005, len: 1.4, a: 0.9, tw: 0.8 });
     else if (alive > 0.42 && U.uNight.value > 0.6) A.set(260 * alive * q, { box: [box, 5, box], vel: [0.35, 0.05, 0.2], c: '#d8ff6a', size: 0.075, a: 1, add: 1, tw: 1 });
     else if (alive > 0.3) A.set(220 * q, { box: [box, 11, box], vel: [1.1 * sim.wind, 0.12, 0.4], c: c1.set('#fff3c4').multiplyScalar(sun), size: 0.055, a: 0.6 * alive, tw: 0.6 });
     else A.set((160 + 420 * dirty) * sim.wind * q, { box: [box, 12, box], vel: [7 * sim.wind, 0.15, 1.6], c: c1.copy(U.uDust.value).multiplyScalar(1.35 * sun), size: 0.05 + d * 0.0005, len: 2.2, a: 0.34 * dirty });
@@ -170,12 +191,16 @@ export class World {
     at(b); p.normalize(); return { x: p.x, y: p.y, z: p.z };
   }
   /** O que está sob o cursor: pessoa, construção, local histórico ou recurso. */
-  pick(x: number, y: number): { colonist?: string; building?: number; poi?: string; node?: number } | null {
+  pick(x: number, y: number): { colonist?: string; building?: number; poi?: string; node?: number; robot?: string; boat?: number; volcano?: number; isle?: number } | null {
     const r = this.aim(x, y), px = this.rig.unitsPerPx(this.canvas.clientHeight), v = new THREE.Vector3(); let best = 1e9, out: ReturnType<World['pick']> = null;
     const near = (p: THREE.Vector3, rad: number) => { const t = r.direction.dot(tmp.copy(p).sub(r.origin)); return t > 0 && r.distanceSqToPoint(p) < rad * rad ? t : -1; };
     for (const p of this.people.list) if (p.root.visible) { v.copy(p.pos).addScaledVector(tmp.copy(p.pos).normalize(), 0.9 * p.size); const t = near(v, Math.max(1, px * 16)); if (t > 0 && t - 3 < best) { best = t - 3; out = { colonist: p.c.id }; } }
+    for (const p of this.robots.list) { v.copy(p.pos).addScaledVector(tmp.copy(p.pos).normalize(), 0.7); const t = near(v, Math.max(0.9, px * 16)); if (t > 0 && t - 3 < best) { best = t - 3; out = { robot: p.r.id }; } }
+    for (const p of this.sea.boats.values()) { const t = near(p.pos, Math.max(2, px * 20)); if (t > 0 && t - 3 < best) { best = t - 3; out = { boat: p.b.id }; } }
     for (const w of this.buildings.views.values()) { const b = BUILDINGS[w.b.type]; v.copy(surf(this.sim.planet, w.b.dir, b.height * 0.35)); if (near(v, Math.max(b.radius, b.height * 0.55) + 0.5) < 0) continue; const h = this.ray.intersectObject(w.body, false)[0]; const t = h ? h.distance : near(surf(this.sim.planet, w.b.dir, 0.3), b.radius); if (t > 0 && t < best) { best = t; out = { building: w.b.id }; } }
     for (const p of this.sim.planet.pois) { if (this.sim.s.pois[p.def.id] === 'hidden') continue; const t = near(surf(this.sim.planet, p.dir, 1), Math.max((p.def.radius ?? 5) * 0.85, px * 18)); if (t > 0 && t < best) { best = t; out = { poi: p.def.id }; } }
+    this.sim.isles.forEach((q, i) => { if (!this.sim.explored[this.sim.planet.grid.cellAt(q.shore)]) return; const t = near(surf(this.sim.planet, q.center, 0.6), Math.max(4, px * 18)); if (t > 0 && t < best) { best = t; out = { isle: i }; } });
+    if (!out) this.sim.s.volcanoes.forEach((q, i) => { const t = near(surf(this.sim.planet, q.d, -2), Math.max(9, px * 18)); if (t > 0 && t < best) { best = t + 6; out = { volcano: i }; } });
     if (this.rig.dist < 210) this.sim.s.nodes.forEach((n, i) => { if (n.amount <= 0 || Math.abs(n.dir.x - this.rig.target.x) > 0.9) return; const t = near(surf(this.sim.planet, n.dir, n.type === 'tree' ? 1.4 : 0.6), Math.max(1.35, px * 9)); if (t > 0 && t < best - 0.6) { best = t; out = { node: i }; } });
     return out;
   }
@@ -207,5 +232,5 @@ export class World {
     else if (this.slow > 90 && this.frameMs > 40 && this.sun.castShadow) { this.sun.castShadow = false; this.post.bloom = false; this.slow = 0; }
     else if (this.slow < -160 && this.scaleK < 1) { this.scaleK = Math.min(1, this.scaleK + 0.08); this.slow = 0; this.resize(); }
   }
-  dispose() { for (const f of this.off) f(); this.renderer.dispose(); this.post.dispose(); this.pmrem.dispose(); }
+  dispose() { for (const f of this.off) f(); this.paths.dispose(); this.renderer.dispose(); this.post.dispose(); this.pmrem.dispose(); }
 }

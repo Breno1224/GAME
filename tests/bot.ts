@@ -1,5 +1,6 @@
 import { angle, offsetBearing } from '../src/core/math';
 import { BUILDINGS, RECIPES, upgradeCost, type BId } from '../src/data/buildings';
+import type { CampaignId } from '../src/data/campaigns/types';
 import type { Bag, ResId } from '../src/data/resources';
 import { TECHS } from '../src/data/techs';
 import { R } from '../src/sim/planet/planet';
@@ -10,6 +11,7 @@ import { startResearch, techLock } from '../src/sim/systems/research';
 import { choiceLock, choose, continueScene, poiDef } from '../src/sim/systems/exploration';
 import { activateCore } from '../src/sim/systems/environment';
 import { powerTotals } from '../src/sim/systems/power';
+import { iceLock } from '../src/sim/systems/ice';
 import { RECRUITS } from '../src/data/people';
 import { recruit } from '../src/sim/systems/population';
 
@@ -26,6 +28,9 @@ export const PLANS: Record<string, string> = {
   helios: `b:shelter b:collector b:field e:h_pod b:depot b:generator b:workshop t:tools t:smelting b:smelter t:shielding b:shieldTower t:sawmill b:sawmill t:packs t:mining b:drill:iron b:drill:coal b:field t:solar b:solar b:solar b:generator b:lab e:h_mine t:factory b:factory b:solar b:solar e:h_obs b:drill:copper t:batteries b:batteryPlant u:lab b:bank t:refining b:refinery e:h_sat t:drones b:droneHub
     t:alloys t:geothermal b:powerPlant t:magnetism b:magGen t:thermal b:tempControl b:tempControl t:storage t:waterTech t:oxygen b:o2gen b:magGen e:h_vault b:powerPlant t:air b:airPurifier t:soil b:composter b:soilStation b:purifier b:collector:raw b:magGen t:reforest b:reforest t:cores t:atmosphere b:atmoCore b:o2gen t:terraform b:airPurifier b:terraTower e:h_core
     t:fusion b:fusion b:atmoCore b:tempControl t:planetCore b:planetCore core`,
+  boreas: `b:brazier b:shelter b:collector b:field b:depot e:b_light b:generator b:workshop t:tools t:smelting b:smelter t:sawmill b:sawmill t:suits t:packs b:heatTower b:field t:mining b:drill:iron b:drill:coal e:b_train t:solar b:solar b:solar b:generator b:lab t:factory b:factory e:b_school e:b_radio
+    b:solar b:solar b:drill:copper t:batteries b:batteryPlant b:bank t:refining b:refinery u:lab t:alloys t:geothermal b:powerPlant t:thermal b:tempControl e:b_mirror t:cores t:mirrors b:sunMirror t:drones b:droneHub t:magnetism b:magGen b:magGen b:powerPlant b:sunMirror e:b_reactor t:storage t:waterTech b:purifier b:collector:raw t:soil b:composter b:soilStation
+    t:oxygen b:o2gen b:magGen e:b_vault t:reforest b:reforest t:atmosphere b:atmoCore b:powerPlant t:air b:airPurifier t:terraform b:terraTower b:tempControl e:b_city t:fusion b:fusion b:atmoCore t:planetCore b:planetCore core`,
 };
 const RAW: ResId[] = ['wood', 'stone', 'sand', 'soil', 'fiber', 'iron', 'copper', 'aluminum', 'silicon', 'coal', 'crystal', 'seeds'];
 const MAKES: Partial<Record<ResId, string[]>> = {};
@@ -70,6 +75,7 @@ export class Bot {
       else if (k === 'l') this.link();
       else if (k === 'core') { if (!activateCore(sim) && !s.core.on) this.freePower(); }
     }
+    if (sim.def.missions[s.mission]?.goals.some((g, i) => g.o.k === 'links' && s.goals[i] < 1) && sim.tech('conveyors')) this.link();
     this.supply(need);
     this.tune();
   }
@@ -108,6 +114,9 @@ export class Bot {
   }
   private explore(id: string) {
     const sim = this.sim, st = sim.s.pois[id]; if (st === 'hidden' || st === 'done') return;
+    // Local preso no gelo: acende um braseiro ao lado e espera.
+    const site = sim.planet.pois.find((p) => p.def.id === id)!;
+    if (iceLock(sim, id)) { if (!sim.s.buildings.some((b) => b.type === 'brazier' && angle(b.dir, site.dir) * R < 18)) for (let r = 6; r < 15; r += 1.5) for (let j = 0; j < 12; j++) { const d = offsetBearing(site.dir, j * 0.524, r / R); if (!sim.whyNot('brazier', d)) { sim.place('brazier', d, 0); return; } } return; }
     if (sim.s.colonists.some((c) => c.task?.kind === 'explore' || c.queue.some((q) => q.kind === 'explore'))) return;
     const c = [...sim.s.colonists].sort((a, b) => (b.id === 'maya' ? 1 : 0) - (a.id === 'maya' ? 1 : 0)).find((x) => x.down <= 0 && Math.min(x.needs.food, x.needs.water, x.needs.temp, x.needs.rest) > 45 && x.health > 55);
     if (c) sim.order(c, { kind: 'explore', poi: id });
@@ -183,7 +192,7 @@ export class Bot {
 
 export interface RunResult { sim: Sim; bot: Bot; minutes: number; missions: { t: number; what: string }[] }
 /** Joga até o fim ou até `maxMin` minutos de jogo. */
-export function play(campaign: 'eden' | 'nexus' | 'helios', maxMin = 200, onMinute?: (sim: Sim, bot: Bot, m: number) => void, team = true): RunResult {
+export function play(campaign: CampaignId, maxMin = 200, onMinute?: (sim: Sim, bot: Bot, m: number) => void, team = true): RunResult {
   const sim = new Sim(campaign); sim.headless = true; sim.begin();
   const bot = new Bot(sim, undefined, team);
   let next = 0, minute = 0;

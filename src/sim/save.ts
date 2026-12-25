@@ -18,7 +18,8 @@ export function serialize(sim: Sim): SaveData {
   const diff: SaveData['nodes'] = [];
   nodes.forEach((n, i) => { if (n.amount !== n.max || n.marked) diff.push([i, n.amount, n.marked ? 1 : 0, n.k]); });
   const state = JSON.parse(JSON.stringify(rest)) as Omit<GameState, 'nodes'>;
-  for (const c of state.colonists) { delete c.path; delete c.pathKey; }
+  for (const c of [...state.colonists, ...state.robots]) { delete c.path; delete c.pathKey; }
+  for (const b of state.boats) delete b.path;
   return { v: 1, campaign: sim.s.campaign, savedAt: Date.now(), state, nodes: diff, explored: packBits(sim.explored) };
 }
 export function deserialize(d: SaveData): Sim {

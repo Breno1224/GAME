@@ -22,7 +22,7 @@ export const nexus: CampaignDef = {
     amount: 0.85,
   },
   start: { water: 24, food: 24, seeds: 4, electronics: 2 },
-  needsRate: 1.08,
+  needsRate: 1.08, volcanoes: 2,
   intro: [
     { who: 'iris', text: 'Nexus-07. O sinal que seguimos vem do subsolo. Aviso: contagem de radiação elevada em regiões que brilham em verde.' },
     { who: 'alex', text: 'Então a regra é não pisar no que brilha.' },

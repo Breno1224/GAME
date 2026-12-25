@@ -6,6 +6,8 @@ import { WILD, wildTarget } from '../../data/wild';
 import { R } from '../planet/planet';
 import type { Sim } from '../sim';
 import type { EnvState } from '../state';
+import { sfx } from './seasons';
+import { ash } from './volcano';
 
 export interface EnvInfo { cap: number; by: string | null; trend: number; machines: number }
 export type EnvReport = Record<EnvKey, EnvInfo>;
@@ -36,7 +38,7 @@ export function updateEnvironment(sim: Sim, dt: number) {
     if (!rc?.env || b.run <= 0) continue;
     for (const [k, v] of Object.entries(rc.env) as [keyof typeof fx, number][]) fx[k] += v * b.run * levelSpeed(b.level);
   }
-  const magP = e.mag / 100, pressP = e.press / 100, vegP = e.veg / 100, W = sim.s.wild, regen = sim.mult('regen') * (sim.s.species.insect ? 1.2 : 1) * (1 + 0.1 * W.bird);
+  const magP = e.mag / 100, pressP = e.press / 100, vegP = e.veg / 100, W = sim.s.wild, regen = sfx(sim, 'regen') * sim.mult('regen') * (sim.s.species.insect ? 1.2 : 1) * (1 + 0.1 * W.bird);
   const set = (k: EnvKey, rate: number, cap: number, by: string | null) => {
     let v = e[k];
     // Acima do teto o indicador recua; abaixo, avança mais devagar conforme se aproxima dele.
@@ -44,7 +46,7 @@ export function updateEnvironment(sim: Sim, dt: number) {
     const r = info[k]; r.cap = cap; r.by = cap < IND[k].max * 0.97 ? by : null;
     e[k] = clamp(v, 0, IND[k].max);
   };
-  const stormAir = sim.eventPower('sandstorm') * 1.6 + sim.eventPower('leak') * 2.2;
+  const stormAir = sim.eventPower('sandstorm') * 1.6 + sim.eventPower('leak') * 2.2 + ash(sim) * 1.6;
   info.mag.machines = fx.mag; info.press.machines = fx.press * (0.35 + 0.65 * magP); info.o2.machines = fx.o2 * (0.35 + 0.65 * pressP);
   info.air.machines = fx.air; info.waterQ.machines = fx.waterQ; info.hydro.machines = fx.hydro; info.soil.machines = fx.soil * (0.45 + 0.55 * clamp(e.waterQ / 50)); info.bio.machines = fx.bio;
 
@@ -56,18 +58,18 @@ export function updateEnvironment(sim: Sim, dt: number) {
   e.cool = 1 - Math.exp(-fx.cool / 52);
   const c = clamp(0.34 * airN + 0.24 * vegP + 0.14 * (e.hydro / 100) + 0.55 * e.cool);
   const swing = Math.sin(sim.s.time * 0.011) * D.swing * 0.35 * (1 - pressP);
-  const tt = lerp(D.init.temp, D.tIdeal, c) + swing;
+  const tt = lerp(D.init.temp, D.tIdeal, c) + swing + sfx(sim, 'temp') * 0.3;
   e.temp += (tt - e.temp) * (1 - Math.exp(-dt / 260));
   info.temp.cap = tt; info.temp.by = e.cool < 0.4 ? 'Regulação térmica e ar limpo' : airN < 0.5 ? 'Qualidade atmosférica' : vegP < 0.4 ? 'Vegetação' : null; info.temp.machines = -fx.cool;
   const T = e.temp, tBad = Math.abs(T - D.tIdeal);
   const hT = 100 * smoothstep(38, 9, tBad), hP = 100 * smoothstep(38, 84, e.press), hTech = sim.tech('oceans') ? 100 : 62;
   const hMin = Math.min(hT, hP, hTech), hCap = Math.max(D.init.hydro, hMin);
-  set('hydro', fx.hydro + (tBad < 20 ? 0.3 : 0), hCap, hMin === hT ? 'Temperatura global' : hMin === hP ? 'Pressão atmosférica' : 'Pesquisa: Recuperação dos oceanos');
+  set('hydro', fx.hydro + (tBad < 20 ? 0.3 : 0) + (e.hydro > D.init.hydro + 2 ? sfx(sim, 'hydro') : 0), hCap, hMin === hT ? 'Temperatura global' : hMin === hP ? 'Pressão atmosférica' : 'Pesquisa: Recuperação dos oceanos');
   set('waterQ', fx.waterQ + 0.25 * vegP + 0.15 * W.fish - sim.eventPower('acid') * 2.5, 40 + 60 * clamp(e.air / 68), 'Qualidade atmosférica');
   const sW = 20 + 80 * clamp(e.waterQ / 62), sT = 100 * (0.3 + 0.7 * smoothstep(36, 13, tBad));
   set('soil', info.soil.machines + 0.55 * vegP * regen, Math.min(sW, sT), sW < sT ? 'Qualidade da água' : 'Temperatura global');
   // Vegetação: derivada de solo, água e temperatura, limitada pelo estágio pesquisado.
-  const vT = 100 * Math.min(sim.vegStage, (e.soil / 100) * 1.25, 0.16 + (e.hydro / 100) * 1.1, 0.12 + smoothstep(36, 10, tBad) * 0.9);
+  const vT = 100 * Math.min(sim.vegStage, sim.ice ? 0.06 + sim.ice.frac : 1, (e.soil / 100) * 1.25, 0.16 + (e.hydro / 100) * 1.1, 0.12 + smoothstep(36, 10, tBad) * 0.9);
   const v0 = e.veg;
   e.veg += clamp(vT - e.veg, -1.5 * m, (1.1 + 0.05 * e.veg) * regen * m * 1.5);
   // Fauna
@@ -87,7 +89,7 @@ export function updateEnvironment(sim: Sim, dt: number) {
 
   // Vida selvagem: chega aos poucos quando o ambiente permite e recua se ele piora.
   for (const d of WILD) {
-    const t = wildTarget(d, e), v = W[d.id]; if (t === v) continue;
+    const t = wildTarget(d, e) * (d.id === 'bird' || d.id === 'fish' ? 1 : Math.min(1, sfx(sim, 'fauna'))) * (sim.ice ? smoothstep(0.08, 0.4, sim.ice.frac) : 1), v = W[d.id]; if (t === v) continue;
     W[d.id] = t > v ? Math.min(t, v + dt / 420) : Math.max(t, v - dt / 300);
     if (v < 0.04 && W[d.id] >= 0.04) { sim.bus.emit('wild', { id: d.id }); if (!sim.s.seen.includes('wild:' + d.id)) { sim.toast('find', d.first); sim.s.stats.timeline.push({ t: Math.round(sim.s.time), what: `viu voltar: ${d.name.toLowerCase()}` }); } sim.once('wild:' + d.id); }
   }
@@ -155,6 +157,7 @@ export class LifeField {
   private at(c: number): number {
     const P = this.sim.planet;
     if (P.depth(c, this.hyd) > 0.12) return 0;
+    if (this.sim.ice && !this.sim.ice.melted(c)) return 0;
     const th = P.threshold[c];
     let t = Math.max(this.boost[c], smoothstep(th - 0.1, th + 0.12, this.vig) * this.stage);
     if (this.core && angle(P.grid.dir(c), this.core) < this.wave) t = Math.max(t, clamp(1.35 - th * 0.75));

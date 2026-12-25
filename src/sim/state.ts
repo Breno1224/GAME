@@ -4,12 +4,15 @@ import type { BId } from '../data/buildings';
 import type { CampaignId, EventId, Line } from '../data/campaigns/types';
 import type { Look } from '../data/people';
 import type { Wild, WildId } from '../data/wild';
+import type { BoatRole } from '../data/sea';
+import type { RobotRole } from '../data/robots';
+import type { Vitality } from '../data/seasons';
 
 export type JobCat = 'build' | 'haul' | 'craft' | 'research' | 'farm' | 'gather' | 'repair' | 'health';
 export const JOB_NAMES: Record<JobCat, string> = {
   build: 'Construir', haul: 'Transportar', craft: 'Operar oficina', research: 'Pesquisar', farm: 'Cultivar', gather: 'Coletar', repair: 'Reparar', health: 'Cuidar da saúde',
 };
-export type TaskKind = 'move' | 'gather' | 'build' | 'haul' | 'collect' | 'operate' | 'research' | 'repair' | 'explore' | 'plant' | 'care' | 'deposit' | 'study' | 'vaccine' | 'play' | 'pickup' | 'stroll';
+export type TaskKind = 'move' | 'gather' | 'build' | 'haul' | 'collect' | 'operate' | 'research' | 'repair' | 'explore' | 'plant' | 'care' | 'deposit' | 'study' | 'vaccine' | 'play' | 'pickup' | 'stroll' | 'charge';
 
 export interface Task {
   kind: TaskKind;
@@ -56,6 +59,31 @@ export interface Colonist {
   // transitório
   path?: V3[] | null; pathKey?: string; navV?: number; retry?: number;
 }
+/** Robô ajudante: trabalha com as mesmas tarefas da equipe, mas vive de bateria. */
+export interface Robot extends Colonist { hub: number; mode: RobotRole; bat: number }
+export interface Boat {
+  id: number; hub: number; name: string; role: BoatRole;
+  pos: V3; fwd: V3;
+  phase: 'dock' | 'out' | 'work' | 'back'; t: number;
+  to: V3 | null; isle?: number; cargo: Bag;
+  /** Por que está parado no porto. */
+  why?: string;
+  path?: V3[] | null;
+}
+/** Ilha: some no mapa até um barco chegar; com posto, junta recursos sozinha. */
+export interface IsleS { done: boolean; post: 0 | 1 | 2; store: number; t: number }
+/** Rio de lava: células do caminho, quantas já cobriu e quanto calor resta (1 a 0). */
+export interface Flow { c: number[]; n: number; heat: number }
+export interface VolcanoS {
+  d: V3; name: string;
+  /** Pressão atual e a pressão em que a próxima erupção acontece. */
+  p: number; at: number;
+  /** Calor que sobra em volta depois de uma erupção (derrete o gelo). */
+  warm: number;
+  flows: Flow[]; count: number; last?: { t: number; strong: boolean };
+}
+/** Retrato do planeta em um instante, para comparar depois. */
+export interface Snap { t: number; env: Record<string, number>; green: number; rest: number; pop: number; blds: number; thaw?: number; life: string }
 
 export type BStatus = 'site' | 'ok' | 'idle' | 'paused' | 'noPower' | 'noInput' | 'full' | 'limit' | 'noDeposit' | 'noStaff' | 'cond' | 'broken' | 'done';
 export interface Building {
@@ -77,12 +105,16 @@ export interface Building {
   status: BStatus;
   pw: number; net: number;
   run: number;
+  /** Degelo em volta, de 0 a 1. */
+  warm?: number;
+  /** Porto: ponto de água onde os barcos encostam. */
+  dock?: V3;
 }
 export interface Link { id: number; kind: 'belt' | 'pipe'; from: number; to: number; pts: V3[]; len: number; acc: number; items: { res: ResId; s: number }[] }
 export interface Drone { id: number; hub: number; pos: V3; alt: number; job: { kind: 'haul' | 'collect'; b: number; bag: Bag } | null; phase: number; t: number; cargo: Bag }
 export interface NodeS { type: import('../data/campaigns/types').NodeType; dir: V3; cell: number; amount: number; max: number; marked: boolean; k: number }
 export interface EnvState { temp: number; air: number; o2: number; press: number; mag: number; waterQ: number; hydro: number; soil: number; bio: number; rad: number; veg: number; cool: number }
-export interface ActiveEvent { id: EventId; t: number; dur: number; warn: number; dir?: V3; hit?: number }
+export interface ActiveEvent { id: EventId; t: number; dur: number; warn: number; dir?: V3; hit?: number; warn0?: number; vol?: number; strong?: boolean; known?: boolean }
 export interface DiseaseS { seen: boolean; study: number; doses: number; cases: number }
 export interface Scene { poi: string; step: number; who: string; result?: { text: string; gain?: Bag; hurt?: number } }
 export type PoiState = 'hidden' | 'signal' | 'known' | 'done';
@@ -114,6 +146,16 @@ export interface GameState {
   /** Passo do tutorial inicial; -1 = concluído ou dispensado. */
   tutorial: number;
   events: { active: ActiveEvent[]; next: number };
+  /** Estação corrente: contagem desde o pouso e a fase do planeta quando ela começou. */
+  season: { n: number; v: Vitality };
+  volcanoes: VolcanoS[];
+  boats: Boat[]; isles: IsleS[];
+  robots: Robot[];
+  /** Lajes de caminho: célula da grade de cada uma. */
+  paths: { c: number; d: V3 }[];
+  past: Snap[];
+  /** Fotos da base em momentos marcantes (imagem pequena, feita pela tela). */
+  photos: { t: number; label: string; img: string }[];
   seen: string[];
   stats: {
     gathered: Bag; produced: Bag; built: Partial<Record<BId, number>>; run: Partial<Record<BId, number>>;
@@ -144,6 +186,14 @@ export interface SimEvents {
   mission: { index: number; phase: 'start' | 'done' };
   event: { e: ActiveEvent; phase: 'warn' | 'start' | 'end' };
   strike: { dir: V3; kind: 'lightning' | 'meteor'; blocked: boolean };
+  /** Pedra vulcânica, começo de lava e mudança de estação. */
+  bomb: { from: V3; dir: V3; blocked: boolean; big: boolean };
+  lava: { v: number };
+  season: { n: number };
+  boat: { id: number; what: 'out' | 'back' };
+  isle: { i: number };
+  robot: { id: string };
+  paths: object;
   species: { id: string };
   wild: { id: WildId };
   /** Cápsula de reforço a caminho do solo: o visual anima a descida. */

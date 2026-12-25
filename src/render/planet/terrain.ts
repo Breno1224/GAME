@@ -6,8 +6,8 @@ import { chunkLayout, facing, type Chunk } from './chunks';
 
 const FRAG_PARS = /* glsl */ `
 ${GLSL_NOISE}
-varying vec3 vW; varying vec3 vWN; varying vec4 vC; varying vec3 vG;
-uniform float uTime, uDist, uAlive, uContam, uWave, uStorm, uNight; uniform vec4 uLamp[2];
+varying vec3 vW; varying vec3 vWN; varying vec4 vC; varying vec3 vG; varying vec4 vE;
+uniform float uSnow, uLeaf, uTime, uDist, uAlive, uContam, uWave, uStorm, uNight; uniform vec4 uLamp[2];
 uniform vec3 uDirtA, uDirtB, uRock, uSand, uSeabed, uGrassA, uGrassB, uForest, uContamColor, uWaveDir, uDust, uTarget;
 uniform vec3 uFlower[4];
 vec3 gN; float gGrass, gCrack; vec3 gGlow;
@@ -41,6 +41,7 @@ const FRAG_COLOR = /* glsl */ `
   gGrass = smoothstep(0.16, 0.42, life + edge) * (1.0 - smoothstep(0.2, 0.36, slope)) * (1.0 - bed * smoothstep(-0.2, -1.4, h));
   vec3 grass = mix(uGrassA, uGrassB, smoothstep(0.25, 0.8, nB.r * 0.7 + nC.b * 0.4)) * (0.72 + 0.42 * nC.b);
   grass = mix(grass, uForest * (0.85 + 0.5 * nC.b), smoothstep(0.55, 0.95, life + (nB.r - 0.5) * 0.5) * mix(0.55, 0.85, far));
+  grass = mix(grass, mix(vec3(0.42, 0.29, 0.075), vec3(0.34, 0.33, 0.07), nB.r) * (0.75 + 0.5 * nC.b), uLeaf * (0.4 + 0.45 * smoothstep(0.35, 0.65, nB.r * 0.6 + nA.r * 0.4)));
   col = mix(col, mix(col * 0.72, uDirtB * 0.62, 0.5), moss * 0.75 * (1.0 - rocky)); gCrack *= 1.0 - moss;
   col = mix(col, grass, gGrass);
   col = mix(col, mix(uRock, uGrassA, 0.5) * (0.7 + 0.5 * nC.b), rocky * smoothstep(0.35, 0.8, life) * 0.55);
@@ -58,6 +59,20 @@ const FRAG_COLOR = /* glsl */ `
   // Território ainda não visitado: véu de poeira.
   float veil = (1.0 - smoothstep(0.1, 0.9, seen)) * (1.0 - life);
   col = mix(col, mix(col * 0.62, uDust * (0.36 + 0.16 * nB.r), 0.5 - 0.28 * far), veil * (0.95 - 0.35 * far));
+  // Rocha vulcânica, neve e lava.
+  float heat = vE.g, frz = 1.0 - vE.r;
+  col = mix(col, mix(vec3(0.06, 0.054, 0.058), vec3(0.15, 0.115, 0.105), nB.r) * (0.65 + 0.7 * nC.b), vE.b * (1.0 - gGrass * 0.75) * 0.92);
+  col *= 1.0 - 0.4 * smoothstep(0.02, 0.35, frz);
+  float line = uSnow * 1.7 - 0.62 + abs(up.y) * 0.3 + smoothstep(0.5, 9.0, h) * 0.45 + (nB.r - 0.5) * 0.7 + (nC.b - 0.5) * 0.25;
+  float snow = max(smoothstep(0.36, 0.6, frz + (nC.b - 0.5) * 0.3 + (nB.r - 0.5) * 0.2), smoothstep(0.3, 0.62, line) * smoothstep(0.0, 0.12, uSnow) * (1.0 - wet * 0.8));
+  snow *= 1.0 - smoothstep(0.35, 0.95, vE.b + (nB.r - 0.5) * 0.5) * 0.85;
+  snow *= (1.0 - smoothstep(0.17, 0.36, slope + (nC.r - 0.5) * 0.12)) * (1.0 - smoothstep(0.02, 0.25, heat)) * (1.0 - smoothstep(0.45, 0.95, used) * 0.55);
+  vec3 snowC = mix(vec3(0.60, 0.74, 0.88), vec3(0.90, 0.95, 1.0), smoothstep(0.25, 0.75, nB.r * 0.6 + nC.b * 0.5)) * (0.94 + 0.12 * nA.r);
+  col = mix(col, snowC, snow); gCrack *= 1.0 - snow; gGrass *= 1.0 - snow; rocky *= 1.0 - snow * 0.7;
+  col = mix(col, vec3(0.46, 0.63, 0.76) * (0.75 + 0.5 * nC.b), rocky * smoothstep(0.5, 0.9, frz) * 0.45);
+  float lv = smoothstep(0.18, 0.5, heat + (nC.b - 0.5) * 0.4 * (1.0 - heat));
+  if (lv > 0.001) { vec4 m = triA(vW / 4.2 - up * uTime * 0.035 + vec3(uTime * 0.02), w3); float crust = smoothstep(0.32, 0.62, m.r * 0.6 + nC.b * 0.45);
+    col = mix(col, vec3(0.05, 0.035, 0.032), lv); gGlow += mix(vec3(3.4, 1.25, 0.2), vec3(1.15, 0.13, 0.02), clamp(crust + (1.0 - heat) * 0.7, 0.0, 1.0)) * lv * smoothstep(0.02, 0.8, heat) * (1.0 - crust * 0.72) * (0.85 + 0.15 * sin(uTime * 2.0 + nB.r * 20.0)); }
   // Onda do Núcleo.
   float ang = acos(clamp(dot(up, uWaveDir), -1.0, 1.0)) / 3.14159;
   float ring = uWave < 0.0 ? 0.0 : exp(-pow((ang - uWave) * mix(60.0, 26.0, far), 2.0)) * step(uWave, 0.999);
@@ -88,8 +103,8 @@ export class Terrain {
     for (let c = 0; c < P.grid.count; c++) this.normalAt(c);
     this.material = patch(new THREE.MeshLambertMaterial({ color: 0xffffff }), {
       key: 'terrain',
-      vPars: `attribute float cell; attribute vec2 info; uniform float uFlat; varying vec3 vW; varying vec3 vWN; varying vec4 vC; varying vec3 vG; ${GLSL_CELLS}`,
-      vMain: `vW = position; vWN = normal; vC = cellData(cell); vG = vec3(info, 0.0); transformed *= (${R.toFixed(1)} + info.x * uFlat) / (${R.toFixed(1)} + info.x);`,
+      vPars: `attribute float cell; attribute vec2 info; uniform float uFlat; varying vec3 vW; varying vec3 vWN; varying vec4 vC; varying vec3 vG; varying vec4 vE; ${GLSL_CELLS}`,
+      vMain: `vW = position; vWN = normal; vC = cellData(cell); vE = cellExtra(cell); vG = vec3(info, 0.0); transformed *= (${R.toFixed(1)} + info.x * uFlat) / (${R.toFixed(1)} + info.x);`,
       fPars: FRAG_PARS, fColor: FRAG_COLOR, fNormal: FRAG_NORMAL, fEmissive: LAMPS,
     });
     for (const ch of chunks) {

@@ -32,7 +32,7 @@ describe('conteúdo', () => {
   it('descobertas exigidas existem em todas as campanhas', () => {
     for (const c of CAMPAIGN_IDS) {
       const got = new Set(CAMPAIGNS[c].pois.flatMap((p) => [...(p.discover ?? []), ...p.steps.flatMap((s) => s.choices.map((x) => x.discover ?? ''))]));
-      for (const t of Object.values(TECHS)) if (t.need) expect(got.has(t.need), `${c}: ${t.need}`).toBe(true);
+      for (const t of Object.values(TECHS)) if (t.need && (!t.ice || CAMPAIGNS[c].ice)) expect(got.has(t.need), `${c}: ${t.need}`).toBe(true);
     }
   });
 });

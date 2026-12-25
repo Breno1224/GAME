@@ -335,8 +335,8 @@ export class Planet {
   private scatter() {
     const g = this.grid, rng = new Rng(this.def.gen.seed + 31), spec = this.def.nodes;
     const used: { d: V3; r: number }[] = [{ d: this.base, r: 7 }, ...this.pois.map((p) => ({ d: p.dir, r: (p.def.radius ?? 5) + 2 }))];
-    const size: Record<NodeType, number> = { tree: 1.3, bush: 1, rock: 1.7, sand: 2, soil: 1.8, iron: 2.2, copper: 2.2, aluminum: 2.2, silicon: 2.2, coal: 2.2, crystal: 2, scrap: 2, puddle: 1.6 };
-    const base: Record<NodeType, number> = { tree: 12, bush: 8, rock: 40, sand: 240, soil: 220, iron: 460, copper: 380, aluminum: 340, silicon: 360, coal: 420, crystal: 60, scrap: 16, puddle: 40 };
+    const size: Record<NodeType, number> = { tree: 1.3, bush: 1, rock: 1.7, sand: 2, soil: 1.8, iron: 2.2, copper: 2.2, aluminum: 2.2, silicon: 2.2, coal: 2.2, crystal: 2, scrap: 2, puddle: 1.6, ice: 1.8 };
+    const base: Record<NodeType, number> = { tree: 12, bush: 8, rock: 40, sand: 240, soil: 220, iron: 460, copper: 380, aluminum: 340, silicon: 360, coal: 420, crystal: 60, scrap: 16, puddle: 40, ice: 60 };
     const tryAt = (type: NodeType, p: V3, loose = false): boolean => {
       const c = g.cellAt(p);
       if (!this.reach[c] || this.steep[c] || this.finalDepth(c) > -0.25) return false;
@@ -357,7 +357,7 @@ export class Planet {
       ring(t, Math.ceil(n / 2), 17, 30); ring(t, Math.floor(n / 2), 28, 46);
     }
     ring('crystal', near.crystal ?? 0, 48, 80);
-    ring('puddle', near.puddle ?? 0, 14, 40);
+    ring('puddle', near.puddle ?? 0, 14, 40); ring('ice', near.ice ?? 0, 13, 40);
     ring('rock', near.rock ?? 0, 10, 46);
     // Bosques mortos em grupos.
     const clump = (type: NodeType, n: number, r0: number, r1: number, per: number) => {

@@ -4,7 +4,7 @@ import { BUILDINGS, RECIPES } from '../../data/buildings';
 import type { NodeType } from '../../data/campaigns/types';
 import { R } from '../planet/planet';
 import type { Sim } from '../sim';
-import type { Building, Colonist, JobCat, Task } from '../state';
+import type { Building, Colonist, JobCat, Robot, Task } from '../state';
 import { bufferCycles, canCycle, inputRoom, outputTotal, overLimit } from './production';
 import { labFor } from './research';
 import { studyTarget } from './health';
@@ -13,15 +13,15 @@ import { stage } from './population';
 export const NODE_YIELD: Record<NodeType, ResId[]> = {
   tree: ['wood'], bush: ['fiber', 'fiber', 'fiber', 'seeds'], rock: ['stone'], sand: ['sand'], soil: ['soil'],
   iron: ['iron'], copper: ['copper'], aluminum: ['aluminum'], silicon: ['silicon'], coal: ['coal'], crystal: ['crystal'],
-  scrap: ['parts', 'plates', 'parts', 'electronics'], puddle: ['rawWater'],
+  scrap: ['parts', 'plates', 'parts', 'electronics'], puddle: ['rawWater'], ice: ['rawWater'],
 };
 export const NODE_NAME: Record<NodeType, string> = {
   tree: 'Árvore morta', bush: 'Arbusto seco', rock: 'Afloramento de pedra', sand: 'Duna de areia', soil: 'Barranco de terra', iron: 'Jazida de ferro',
-  copper: 'Jazida de cobre', aluminum: 'Jazida de alumínio', silicon: 'Jazida de silício', coal: 'Veio de carvão', crystal: 'Cristais energéticos', scrap: 'Sucata', puddle: 'Poça contaminada',
+  copper: 'Jazida de cobre', aluminum: 'Jazida de alumínio', silicon: 'Jazida de silício', coal: 'Veio de carvão', crystal: 'Cristais energéticos', scrap: 'Sucata', puddle: 'Poça contaminada', ice: 'Bloco de gelo antigo',
 };
 /** Segundos por unidade coletada à mão. */
 export const NODE_TIME: Record<NodeType, number> = {
-  tree: 1.15, bush: 0.95, rock: 1.35, sand: 0.95, soil: 0.95, iron: 1.8, copper: 1.8, aluminum: 1.8, silicon: 1.8, coal: 1.6, crystal: 3.2, scrap: 1.7, puddle: 0.7,
+  tree: 1.15, bush: 0.95, rock: 1.35, sand: 0.95, soil: 0.95, iron: 1.8, copper: 1.8, aluminum: 1.8, silicon: 1.8, coal: 1.6, crystal: 3.2, scrap: 1.7, puddle: 0.7, ice: 0.9,
 };
 
 export const bagKg = (b: Bag) => (Object.entries(b) as [ResId, number][]).reduce((s, [r, n]) => s + n * RESOURCES[r].kg, 0);
@@ -32,7 +32,7 @@ export const carryKg = (sim: Sim, c?: Colonist) => 26 * sim.mult('carry') * (c &
 export function incoming(sim: Sim, id: number, except?: object): Bag {
   const out: Bag = {};
   const add = (b?: Bag) => { if (b) for (const [r, n] of Object.entries(b) as [ResId, number][]) out[r] = (out[r] ?? 0) + n; };
-  for (const c of sim.s.colonists) if (c !== except && c.task && c.task.b === id && (c.task.kind === 'haul' || c.task.kind === 'build')) add(c.task.bag);
+  for (const c of sim.crew) if (c !== except && c.task && c.task.b === id && (c.task.kind === 'haul' || c.task.kind === 'build')) add(c.task.bag);
   for (const d of sim.s.drones) if (d !== except && d.job?.b === id && d.job.kind === 'haul') add(d.job.bag);
   for (const l of sim.s.links) if (l.to === id) for (const it of l.items) out[it.res] = (out[it.res] ?? 0) + 1;
   return out;
@@ -112,8 +112,8 @@ export function pickJob(sim: Sim, c: Colonist): Task | null {
   };
   // Quem já está em cada tarefa: ninguém disputa a mesma bancada nem a mesma jazida.
   const busy = new Map<string, number>(), at = (kind: string, key: number | undefined) => { if (key !== undefined) busy.set(kind + key, (busy.get(kind + key) ?? 0) + 1); };
-  for (const x of s.colonists) if (x !== c && x.task) at(x.task.kind, x.task.b ?? x.task.node);
-  const taken = (kind: Task['kind'], key: number) => (busy.get(kind + key) ?? 0) > 0, teen = stage(c) === 'teen';
+  for (const x of sim.crew) if (x !== c && x.task) at(x.task.kind, x.task.b ?? x.task.node);
+  const taken = (kind: Task['kind'], key: number) => (busy.get(kind + key) ?? 0) > 0, teen = stage(c) === 'teen', fixer = (c as Robot).mode === 'repair';
 
   for (const b of s.buildings) {
     const def = BUILDINGS[b.type];
@@ -125,7 +125,7 @@ export function pickJob(sim: Sim, c: Colonist): Task | null {
       }, b.state === 'site' ? 20 : 0);
     }
     if (b.state !== 'active') continue;
-    if (b.hp < 65 && !taken('repair', b.id)) offer('repair', b.dir, () => T('repair', { b: b.id }), b.hp < 35 ? 60 : 10);
+    if (b.hp < (fixer ? 88 : 65) && !taken('repair', b.id)) offer('repair', b.dir, () => T('repair', { b: b.id }), b.hp < 35 ? 60 : 10);
     // Abastecer
     const w = wants(sim, b);
     for (const r of Object.keys(w) as ResId[]) if (linked(sim, b, 'in', r)) delete w[r];
@@ -166,7 +166,8 @@ export function pickJob(sim: Sim, c: Colonist): Task | null {
       const d = angle(n.dir, c.pos) * R; if (!n.marked && d > 150) return;
       // Entre as metas, primeiro o que está mais em falta.
       const lack = Math.max(0, ...main.map((r) => (need.has(r) ? 1 - s.stock[r] / goal[r]! : 0)));
-      const q = want * 40 + lack * 45 - d + -12 * Math.min(4, busy.get('gather' + i) ?? 0);
+      // O que acabou de vez compensa uma viagem longa.
+      const q = want * 40 + lack * 45 + lack ** 4 * 70 - d - 12 * Math.min(4, busy.get('gather' + i) ?? 0);
       if (q > bs) { bs = q; bi = i; }
     });
     if (bi >= 0) offer('gather', s.nodes[bi].dir, () => T('gather', { node: bi }), s.nodes[bi].marked ? 30 : urge * 35);

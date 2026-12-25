@@ -6,6 +6,8 @@ import type { Mission, Objective } from '../../data/campaigns/types';
 import type { Sim } from '../sim';
 import { startOf } from './environment';
 import { setPoi } from './exploration';
+import { thawPct } from './ice';
+import { isDecor } from './decor';
 
 /** Valor atual e meta de um objetivo. */
 export function measure(sim: Sim, o: Objective): [number, number] {
@@ -14,7 +16,7 @@ export function measure(sim: Sim, o: Objective): [number, number] {
     case 'gather': return [s.stats.gathered[o.res] ?? 0, o.n];
     case 'produce': return [s.stats.produced[o.res] ?? 0, o.n];
     case 'build': return [Math.max(sim.active(o.id).length, Math.min(o.n, s.stats.built[o.id] ?? 0)), o.n];
-    case 'total': return [s.buildings.filter((b) => b.state === 'active' && b.type !== 'capsule' && b.type !== 'pylon').length, o.n];
+    case 'total': return [s.buildings.filter((b) => b.state === 'active' && b.type !== 'capsule' && b.type !== 'pylon' && !isDecor(b.type)).length, o.n];
     case 'tech': return [sim.tech(o.id) ? 1 : 0, 1];
     case 'explore': return [s.pois[o.id] === 'done' ? 1 : 0, 1];
     case 'env': { const d = IND[o.key], v = s.env[o.key]; if (!d.low) return [v, o.v]; const v0 = startOf(sim.def, o.key); return [Math.max(0, v0 - v), Math.max(0.1, v0 - o.v)]; }
@@ -23,6 +25,7 @@ export function measure(sim: Sim, o: Objective): [number, number] {
     case 'power': return [s.stats.maxKw, o.kw];
     case 'species': return [Object.keys(s.species).length, o.n];
     case 'level': return [Math.max(0, ...sim.active(o.id).map((b) => b.level)), o.n];
+    case 'thaw': return [thawPct(sim), o.v];
     case 'orbit': return [s.stats.orbit ? 1 : 0, 1];
     case 'core': return [s.core.wave, 1];
   }
@@ -41,6 +44,7 @@ export function goalText(sim: Sim, o: Objective): string {
     case 'power': return 'Gere energia na rede (kW)';
     case 'species': return 'Reintroduza espécies';
     case 'level': return `Melhore: ${BUILDINGS[o.id].name} (nível ${o.n})`;
+    case 'thaw': return `Derreta o gelo do planeta: ${o.v}%`;
     case 'orbit': return 'Afaste a câmera até ver o planeta inteiro';
     case 'core': return 'Sincronize o Núcleo planetário';
   }

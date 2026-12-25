@@ -67,7 +67,7 @@ export function continueScene(sim: Sim) {
 }
 export const FIND_NAMES: Record<string, string> = {
   bp_carbon: 'Projeto de captura de carbono', bp_magnet: 'Plantas do gerador magnético', bp_drones: 'Firmware dos drones', dna_bank: 'Banco genético da Arca',
-  bp_core: 'Plantas do Núcleo planetário', orbital_map: 'Mapa orbital',
+  bp_core: 'Plantas do Núcleo planetário', bp_mirror: 'Sequência dos espelhos da Coroa', orbital_map: 'Mapa orbital',
 };
 export function discover(sim: Sim, id: string) {
   if (sim.s.finds.includes(id)) return;

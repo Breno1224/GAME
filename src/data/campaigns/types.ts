@@ -1,12 +1,12 @@
 import type { Bag, ResId } from '../resources';
 import type { BId, EnvKey } from '../buildings';
 
-export type CampaignId = 'eden' | 'nexus' | 'helios';
+export type CampaignId = 'eden' | 'nexus' | 'helios' | 'boreas';
 export type Who = 'alex' | 'maya' | 'lia' | 'teo' | 'iris' | 'log';
 export interface Line { who: Who; text: string }
 
 export type NodeType =
-  | 'tree' | 'bush' | 'rock' | 'sand' | 'soil' | 'iron' | 'copper' | 'aluminum' | 'silicon' | 'coal' | 'crystal' | 'scrap' | 'puddle';
+  | 'tree' | 'bush' | 'rock' | 'sand' | 'soil' | 'iron' | 'copper' | 'aluminum' | 'silicon' | 'coal' | 'crystal' | 'scrap' | 'puddle' | 'ice';
 
 export interface PlanetGen {
   seed: number;
@@ -51,7 +51,7 @@ export interface Choice {
 }
 export interface PoiStep { text: string; choices: Choice[] }
 export interface PoiDef {
-  id: string; name: string; kind: 'pod' | 'mine' | 'ruins' | 'station' | 'lab' | 'military' | 'satellite' | 'vault' | 'complex';
+  id: string; name: string; kind: 'pod' | 'mine' | 'ruins' | 'station' | 'lab' | 'military' | 'satellite' | 'vault' | 'complex' | 'lighthouse' | 'train' | 'school' | 'mirror' | 'reactor' | 'sleepers';
   bearing: number; dist: number;
   radius?: number;
   /** Segundos de investigação no local. */
@@ -67,6 +67,8 @@ export interface PoiDef {
   needTech?: string;
   /** Zona perigosa: radiação ou calor por segundo de permanência. */
   hazard?: number;
+  /** Preso no gelo: só se entra com o chão descongelado em volta ou com o planeta derretido até este ponto (0–100). */
+  frozen?: number;
 }
 
 export type Objective =
@@ -82,6 +84,7 @@ export type Objective =
   | { k: 'power'; kw: number }
   | { k: 'species'; n: number }
   | { k: 'level'; id: BId; n: number }
+  | { k: 'thaw'; v: number }
   | { k: 'orbit' }
   | { k: 'core' };
 
@@ -93,7 +96,7 @@ export interface Mission {
   tip?: string;
 }
 
-export type EventId = 'sandstorm' | 'heatwave' | 'lightning' | 'acid' | 'meteors' | 'flare' | 'leak' | 'blackout';
+export type EventId = 'sandstorm' | 'heatwave' | 'lightning' | 'acid' | 'meteors' | 'flare' | 'leak' | 'blackout' | 'blizzard' | 'eruption';
 
 export interface CampaignDef {
   id: CampaignId; name: string; difficulty: 'Fácil' | 'Normal' | 'Difícil';
@@ -110,4 +113,8 @@ export interface CampaignDef {
   chatter: { when: string; lines: Line[] }[];
   ending: { title: string; text: string[]; next: string };
   needsRate: number;
+  /** Vulcões ativos no continente da base. */
+  volcanoes: number;
+  /** Mundo congelado: neve e gelo cobrem tudo até o calor voltar. */
+  ice?: boolean;
 }

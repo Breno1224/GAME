@@ -46,8 +46,8 @@ export class Effects {
   /** Emite a partir de um ponto do chão, com velocidade radial opcional. */
   at(d: V3, lift: number, o: Omit<Spray, 'p' | 'v'> & { up?: number }) { surfTo(this.sim, d, lift, A); UP.copy(A).normalize(); this.pt.emit({ ...o, p: A, v: T.copy(UP).multiplyScalar(o.up ?? 0) }); }
   private chips(d: V3, kind: string) {
-    const c: Record<string, string> = { tree: '#a97a50', bush: '#b39a62', rock: '#9a8d82', sand: '#e0c08a', soil: '#5a3d28', iron: '#c96a3c', copper: '#e59a58', aluminum: '#dfe6ea', silicon: '#8d9be0', coal: '#2a282c', crystal: '#b79bff', scrap: '#ffcf7a', puddle: '#7fd0ff' };
-    const lit = kind === 'crystal' || kind === 'scrap'; this.at(d, 0.8, { c: c[kind] ?? '#b08a68', n: 7, r: 0.3, j: 1.9, up: 2.6, g: -9, size: 0.09, life: 0.7, add: lit ? 1 : 0, a: 1 });
+    const c: Record<string, string> = { tree: '#a97a50', bush: '#b39a62', rock: '#9a8d82', sand: '#e0c08a', soil: '#5a3d28', iron: '#c96a3c', copper: '#e59a58', aluminum: '#dfe6ea', silicon: '#8d9be0', coal: '#2a282c', crystal: '#b79bff', scrap: '#ffcf7a', puddle: '#7fd0ff', ice: '#d8f2ff' };
+    const lit = kind === 'crystal' || kind === 'scrap' || kind === 'ice'; this.at(d, 0.8, { c: c[kind] ?? '#b08a68', n: 7, r: 0.3, j: 1.9, up: 2.6, g: -9, size: 0.09, life: 0.7, add: lit ? 1 : 0, a: 1 });
   }
   burst(d: V3, r: number, c = '#6ff0d8') { for (let i = 0; i < 26; i++) this.at(offsetBearing(d, (i / 26) * 6.283, r / R), 0.3, { c, n: 1, up: 2.4, j: 0.5, size: 0.14, life: 1.3 }); for (let i = 0; i < 14; i++) this.at(offsetBearing(d, i / 14 * 6.28, (r * 0.9) / R), 0.2, { c: U.uDust.value, add: 0, a: 0.4, n: 1, j: 1, size: 0.7, grow: 1.6, life: 1.2 }); this.wave(d, r * 2.2, 0.8, c, 0.35); }
   /** Domo translúcido que se expande: campo magnético, conclusão de obra, Núcleo. */
@@ -101,7 +101,7 @@ export class Effects {
       if (k >= 1) { this.group.remove(m.mesh); this.meteors.splice(this.meteors.indexOf(m), 1); this.pt.emit({ p: m.to, c: '#ffb35c', n: 40, j: 8, g: -13, size: 0.22, life: 0.9 }); if (!m.blocked) this.pt.emit({ p: m.to, v: UP.copy(m.to).normalize().multiplyScalar(2.4), c: U.uDust.value, add: 0, a: 0.6, n: 26, r: 0.8, j: 3, size: 1, grow: 2.2, life: 2, soft: 1.4 }); this.onFlash(0.25, '#ffd9a8'); this.onShake(m.blocked ? 0.35 : 1, m.to); if (m.blocked) { const d = m.to.clone().normalize(); this.wave(d, 9, 0.8, '#59c8ff', 0.9); } }
     }
     // Escudos das torres, visíveis só durante o perigo.
-    const danger = sim.s.events.active.some((e) => e.warn < 6 && ['sandstorm', 'lightning', 'acid', 'meteors'].includes(e.id));
+    const danger = sim.s.events.active.some((e) => e.warn < 6 && ['sandstorm', 'lightning', 'acid', 'meteors', 'eruption', 'blizzard'].includes(e.id));
     for (const b of sim.s.buildings) if (b.type === 'shieldTower' && b.state === 'active') { let m = this.shields.get(b.id); const on = danger && b.pw > 0.3; if (on && !m) { m = this.shield(b); this.shields.set(b.id, m); } if (m) { const u = (m.material as THREE.ShaderMaterial).uniforms.k; u.value += ((on ? 1 : 0) - u.value) * Math.min(1, dt * 3); m.visible = u.value > 0.02; } }
     const core = sim.s.buildings.find((b) => b.type === 'planetCore'); this.beam.visible = !!core && sim.s.core.on;
     if (core && sim.s.core.on) { this.bv.ventOf(core, this.beam.position); this.beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), UP.copy(this.beam.position).normalize()); (this.beam.material as THREE.ShaderMaterial).uniforms.k.value = 1 - Math.max(0, sim.s.core.wave - 0.8) * 4; const s = 1 + dist / 160; this.beam.scale.set(s, 1, s); }
@@ -143,6 +143,12 @@ export class Effects {
       case 'fusion': go(16, 0.3, { c: '#ffe08a', size: 0.12, life: 0.8, r: 1.8, j: 0.8 }); break;
       case 'bioCenter': go(10, 1.2, { c: '#a8ff9a', size: 0.1, life: 2.6, r: 1.4, j: 0.3, swirl: 1.4 }); break;
       case 'planetCore': go(this.sim.s.core.on ? 60 : 16, this.sim.s.core.on ? 9 : 1.5, { c: '#7dffd9', size: 0.16, life: 2.4, r: 1.8, j: 0.6, swirl: 2 }); break;
+      case 'brazier': go(14, 1.7, { c: '#ff9a3c', size: 0.12, life: 1.1, r: 0.25, j: 0.35, swirl: 1.2 }); smoke(3, '#6b5f59', 0.24); break;
+      case 'heatTower': { go(8, 1.1, { c: '#ffb27a', size: 0.12, life: 2, r: 0.8, j: 0.3 }); const n = this.rate(k + 'v', 9 * lod, dt); for (let i = 0; i < n; i++) this.at(offsetBearing(b.dir, Math.random() * 6.28, (3 + Math.random() * 9) / R), 0.15, { c: '#eef7fb', add: 0, a: 0.22, n: 1, up: 0.8, j: 0.2, size: 0.6, grow: 2, life: 3 }); break; }
+      case 'sunMirror': { go(10, 0.6, { c: '#ffe9a8', size: 0.12, life: 1.6, r: 1.6, j: 0.5 }); if (this.rate(k + 'w', 0.25, dt)) this.wave(b.dir, 34, 4, '#ffdf8a', 0.35); break; }
+      case 'seismo': go(6, 2.2, { c: '#f1ece6', add: 0, a: 0.34, size: 0.35, grow: 2.4, life: 2.4, r: 0.15, j: 0.25 }); break;
+      case 'fountain': go(16, 1.2, { c: '#d9f4ff', size: 0.07, life: 0.8, r: 0.5, j: 0.8, g: -6 }); break;
+      case 'robotBay': go(5, 0.4, { c: '#6fffd8', size: 0.08, life: 0.9, r: 1.4, j: 0.4 }); break;
       case 'lab': go(3, 0.8, { c: '#8ff5e4', size: 0.07, life: 1.6, r: 0.6, j: 0.2 }); break;
       default:
     }

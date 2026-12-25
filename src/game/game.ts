@@ -122,10 +122,9 @@ export class Game {
     } else if (this.ending && !this.ending.closed) { this.ending.t += dt; w.rig.want = w.rig.max; w.rig.rotate(dt * 0.045); }
     else { this.input.update(dt); this.tut.tick(this, dt); if (this.follow) { const c = this.col(this.follow); w.rig.flyTo(c.pos); } }
     if (viewLevel(w.rig.dist) === 'orbita' && w.rig.dist > 400 && !this.intro && !sim.s.stats.orbit) sim.s.stats.orbit = true;
-    this.preview();
+    this.preview(); w.adapt(dt * 1000); // antes de desenhar: mudar a resolução apaga a tela
     w.frame(dt, run || this.intro || sim.s.scene ? dt * (run ? Math.min(2, this.speed) : 1) : 0);
     const t2 = performance.now(), i = w.renderer.info; this.perf.sim += (t1 - t0 - this.perf.sim) * 0.08; this.perf.render += (t2 - t1 - this.perf.render) * 0.08; this.perf.fps += (1 / Math.max(0.001, dt) - this.perf.fps) * 0.05; this.perf.calls = i.render.calls; this.perf.tris = i.render.triangles;
-    w.adapt(dt * 1000);
     this.floaters = this.floaters.filter((f) => now - f.born < 1500); for (const p of this.pings) p.t += dt; this.pings = this.pings.filter((p) => p.t < 0.9);
     const before = this.toasts.length; this.toasts = this.toasts.filter((t) => now - t.born < (t.kind === 'info' ? 4200 : 6500)); if (this.banner && now > this.banner.until) this.banner = null;
     if (this.dialogue.length && !this.intro && !(this.ending && !this.ending.closed)) { this.dlgT += dt; if (this.dlgT > Math.max(3.4, this.dialogue[0].text.length * 0.062 + 1.2)) this.nextLine(); }

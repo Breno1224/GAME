@@ -24,15 +24,34 @@ import { FOUNDERS, GROW, PEOPLE, STAGE, type PersonDef } from '../data/people';
 import { OUTBREAK } from '../data/diseases';
 import { WILD_IDS, type Wild } from '../data/wild';
 import { COMMON } from '../data/chatter';
+import { climateOf, seasonCount, sfx, updateSeasons, vitality } from './systems/seasons';
+import { ash, restoreLava, setupVolcanoes, updateVolcanoes } from './systems/volcano';
+import { IceField } from './systems/ice';
+import { addBoat, dockAt, findIsles, updateSea, whyNoHarbor, type Isle } from './systems/sea';
+import { updateRobots } from './systems/robots';
+import { isDecor, layPath, pave, whyNoPath } from './systems/decor';
+import { record } from './systems/evolution';
+import { FIRST_SEASON } from '../data/seasons';
 
 export const DAY = 480;
 export const STEP = 0.1;
+/** Giro que põe a frente (+z) do modelo apontada para `to`; usa os mesmos eixos de `stand`, na parte 3D. */
+export const facing = (at: V3, to: V3) => { const t = tangentTo(at, to), k = 1 / Math.max(1e-6, 1 + at.y), w = t.y + t.x * at.x + t.y * at.y + t.z * at.z; return Math.atan2(t.x - at.x * k * w, t.z - at.z * k * w); };
 
 export class Sim {
   readonly bus = new EventBus<SimEvents>();
   readonly def: CampaignDef;
   readonly planet: Planet;
   readonly nav: Nav;
+  /** Caminhos por água funda, para os barcos. */
+  readonly seaNav: Nav;
+  readonly isles: Isle[];
+  /** Muda quando o terreno da margem muda. */
+  seaV = 0;
+  /** Só existe em mundos congelados. */
+  readonly ice: IceField | null = null;
+  /** Células com laje de pedra. */
+  readonly paved = new Set<number>();
   s: GameState;
   rng: Rng;
   life: LifeField;
@@ -60,22 +79,27 @@ export class Sim {
       // O planeta limpo fornece as jazidas originais; o salvamento guarda só a diferença.
       this.s = { ...this.s, ...saved, nodes: this.s.nodes };
       this.migrate(saved);
-      for (const [i, amount, marked, k] of nodeDiff) { const n = this.s.nodes[i]; if (n) { n.amount = amount; n.marked = !!marked; n.k = k; } }
     }
+    this.isles = findIsles(this);
+    while (this.s.isles.length < this.isles.length) this.s.isles.push({ done: false, post: 0, store: 0, t: 0 });
+    setupVolcanoes(this);
+    for (const [i, amount, marked, k] of nodeDiff) { const n = this.s.nodes[i]; if (n && n.max > 0) { n.amount = amount; n.marked = !!marked; n.k = k; } }
     this.rng = new Rng(this.s.rng);
     for (const f of this.s.flat) this.planet.flatten(f.d, f.r, f.h);
     this.planet.dirtyCells.clear();
+    if (this.def.ice) this.ice = new IceField(this);
+    this.seaNav = new Nav(this.planet, true, this.ice ? (c) => !this.ice!.melted(c) : null);
     this.life = new LifeField(this);
     if (saved) {
       for (const b of this.s.buildings) { this.byId.set(b.id, b); this.block(b, 1); }
-      this.life.settle();
+      this.ice?.update(0); this.life.settle();
     } else {
       this.place('capsule', this.planet.base, 0.6, true);
       FOUNDERS.forEach((id, i) => this.s.colonists.push(this.fromDef(PEOPLE[id], offsetBearing(this.planet.base, i ? 2.2 : 0.9, 5.6 / R))));
-      this.life.settle();
+      this.ice?.update(0); this.life.settle();
     }
-    this.blockStatics();
-    rebuildNets(this);
+    this.blockStatics(); restoreLava(this); pave(this);
+    rebuildNets(this); record(this);
   }
 
   // ------------------------------------------------------------ criação
@@ -96,6 +120,7 @@ export class Sim {
       health: { dis: blankDiseases(), next: OUTBREAK.first, auto: true, focus: null },
       tutorial: 0,
       events: { active: [], next: d.events.first }, seen: [],
+      season: { n: FIRST_SEASON[climateOf(this)], v: 0 }, volcanoes: [], boats: [], isles: [], robots: [], paths: [], past: [], photos: [],
       stats: { gathered: {}, produced: {}, built: {}, run: {}, walked: 0, maxKw: 0, orbit: false, timeline: [] },
       core: { on: false, wave: 0 }, ended: false, history: [],
     };
@@ -118,6 +143,7 @@ export class Sim {
     if (!saved.health) s.health.next = s.time + 240;
     s.health.dis = { ...blankDiseases(), ...s.health.dis };
     s.wild = { ...this.fresh().wild, ...s.wild };
+    if (!saved.season) s.season = { n: seasonCount(this), v: vitality(this) };
     s.colonists = s.colonists.map((c) => { const d = PEOPLE[c.id] ?? PEOPLE.alex, base = this.fromDef(d, c.pos); return { ...base, ...c, prio: { ...base.prio, ...c.prio }, xp: { ...base.xp, ...c.xp } }; });
   }
   /** Começa a campanha: diálogo de abertura e primeira missão. */
@@ -137,13 +163,13 @@ export class Sim {
   step() {
     const s = this.s, dt = STEP;
     s.time += dt; s.missionT += dt; this.tick++;
-    this.routes = 4; updateColonists(this, dt);
-    updateLogistics(this, dt);
+    this.routes = 4; updateColonists(this, dt); updateRobots(this, dt);
+    updateLogistics(this, dt); updateSea(this, dt);
     updateProduction(this, dt);
     if (this.tick % 10 === 8) { updatePopulation(this, dt * 10); updateHealth(this, dt * 10); if (this.tick % 50 === 8) for (const b of this.active('medlab')) pickVaccine(this, b); }
     if (this.tick % 5 === 0) { updatePower(this, dt * 5); updateResearch(this); }
     if (this.tick % 5 === 2) { updateExploration(this); checkMissions(this); }
-    if (this.tick % 10 === 4) { updateEnvironment(this, dt * 10); updateEvents(this, dt * 10); }
+    if (this.tick % 10 === 4) { updateSeasons(this); updateEnvironment(this, dt * 10); updateEvents(this, dt * 10); updateVolcanoes(this, dt * 10); if (this.tick % 50 === 4) { this.ice?.update(dt * 50); this.thawLines(); record(this); } }
     if (this.tick % 100 === 7) regrow(this, dt * 100);
     if (!this.headless) this.life.pass(dt);
     s.rng = this.rng.s;
@@ -162,15 +188,17 @@ export class Sim {
     if (!e || e.warn > 0) return 0;
     return clamp(Math.min(e.t / 6, (e.dur - e.t) / 6)) * this.def.events.power * (this.hasRunning('climate') ? 0.5 : 1);
   }
-  get wind() { return clamp(0.5 + 0.28 * Math.sin(this.s.time * 0.021) + 0.18 * Math.sin(this.s.time * 0.0073 + 2) + this.storm * 0.8, 0.12, 1.5); }
+  get wind() { return sfx(this, 'wind') * clamp(0.5 + 0.28 * Math.sin(this.s.time * 0.021) + 0.18 * Math.sin(this.s.time * 0.0073 + 2) + this.storm * 0.8 + this.eventPower('blizzard') * 0.7, 0.12, 1.5); }
   /** Temperatura do ar no local de um colono. */
   ambientAt(d: V3): number {
     const e = this.s.env, sw = this.def.env.swing * (1.2 - e.press / 100);
-    let t = e.temp + (this.daylight - 0.45) * sw * 2 + this.eventPower('heatwave') * 16;
+    let t = e.temp + (this.daylight - 0.45) * sw * 2 + this.eventPower('heatwave') * 16 - this.eventPower('blizzard') * 13 + sfx(this, 'temp');
     for (const b of this.s.buildings) {
       const def = BUILDINGS[b.type];
-      if (def.cooling && b.state === 'active' && b.run > 0 && angle(b.dir, d) * R < def.cooling) { t += (this.def.env.tIdeal - t) * 0.55; break; }
+      if (def.cooling && b.state === 'active' && b.run > 0 && angle(b.dir, d) * R < def.cooling) { t += (this.def.env.tIdeal - t) * (this.ice ? 0.75 : 0.55); return t; }
     }
+    // No mundo gelado, chão descongelado por uma máquina quente também aquece o ar em volta.
+    if (this.ice) t += (this.def.env.tIdeal - t) * 0.62 * this.ice.local[this.planet.grid.cellAt(d)];
     return t;
   }
   get helmetsOff() { const e = this.s.env; return e.o2 >= 14.5 && e.air >= 50 && e.press >= 72; }
@@ -196,13 +224,19 @@ export class Sim {
 
   // ------------------------------------------------------------ consulta
   b(id: number | undefined): Building | undefined { return id === undefined ? undefined : this.byId.get(id); }
+  /** Gente e robôs: todo mundo que carrega, planta e conserta. */
+  get crew(): Colonist[] { return this.s.robots.length ? [...this.s.colonists, ...this.s.robots] : this.s.colonists; }
+  /** Existe neste planeta? Braseiros e espelhos só fazem sentido no gelo. */
+  exists(type: BId) { return !BUILDINGS[type].ice || !!this.def.ice; }
+  techExists(id: string) { return !TECHS[id].ice || !!this.def.ice; }
+  get ash() { return ash(this); }
   active(type: BId) { return this.s.buildings.filter((b) => b.type === type && b.state === 'active'); }
   hasRunning(type: BId) { return this.s.buildings.some((b) => b.type === type && b.state === 'active' && b.run > 0); }
   tech(id: string) { return this.s.techs.includes(id); }
-  mult(k: 'gather' | 'carry' | 'build' | 'crop' | 'speed' | 'regen'): number { let m = 1; for (const t of this.s.techs) m *= TECHS[t].effects?.[k] ?? 1; return m; }
+  mult(k: 'gather' | 'carry' | 'build' | 'crop' | 'speed' | 'regen' | 'cold'): number { let m = 1; for (const t of this.s.techs) m *= TECHS[t].effects?.[k] ?? 1; return m; }
   get vegStage() { let v = 0; for (const t of this.s.techs) v = Math.max(v, TECHS[t].veg ?? 0); return v; }
   recipesOf(type: BId): Recipe[] { return (BUILDINGS[type].recipes ?? []).filter((r) => (!r.tech || this.tech(r.tech)) && (!r.vaccine || studied(this, r.vaccine))); }
-  unlocked(type: BId) { const t = BUILDINGS[type].tech; return !t || this.tech(t); }
+  unlocked(type: BId) { if (!this.exists(type)) return false; const t = BUILDINGS[type].tech; return !t || this.tech(t); }
   isStore(b: Building) { return b.state === 'active' && !!BUILDINGS[b.type].cap; }
   nearestStore(d: V3): Building | undefined {
     let best: Building | undefined, bd = 1e9;
@@ -218,23 +252,27 @@ export class Sim {
   // ------------------------------------------------------------ construção
   /** Motivo pelo qual a construção não pode ser posicionada, ou null se puder. */
   whyNot(type: BId, dir: V3): string | null {
-    const def = BUILDINGS[type], P = this.planet, r = def.radius;
+    const def = BUILDINGS[type], P = this.planet, r = def.radius, soft = isDecor(type), port = type === 'harbor';
+    if (type === 'path') return whyNoPath(this, dir) ?? (this.s.stock.stone < 1 ? 'Falta pedra' : null);
     if (def.unique && this.s.buildings.some((b) => b.type === type)) return 'Só pode existir uma';
-    for (const b of this.s.buildings) if (angle(b.dir, dir) * R < BUILDINGS[b.type].radius + r + 0.7) return 'Sobrepõe outra construção';
+    for (const b of this.s.buildings) if (angle(b.dir, dir) * R < BUILDINGS[b.type].radius + r + (soft || isDecor(b.type) ? 0.15 : 0.7)) return 'Sobrepõe outra construção';
     for (const p of P.pois) if (angle(p.dir, dir) * R < (p.def.radius ?? 5) + r + 1) return 'Área de um local histórico';
+    for (const v of this.s.volcanoes) if (angle(v.d, dir) * R < 12 + r) return 'Encosta do vulcão';
+    if (port) { const w = whyNoHarbor(this, dir); if (w) return w; }
     for (const c of P.grid.within(dir, r / R)) {
-      if (P.finalDepth(c) > -0.12) return 'Leito que voltará a ter água';
+      if (!port && P.finalDepth(c) > -0.12) return 'Leito que voltará a ter água';
       if (!this.explored[c]) return 'Território desconhecido';
     }
-    if (P.slopeIn(dir, r) > 1.5 + r * 0.32) return 'Terreno muito inclinado';
+    if (!port && P.slopeIn(dir, r) > 1.5 + r * 0.32) return 'Terreno muito inclinado';
     for (const n of this.s.nodes) if (n.amount > 0 && Math.abs(n.dir.x - dir.x) < 0.08 && angle(n.dir, dir) * R < r + 0.9) return 'Há um recurso no caminho';
     if (type === 'drill' && this.depositNear(dir) < 0) return 'Longe de uma jazida (até 7 m)';
+    if (this.ice && (type === 'field' || type === 'garden') && !this.ice.soft(dir)) return 'Solo congelado: aqueça a área primeiro';
     return null;
   }
   depositNear(dir: V3, exclude?: number): number {
     let best = -1, bd = 7 + 2.4;
     this.s.nodes.forEach((n, i) => {
-      if (n.amount <= 0 || i === exclude || n.type === 'tree' || n.type === 'bush' || n.type === 'scrap' || n.type === 'puddle') return;
+      if (n.amount <= 0 || i === exclude || n.type === 'tree' || n.type === 'bush' || n.type === 'scrap' || n.type === 'puddle' || n.type === 'ice') return;
       if (Math.abs(n.dir.x - dir.x) > 0.09) return;
       const d = angle(n.dir, dir) * R; if (d < bd) { bd = d; best = i; }
     });
@@ -243,22 +281,26 @@ export class Sim {
   /** Inicia a obra (ou cria pronta, no caso da cápsula). */
   place(type: BId, dir: V3, rot: number, instant = false): Building | null {
     if (!instant) { if (!this.unlocked(type) || this.whyNot(type, dir)) return null; }
-    const def = BUILDINGS[type], P = this.planet;
-    const h = P.flatten(dir, def.radius);
+    if (type === 'path') { layPath(this, dir); return null; }
+    const def = BUILDINGS[type], P = this.planet; let dock = type === 'harbor' ? dockAt(this, dir) : null;
+    // O porto encosta na água: o piso fica um palmo acima do nível cheio, virado para o fundo.
+    const h = dock ? P.flatten(dir, def.radius, Math.max(P.h[P.grid.cellAt(dir)], P.wHigh[P.grid.cellAt(dock)] + 0.45)) : P.flatten(dir, def.radius);
+    // O aterro empurra a margem um pouco: procura de novo onde a água é funda.
+    if (dock) { this.seaV++; dock = dockAt(this, dir, 13) ?? dock; rot = facing(dir, dock); }
     this.s.flat.push({ d: copy(dir), r: def.radius, h });
     const b: Building = {
       id: this.s.nextId++, type, dir: copy(dir), rot, level: 1, state: instant ? 'active' : 'site', progress: instant ? 1 : 0,
       got: {}, cost: { ...def.cost }, hp: 100, recipe: null, paused: false, prio: 2, limit: DEFAULT_LIMIT[type] ?? 0,
       in: {}, out: {}, cycle: 0, busy: false, heal: 0, healMax: 0, status: instant ? 'ok' : 'site', pw: 0, net: -1, run: 0,
     };
-    b.recipe = this.recipesOf(type)[0]?.id ?? null;
+    b.recipe = this.recipesOf(type)[0]?.id ?? null; if (dock) b.dock = dock;
     if (type === 'field') b.stage = 'empty';
     if (type === 'drill') b.node = this.depositNear(dir);
     this.s.buildings.push(b); this.byId.set(b.id, b);
     this.block(b, 1); this.navV++;
     this.bus.emit('terrain', {});
     this.bus.emit('placed', { b });
-    if (instant) { this.netDirty = true; reveal(this, dir, 26); }
+    if (instant) { this.netDirty = true; reveal(this, dir, 26); if (dock) addBoat(this, b); }
     return b;
   }
   finish(b: Building) {
@@ -266,9 +308,10 @@ export class Sim {
     this.s.stats.built[b.type] = (this.s.stats.built[b.type] ?? 0) + 1;
     this.s.stats.timeline.push({ t: Math.round(this.s.time), what: `construiu ${BUILDINGS[b.type].name}` });
     if (BUILDINGS[b.type].drones) for (let i = 0; i < BUILDINGS[b.type].drones!; i++) this.addDrone(b);
-    this.netDirty = true; reveal(this, b.dir, 26);
+    if (b.type === 'harbor') { addBoat(this, b); this.once('boat'); }
+    this.netDirty = true; reveal(this, b.dir, isDecor(b.type) ? 6 : 26);
     this.bus.emit('built', { b });
-    this.toast('good', `${BUILDINGS[b.type].name}: obra concluída`, b.dir, b.type);
+    if (isDecor(b.type)) this.once('decor'); this.toast('good', `${BUILDINGS[b.type].name}: obra concluída`, b.dir, b.type);
   }
   addDrone(b: Building) { this.s.drones.push({ id: this.s.nextId++, hub: b.id, pos: copy(b.dir), alt: 1.6, job: null, phase: 0, t: this.rng.next() * 2, cargo: {} }); }
   /** Remove uma construção e devolve parte dos materiais. */
@@ -278,7 +321,7 @@ export class Sim {
     else for (const [r, n] of Object.entries(b.cost) as [ResId, number][]) this.addStock(r, Math.floor(n * 0.6));
     for (const bag of [b.in, b.out, b.up?.got ?? {}]) for (const [r, n] of Object.entries(bag) as [ResId, number][]) this.addStock(r, n);
     for (const l of this.s.links.filter((l) => l.from === b.id || l.to === b.id)) this.unlink(l);
-    this.s.drones = this.s.drones.filter((d) => d.hub !== b.id);
+    this.s.drones = this.s.drones.filter((d) => d.hub !== b.id); this.s.boats = this.s.boats.filter((x) => x.hub !== b.id);
     this.block(b, -1);
     this.s.buildings = this.s.buildings.filter((x) => x !== b); this.byId.delete(b.id);
     this.netDirty = true; this.navV++;
@@ -295,7 +338,7 @@ export class Sim {
   upgrade(b: Building) { if (!this.canUpgrade(b)) b.up = { got: {}, cost: upgradeCost(BUILDINGS[b.type], b.level), progress: 0 }; }
   finishUpgrade(b: Building) {
     b.level++; b.up = undefined; b.hp = 100;
-    if (b.type === 'droneHub') this.addDrone(b);
+    if (b.type === 'droneHub') this.addDrone(b); if (b.type === 'harbor') addBoat(this, b);
     this.netDirty = true;
     this.bus.emit('upgraded', { b });
     this.toast('good', `${BUILDINGS[b.type].name} agora é nível ${b.level}`, b.dir, b.type);
@@ -385,6 +428,8 @@ export class Sim {
     if (this.s.seen.includes(key)) return; this.s.seen.push(key);
     const c = this.def.chatter.find((x) => x.when === key) ?? COMMON.find((x) => x.when === key); if (c) this.say(c.lines);
   }
+  /** Marcos do degelo, contados por quem está vendo. */
+  private thawLines() { if (!this.ice) return; const f = this.ice.frac * 100; for (const n of [10, 35, 75]) if (f >= n && !this.s.seen.includes('thaw:' + n)) { this.toast('find', `${n}% do planeta já está sem gelo`); this.once('thaw:' + n); } }
   worldPos(d: V3, up = 0): V3 { const h = R + this.planet.heightAt(d) + up; return { x: d.x * h, y: d.y * h, z: d.z * h }; }
   frame = frame;
 }

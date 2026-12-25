@@ -7,6 +7,7 @@ import type { Building } from '../state';
 export function techLock(sim: Sim, id: string): string | null {
   const t = TECHS[id];
   if (sim.tech(id)) return 'Concluída';
+  if (!sim.techExists(id)) return 'Não existe neste planeta';
   const miss = t.req.filter((r) => !sim.tech(r));
   if (miss.length) return `Exige ${miss.map((m) => TECHS[m].name).join(' e ')}`;
   if (t.need && !sim.s.finds.includes(t.need)) return 'Exige uma descoberta: explore o planeta';

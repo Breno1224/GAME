@@ -15,5 +15,13 @@ export const COMMON: { when: string; lines: Line[] }[] = [
   { when: 'wild:flower', lines: [{ who: 'alex', text: 'Tem flor no campo. Flor de verdade, um monte. Não plantei nada ali.' }] },
   { when: 'wild:bird', lines: [{ who: 'maya', text: 'Escuta. São asas.' }] },
   { when: 'wild:fish', lines: [{ who: 'alex', text: 'Alguma coisa pulou no rio. Alguma coisa viva.' }, { who: 'maya', text: 'Ovas aguentam décadas no lodo seco. Era só a água voltar.' }] },
+  { when: 'decor', lines: [{ who: 'maya', text: 'Não produz nada. Não protege de nada. É a melhor coisa que a gente construiu esta semana.' }] },
+  { when: 'robot', lines: [{ who: 'iris', text: 'Novo membro da equipe registrado. Não come, não dorme e já perguntou onde fica a tomada.' }, { who: 'alex', text: 'Gostei. Tem prioridades.' }] },
+  { when: 'boat', lines: [{ who: 'alex', text: 'Um barco. A gente tem um barco. A gente tem ÁGUA para um barco.' }] },
+  { when: 'isle', lines: [{ who: 'maya', text: 'Terra que ninguém pisa há uma vida inteira. Anota tudo.' }] },
+  { when: 'post', lines: [{ who: 'iris', text: 'Primeira base fora do continente. O planeta ficou um pouco maior hoje.' }] },
+  { when: 'volcano:signs', lines: [{ who: 'iris', text: 'Tremores de origem vulcânica. A montanha está limpando a garganta.' }, { who: 'maya', text: 'Tira todo mundo de perto dela. Agora.' }] },
+  { when: 'volcano:light', lines: [{ who: 'alex', text: 'Uma erupção leve, segundo a ÍRIS. Não quero conhecer a pesada.' }] },
+  { when: 'volcano:strong', lines: [{ who: 'maya', text: 'É dia e está escuro. O céu inteiro virou cinza.' }, { who: 'iris', text: 'Dado curioso: solo vulcânico é o mais fértil que existe. Falaremos disso quando parar de chover pedra.' }] },
   { when: 'wild:frog', lines: [{ who: 'iris', text: 'Ruído não identificado na margem do lago. Correção: são sapos. Muitos.' }] },
 ];

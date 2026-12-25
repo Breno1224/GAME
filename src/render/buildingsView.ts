@@ -11,6 +11,7 @@ import { Kit, PAL } from './models/kit';
 import { along, ribbon, ringGeometry, stand, surf } from './geo';
 import { U } from './shared';
 import type { V3 } from '../core/math';
+import { VOLCANO } from '../data/volcano';
 
 const geoCache = new Map<string, THREE.BufferGeometry>();
 const geoOf = (key: string, k: Kit) => { let g = geoCache.get(key); if (!g) geoCache.set(key, (g = k.geo())); return g; };
@@ -87,7 +88,7 @@ export class BuildingsView {
   moveGhost(d: V3 | null, rot: number, ok: boolean) {
     if (!this.ghost) return; this.ghost.visible = !!d; if (!d) { this.range(null); return; }
     stand(this.ghost, this.sim.planet, d, rot); this.ghostMat.uniforms.uC.value.set(ok ? '#5dffb0' : '#ff5a4a');
-    const def = BUILDINGS[this.ghostType!]; this.range(d, def.heal ?? def.shield ?? def.cooling ?? (def.drones ? 75 : 0), ok ? '#6ff0a8' : '#ff7a5a');
+    const def = BUILDINGS[this.ghostType!]; this.range(d, def.heal ?? def.shield ?? def.warm ?? def.cooling ?? (this.ghostType === 'seismo' ? VOLCANO.station : def.drones ? 75 : 0), ok ? '#6ff0a8' : '#ff7a5a');
     this.select(d, def.radius + 0.3, ok ? '#6ff0a8' : '#ff5a4a');
   }
   select(d: V3 | null, r = 3, c = '#6ff0d8') {
@@ -124,6 +125,9 @@ export class BuildingsView {
         case 'pump': o.rotation.y = t; o.position.y = p.p.at[1] + Math.abs(Math.sin(t * 0.7)) * (p.p.amp ?? 0.3); break;
         case 'bob': o.position.y = p.p.at[1] + Math.sin(t) * (p.p.amp ?? 0.4) * 0.5; o.rotation.y = t * 0.6; break;
         case 'pulse': { const k = 1 + Math.sin(t) * 0.09 * Math.min(1, v.run * 2); o.scale.setScalar(k); break; }
+        case 'sway': o.rotation.y = Math.sin(t) * (p.p.amp ?? 0.5) * (p.p.always ? 0.5 + 0.5 * Math.min(1.6, sim.wind) : 1); break;
+        case 'rock': o.rotation.x = Math.sin(t) * (p.p.amp ?? 0.3) * (0.35 + 0.65 * Math.min(1, sim.wind)); break;
+        case 'flame': { const a = (p.p.amp ?? 0.1) * (0.6 * Math.sin(t) + 0.4 * Math.sin(t * 2.3)), w = Math.min(1, v.run * 2); o.visible = w > 0.03; o.scale.set((1 - a * 0.5) * w, (1 + a) * w, (1 - a * 0.5) * w); o.rotation.y = t * 0.2; break; }
         case 'swing': { const a = p.p.amp ?? 8, h = Math.min(1, v.run * 2); o.position.set(Math.sin(t) * a * h, p.p.at[1] + h * 2.2 + Math.sin(t * 3.1) * 0.3 * h, Math.sin(t * 1.7 + 1) * a * h); o.rotation.y = t; break; }
         case 'wind': o.rotation.z += dt * sim.wind * 3.4; break;
         case 'sun': { const inv = v.root.quaternion.clone().invert(), d = U.uSun.value.clone().applyQuaternion(inv); if (d.y > 0.1) { o.rotation.y = Math.atan2(d.x, d.z); (o.children[0] as THREE.Mesh).rotation.x = Math.min(0.95, Math.acos(Math.min(1, d.y))); } break; }

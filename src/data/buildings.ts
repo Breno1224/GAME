@@ -1,5 +1,6 @@
 import type { Bag, ResId } from './resources';
 import { DISEASES } from './diseases';
+import { ROBOT_COST } from './robots';
 
 export type EnvKey = 'temp' | 'air' | 'o2' | 'press' | 'mag' | 'waterQ' | 'hydro' | 'soil' | 'bio' | 'rad';
 /** Efeito por minuto de operação plena, em pontos do indicador. `cool` é capacidade de regulação térmica. */
@@ -20,11 +21,13 @@ export interface Recipe {
   minHydro?: number;
   /** Produz doses de vacina contra esta doença, depois de estudada. */
   vaccine?: string; doses?: number;
+  /** Monta um robô ajudante. */
+  robot?: boolean;
 }
 
-export type BCat = 'basicas' | 'industriais' | 'ambientais' | 'avancadas' | 'logistica';
+export type BCat = 'basicas' | 'industriais' | 'ambientais' | 'avancadas' | 'logistica' | 'decoracao';
 export const BCAT_NAMES: Record<BCat, string> = {
-  basicas: 'Básicas', industriais: 'Industriais', ambientais: 'Ambientais', avancadas: 'Avançadas', logistica: 'Energia e logística',
+  basicas: 'Básicas', industriais: 'Industriais', ambientais: 'Ambientais', avancadas: 'Avançadas', logistica: 'Energia e logística', decoracao: 'Decoração',
 };
 
 export type BId =
@@ -32,7 +35,9 @@ export type BId =
   | 'sawmill' | 'drill' | 'smelter' | 'factory' | 'refinery' | 'batteryPlant' | 'powerPlant'
   | 'purifier' | 'airPurifier' | 'o2gen' | 'soilStation' | 'composter' | 'greenhouse' | 'reforest' | 'tempControl' | 'carbon' | 'condenser' | 'tank'
   | 'magGen' | 'atmoCore' | 'terraTower' | 'fusion' | 'climate' | 'bioCenter' | 'planetCore'
-  | 'solar' | 'wind' | 'bank' | 'pylon' | 'droneHub' | 'shieldTower';
+  | 'solar' | 'wind' | 'bank' | 'pylon' | 'droneHub' | 'shieldTower'
+  | 'harbor' | 'robotBay' | 'seismo' | 'brazier' | 'heatTower' | 'sunMirror'
+  | 'path' | 'garden' | 'bench' | 'lamp' | 'banner' | 'statue' | 'fountain' | 'playground';
 
 export interface BDef {
   id: BId; name: string; cat: BCat; desc: string;
@@ -66,17 +71,27 @@ export interface BDef {
   unique?: boolean;
   noBuild?: boolean;
   hint?: string;
+  /** Pontos de aconchego de um enfeite. */
+  decor?: number;
+  /** Alcance do degelo em volta, nos planetas congelados. */
+  warm?: number;
+  /** Só existe em planetas congelados. */
+  ice?: boolean;
+  /** Queima combustível mesmo sem a rede pedir energia. */
+  always?: boolean;
+  /** Barcos atracados no nível 1. */
+  boats?: number;
 }
 
 const R = (id: string, name: string, time: number, inp: Bag, out: Bag, extra: Partial<Recipe> = {}): Recipe => ({ id, name, time, in: inp, out, ...extra });
 
 const list: BDef[] = [
   { id: 'capsule', name: 'Cápsula de pouso', cat: 'basicas', noBuild: true, unique: true, desc: 'O que restou da viagem. Armazena, abriga em emergência e gera um fio de energia.',
-    cost: {}, time: 1, radius: 3.1, height: 4.4, cap: 120, capFluid: 60, gen: 4, genKind: 'steady', storeKJ: 300, maxLevel: 1, beds: 2, rest: 0.5 },
+    cost: {}, time: 1, radius: 3.1, height: 4.4, cap: 120, capFluid: 60, gen: 4, genKind: 'steady', storeKJ: 300, maxLevel: 1, beds: 2, rest: 0.5, warm: 17 },
   { id: 'shelter', name: 'Abrigo', cat: 'basicas', desc: 'Dormir, comer, beber e escapar do calor. A equipe se recupera duas vezes mais rápido que na cápsula.',
-    cost: { wood: 30, stone: 20, fiber: 10 }, time: 26, radius: 3, height: 3, maxLevel: 3, beds: 4, rest: 1 },
+    cost: { wood: 30, stone: 20, fiber: 10 }, time: 26, radius: 3, height: 3, maxLevel: 3, beds: 4, rest: 1, warm: 9 },
   { id: 'home', name: 'Moradia familiar', cat: 'basicas', desc: 'Casa de verdade, com quintal. Cada uma dá lugar para mais oito pessoas na colônia.',
-    cost: { planks: 20, bricks: 14, fiber: 10, glass: 3 }, time: 34, radius: 3.5, height: 4.4, maxLevel: 3, beds: 8, rest: 1.15, hint: 'Melhorar a casa aumenta as camas.' },
+    cost: { planks: 20, bricks: 14, fiber: 10, glass: 3 }, time: 34, radius: 3.5, height: 4.4, maxLevel: 3, beds: 8, rest: 1.15, warm: 9, hint: 'Melhorar a casa aumenta as camas.' },
   { id: 'medlab', name: 'Laboratório médico', cat: 'basicas', desc: 'Estuda as doenças que aparecem, produz vacinas e trata doentes três vezes mais rápido.',
     cost: { planks: 14, bricks: 10, glass: 6, fiber: 8 }, time: 34, radius: 3.3, height: 4.2, use: 4, staff: 1, rest: 1.2, maxLevel: 3, hint: 'Uma doença só pode ser estudada depois do primeiro caso.',
     recipes: DISEASES.map((d) => R('vx_' + d.id, `Vacina: ${d.name}`, 16, { water: 2, food: 1, glass: 1 }, {}, { manual: true, vaccine: d.id, doses: 3 })) },
@@ -110,7 +125,7 @@ const list: BDef[] = [
     cost: { planks: 10, plates: 8, parts: 6 }, time: 26, radius: 2.4, height: 4.4, use: 6, hint: 'Precisa estar perto de uma jazida.',
     recipes: [R('d_mine', 'Extrair jazida', 3.2, {}, {})] },
   { id: 'smelter', name: 'Fundição', cat: 'industriais', tech: 'smelting', desc: 'Placas, vidro, tijolos e, mais tarde, ligas especiais.',
-    cost: { bricks: 20, stone: 20, parts: 4 }, time: 32, radius: 3.4, height: 5, use: 7,
+    cost: { bricks: 20, stone: 20, parts: 4 }, time: 32, radius: 3.4, height: 5, use: 7, warm: 13,
     recipes: [
       R('m_plates', 'Placas metálicas', 7, { iron: 3, coal: 1 }, { plates: 3 }),
       R('m_glass', 'Vidro', 7, { sand: 3, coal: 1 }, { glass: 3 }),
@@ -141,7 +156,7 @@ const list: BDef[] = [
       R('b_core', 'Núcleos de energia', 18, { crystal: 3, battery: 1, magnet: 1 }, { core: 1 }, { tech: 'cores' }),
     ] },
   { id: 'powerPlant', name: 'Central de energia', cat: 'industriais', tech: 'geothermal', desc: 'Turbina geotérmica: energia constante, dia e noite, sem combustível.',
-    cost: { plates: 24, pipes: 16, bricks: 16, electronics: 8, parts: 10 }, time: 48, radius: 4, height: 5.4, gen: 60, genKind: 'steady' },
+    cost: { plates: 24, pipes: 16, bricks: 16, electronics: 8, parts: 10 }, time: 48, radius: 4, height: 5.4, gen: 60, genKind: 'steady', warm: 24, hint: 'A até 45 m de um vulcão, gera 50% mais.' },
 
   { id: 'purifier', name: 'Estação de purificação de água', cat: 'ambientais', tech: 'waterTech', desc: 'Transforma água contaminada em água limpa e recupera os aquíferos.',
     cost: { plates: 10, pipes: 10, glass: 6, electronics: 3 }, time: 32, radius: 3.2, height: 3.8, use: 8,
@@ -175,7 +190,7 @@ const list: BDef[] = [
       R('v_native', 'Mata nativa', 24, { seeds: 5, water: 4, compost: 2 }, { wood: 4, fiber: 3 }, { env: { soil: 0.6, bio: 0.8, o2: 0.08 }, veg: 1, tech: 'balance' }),
     ] },
   { id: 'tempControl', name: 'Controle de temperatura', cat: 'ambientais', tech: 'thermal', desc: 'Estabiliza o clima ao redor e alivia o calor de quem trabalha perto.',
-    cost: { plates: 14, pipes: 12, electronics: 6, polymer: 4 }, time: 34, radius: 3, height: 5.4, use: 14, cooling: 26,
+    cost: { plates: 14, pipes: 12, electronics: 6, polymer: 4 }, time: 34, radius: 3, height: 5.4, use: 14, cooling: 26, warm: 30,
     recipes: [R('h_cool', 'Regular temperatura', 20, { water: 1 }, {}, { env: { cool: 11 } })] },
   { id: 'carbon', name: 'Captura de carbono', cat: 'ambientais', tech: 'carbon', desc: 'Arranca CO₂ do ar e o devolve como carvão sólido. Reverte o efeito estufa.',
     cost: { plates: 16, pipes: 8, filter: 4, electronics: 6 }, time: 38, radius: 3.4, height: 5.8, use: 12,
@@ -196,9 +211,9 @@ const list: BDef[] = [
     cost: { alloy: 14, electronics: 10, core: 1, solarcell: 8, pipes: 10 }, time: 64, radius: 4, height: 10, use: 30, heal: 46,
     recipes: [R('tt', 'Terraformar', 24, { compost: 2, water: 3 }, {}, { env: { soil: 1.7, hydro: 0.3, waterQ: 0.35, bio: 0.25 }, veg: 0.92 })] },
   { id: 'fusion', name: 'Reator de fusão', cat: 'avancadas', tech: 'fusion', desc: 'Uma estrela dentro de um anel. Consome cristais ou água em quantidade mínima.',
-    cost: { alloy: 18, magnet: 10, core: 2, electronics: 12 }, time: 70, radius: 4.4, height: 6, gen: 180, genKind: 'fusion', fuel: [{ res: 'water', secs: 14 }] },
+    cost: { alloy: 18, magnet: 10, core: 2, electronics: 12 }, time: 70, radius: 4.4, height: 6, gen: 180, genKind: 'fusion', fuel: [{ res: 'water', secs: 14 }], warm: 30 },
   { id: 'climate', name: 'Estação de controle climático', cat: 'avancadas', tech: 'climate', desc: 'Semeia nuvens e distribui a chuva. Enfraquece tempestades e ondas de calor.',
-    cost: { alloy: 12, polymer: 10, solarcell: 8, electronics: 8, core: 1 }, time: 60, radius: 4, height: 9, use: 24, cooling: 40,
+    cost: { alloy: 12, polymer: 10, solarcell: 8, electronics: 8, core: 1 }, time: 60, radius: 4, height: 9, use: 24, cooling: 40, warm: 40,
     recipes: [R('cl', 'Conduzir o clima', 22, { water: 2 }, {}, { env: { cool: 26, hydro: 1.1, waterQ: 0.4 } })] },
   { id: 'bioCenter', name: 'Centro de recuperação biológica', cat: 'avancadas', tech: 'species', desc: 'Traz de volta as espécies preservadas na Arca, das menores às maiores.',
     cost: { alloy: 10, glass: 16, polymer: 8, electronics: 12 }, time: 60, radius: 4.4, height: 5.4, use: 18, heal: 14,
@@ -214,7 +229,7 @@ const list: BDef[] = [
     recipes: [R('pc', 'Sincronizar o planeta', 90, {}, {}, { env: {} })] },
 
   { id: 'generator', name: 'Gerador simples', cat: 'basicas', desc: 'Queima madeira ou carvão. Resolve a noite de hoje, não o problema de amanhã.',
-    cost: { wood: 14, stone: 14, parts: 2 }, time: 18, radius: 2.1, height: 3, gen: 14, genKind: 'fuel', fuel: [{ res: 'coal', secs: 34 }, { res: 'wood', secs: 17 }], hint: 'As peças podem vir da sucata perto da cápsula.' },
+    cost: { wood: 14, stone: 14, parts: 2 }, time: 18, radius: 2.1, height: 3, gen: 14, genKind: 'fuel', fuel: [{ res: 'coal', secs: 34 }, { res: 'wood', secs: 17 }], warm: 8, hint: 'As peças podem vir da sucata perto da cápsula.' },
   { id: 'solar', name: 'Painel solar', cat: 'logistica', tech: 'solar', desc: 'Energia limpa durante o dia. Tempestades de areia derrubam o rendimento.',
     cost: { plates: 4, glass: 6, electronics: 3 }, time: 18, radius: 2.4, height: 3, gen: 15, genKind: 'sun' },
   { id: 'wind', name: 'Turbina eólica', cat: 'logistica', tech: 'wind', desc: 'Rende mais com vento forte, inclusive à noite e em tempestades.',
@@ -227,6 +242,40 @@ const list: BDef[] = [
     cost: { plates: 12, electronics: 10, battery: 6, polymer: 4, solarcell: 4 }, time: 40, radius: 3, height: 3.4, use: 10, drones: 3 },
   { id: 'shieldTower', name: 'Torre de proteção', cat: 'logistica', tech: 'shielding', desc: 'Campo defletor: desvia poeira, raios e pequenos meteoritos em seu raio.',
     cost: { plates: 10, electronics: 5, parts: 4 }, time: 26, radius: 1.8, height: 6.4, use: 6, shield: 28 },
+
+  { id: 'harbor', name: 'Porto', cat: 'logistica', tech: 'sailing', desc: 'Um barco por nível, com função escolhida por você: pescar, visitar ilhas ou limpar a água.',
+    cost: { planks: 24, plates: 8, parts: 8, fiber: 10 }, time: 40, radius: 3.2, height: 4, use: 3, boats: 1, maxLevel: 3, hint: 'Precisa ficar na margem de água funda.' },
+  { id: 'robotBay', name: 'Oficina de robôs', cat: 'logistica', tech: 'robots', desc: 'Monta robôs ajudantes e recarrega as baterias deles. Você escolhe a função de cada um: carregar, plantar, consertar, construir ou coletar.',
+    cost: { plates: 14, bricks: 10, electronics: 8, parts: 8 }, time: 38, radius: 3.3, height: 4.2, use: 7, maxLevel: 3, hint: 'Três robôs no nível 1, dois a mais por nível.',
+    recipes: [R('rb_make', 'Montar robô', 34, ROBOT_COST, {}, { robot: true })] },
+  { id: 'seismo', name: 'Estação sismológica', cat: 'ambientais', tech: 'geology', desc: 'Escuta os vulcões a até 75 m: avisa bem antes, diz o tamanho da erupção e solta a pressão aos poucos por um poço de alívio.',
+    cost: { plates: 10, pipes: 8, electronics: 6, bricks: 6 }, time: 30, radius: 2.6, height: 5.2, use: 7, maxLevel: 1, hint: 'Com o poço ligado, a erupção nunca chega a ser forte.',
+    recipes: [R('sm_vent', 'Aliviar a pressão', 24, { water: 1 }, {})] },
+  { id: 'brazier', name: 'Braseiro de degelo', cat: 'ambientais', ice: true, desc: 'Queima madeira ou carvão dia e noite. Derrete o gelo em volta e aquece quem trabalha perto, sem depender de rede elétrica.',
+    cost: { stone: 14, wood: 10 }, time: 12, radius: 1.7, height: 2.6, gen: 1.5, genKind: 'fuel', always: true, fuel: [{ res: 'coal', secs: 58 }, { res: 'wood', secs: 30 }], warm: 17, cooling: 15, maxLevel: 2 },
+  { id: 'heatTower', name: 'Torre de degelo', cat: 'ambientais', tech: 'smelting', ice: true, desc: 'Serpentinas quentes enterradas no permafrost. Abre um grande círculo de terra úmida e ajuda a aquecer o planeta.',
+    cost: { bricks: 12, plates: 8, pipes: 4, parts: 4 }, time: 30, radius: 2.8, height: 6.4, use: 9, warm: 34, cooling: 28,
+    recipes: [R('hw', 'Aquecer o solo', 20, {}, {}, { env: { cool: 7 } })] },
+  { id: 'sunMirror', name: 'Refletor solar', cat: 'avancadas', tech: 'mirrors', ice: true, desc: 'Conversa com os espelhos antigos em órbita e aponta um deles para cá. É daqui que o calor volta para o planeta inteiro.',
+    cost: { alloy: 10, glass: 18, solarcell: 8, electronics: 10 }, time: 56, radius: 4, height: 7.6, use: 20, warm: 52, cooling: 40,
+    recipes: [R('sm', 'Apontar o espelho', 22, {}, {}, { env: { cool: 30 } })] },
+
+  { id: 'path', name: 'Caminho de pedra', cat: 'decoracao', desc: 'Toque em um ponto e depois em outro: o caminho se completa sozinho. Quem anda sobre ele vai 30% mais rápido.',
+    cost: { stone: 1 }, time: 1, radius: 0.95, height: 0.2, decor: 0.25, maxLevel: 1, hint: 'Uma pedra por laje. Toque em uma laje para retirar.' },
+  { id: 'garden', name: 'Canteiro de flores', cat: 'decoracao', desc: 'Terra boa, pedras em volta e flores que alguém rega sem ninguém pedir.',
+    cost: { soil: 4, seeds: 2, stone: 3 }, time: 6, radius: 1.3, height: 0.8, decor: 4, maxLevel: 1 },
+  { id: 'bench', name: 'Banco de praça', cat: 'decoracao', desc: 'Um lugar para sentar que não é uma caixa de peças.',
+    cost: { planks: 3, stone: 1 }, time: 5, radius: 1.1, height: 0.9, decor: 3, maxLevel: 1 },
+  { id: 'lamp', name: 'Poste de luz', cat: 'decoracao', desc: 'Acende sozinho ao anoitecer. A vila deixa de sumir no escuro.',
+    cost: { planks: 2, glass: 1, parts: 1 }, time: 6, radius: 0.7, height: 3.4, use: 0.2, decor: 3, maxLevel: 1 },
+  { id: 'banner', name: 'Mastro da colônia', cat: 'decoracao', desc: 'Uma bandeira costurada com sobras de paraquedas.',
+    cost: { wood: 5, fiber: 6 }, time: 6, radius: 0.8, height: 5.2, decor: 4, maxLevel: 1 },
+  { id: 'statue', name: 'Estátua dos pioneiros', cat: 'decoracao', desc: 'Duas pessoas, uma pá e uma muda. As proporções são discutíveis, o orgulho não.',
+    cost: { stone: 24, plates: 4 }, time: 20, radius: 1.8, height: 4.6, decor: 9, maxLevel: 1 },
+  { id: 'fountain', name: 'Fonte', cat: 'decoracao', tech: 'waterTech', desc: 'Água limpa correndo à toa, no melhor sentido. Aves e borboletas passam por aqui.',
+    cost: { bricks: 12, pipes: 4, glass: 2, water: 10 }, time: 18, radius: 2.1, height: 2.6, use: 0.6, decor: 10, maxLevel: 1 },
+  { id: 'playground', name: 'Parquinho', cat: 'decoracao', desc: 'Balanço, escorregador e uma caixa de areia. A areia é o que mais tem.',
+    cost: { planks: 10, parts: 3, sand: 6 }, time: 16, radius: 2.3, height: 2.6, decor: 8, maxLevel: 1, hint: 'As crianças vêm brincar aqui.' },
 ];
 
 export const BUILDINGS = Object.fromEntries(list.map((b) => [b.id, b])) as Record<BId, BDef>;

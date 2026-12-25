@@ -10,10 +10,12 @@ export interface TechDef {
   /** Descoberta exigida (encontrada explorando). */
   need?: string;
   unlocks?: BId[];
-  effects?: Partial<Record<'gather' | 'carry' | 'build' | 'crop' | 'speed' | 'regen', number>>;
+  effects?: Partial<Record<'gather' | 'carry' | 'build' | 'crop' | 'speed' | 'regen' | 'cold', number>>;
   /** Estágio máximo de vegetação que o planeta passa a sustentar. */
   veg?: number;
   link?: 'belt' | 'pipe';
+  /** Só existe em planetas congelados. */
+  ice?: boolean;
 }
 
 export const LEVEL_NAMES = ['', 'Sobrevivência', 'Industrialização', 'Recuperação ambiental', 'Engenharia planetária', 'Renascimento'];
@@ -26,16 +28,17 @@ const list: TechDef[] = [
 
   { id: 'sawmill', level: 2, name: 'Serraria mecanizada', desc: 'O primeiro trabalho que ninguém mais precisa fazer à mão.', cost: { planks: 10, parts: 2 }, time: 38, req: ['tools'], unlocks: ['sawmill'] },
   { id: 'mining', level: 2, name: 'Mineração automática', desc: 'Perfuratrizes fixas sobre as jazidas.', cost: { plates: 4, parts: 4 }, time: 42, req: ['tools'], unlocks: ['drill'] },
-  { id: 'smelting', level: 2, name: 'Fundição', desc: 'Altas temperaturas: placas, vidro e tijolos em volume.', cost: { bricks: 6, coal: 6 }, time: 42, req: ['tools'], unlocks: ['smelter'] },
+  { id: 'smelting', level: 2, name: 'Fundição', desc: 'Altas temperaturas: placas, vidro e tijolos em volume.', cost: { bricks: 6, coal: 6 }, time: 42, req: ['tools'], unlocks: ['smelter', 'heatTower'] },
   { id: 'conveyors', level: 2, name: 'Esteiras transportadoras', desc: 'Ligue máquinas e depósitos: os materiais andam sozinhos.', cost: { planks: 10, parts: 6 }, time: 42, req: ['sawmill'], link: 'belt' },
   { id: 'solar', level: 2, name: 'Geradores solares', desc: 'Energia sem fumaça.', cost: { glass: 4, electronics: 4 }, time: 46, req: ['smelting'], unlocks: ['solar'] },
   { id: 'factory', level: 2, name: 'Produção automatizada', desc: 'Linhas de montagem de componentes.', cost: { plates: 8, electronics: 4 }, time: 50, req: ['smelting', 'mining'], unlocks: ['factory'] },
   { id: 'wind', level: 2, name: 'Turbinas eólicas', desc: 'Tempestade também é energia.', cost: { plates: 6, parts: 6 }, time: 38, req: ['mining'], unlocks: ['wind'] },
   { id: 'shielding', level: 2, name: 'Blindagem climática', desc: 'Campos defletores contra poeira, raios e impactos.', cost: { plates: 6, electronics: 4 }, time: 42, req: ['smelting'], unlocks: ['shieldTower'] },
+  { id: 'suits', level: 2, name: 'Trajes térmicos', desc: 'Forro de fibra e fio aquecido: ao ar livre, a equipe perde calor (ou ferve) na metade do ritmo.', cost: { fiber: 16, parts: 3 }, time: 36, req: ['packs'], effects: { cold: 0.5 } },
   { id: 'batteries', level: 2, name: 'Acumuladores', desc: 'Baterias e bancos de carga.', cost: { copper: 8, aluminum: 8, electronics: 2 }, time: 46, req: ['solar'], unlocks: ['batteryPlant', 'bank'] },
 
   { id: 'soil', level: 3, name: 'Recuperação do solo', desc: 'Compostagem e descontaminação. O primeiro verde.', cost: { compost: 0, fiber: 12, soil: 16, electronics: 2 }, time: 52, req: ['smelting'], unlocks: ['soilStation', 'composter'], veg: 0.5 },
-  { id: 'waterTech', level: 3, name: 'Purificação de água', desc: 'Membranas e carvão ativado limpam os aquíferos.', cost: { glass: 6, coal: 8, electronics: 3 }, time: 52, req: ['storage', 'smelting'], unlocks: ['purifier'] },
+  { id: 'waterTech', level: 3, name: 'Purificação de água', desc: 'Membranas e carvão ativado limpam os aquíferos.', cost: { glass: 6, coal: 8, electronics: 3 }, time: 52, req: ['storage', 'smelting'], unlocks: ['purifier', 'fountain'] },
   { id: 'piping', level: 3, name: 'Tubulações', desc: 'Água corrente entre máquinas e reservatórios.', cost: { pipes: 8, parts: 4 }, time: 42, req: ['waterTech'], link: 'pipe' },
   { id: 'greenhouse', level: 3, name: 'Estufas', desc: 'Alimento, fibras e sementes em ambiente controlado.', cost: { glass: 8, seeds: 8, pipes: 4 }, time: 46, req: ['farming', 'waterTech'], unlocks: ['greenhouse'] },
   { id: 'refining', level: 3, name: 'Refino e polímeros', desc: 'Química pesada, agora a favor do planeta.', cost: { coal: 14, pipes: 6, parts: 4 }, time: 50, req: ['factory'], unlocks: ['refinery'] },
@@ -45,7 +48,12 @@ const list: TechDef[] = [
   { id: 'carbon', level: 3, name: 'Captura de carbono', desc: 'Baseada nos projetos arquivados da estação climática.', cost: { filter: 4, polymer: 6, electronics: 6 }, time: 60, req: ['air'], need: 'bp_carbon', unlocks: ['carbon'] },
   { id: 'oxygen', level: 3, name: 'Produção de oxigênio', desc: 'Eletrólise planetária.', cost: { glass: 8, pipes: 10, electronics: 6 }, time: 58, req: ['waterTech', 'factory'], unlocks: ['o2gen'] },
 
+  { id: 'sailing', level: 3, name: 'Navegação', desc: 'Cascos leves e um porto. Só falta a água voltar.', cost: { planks: 14, fiber: 12, pipes: 4 }, time: 46, req: ['sawmill', 'waterTech'], unlocks: ['harbor'] },
+  { id: 'robots', level: 3, name: 'Robôs ajudantes', desc: 'Máquinas pequenas, com nome próprio e uma função que você escolhe.', cost: { electronics: 8, parts: 8, battery: 2 }, time: 54, req: ['factory', 'batteries'], unlocks: ['robotBay'] },
+  { id: 'geology', level: 3, name: 'Vulcanologia', desc: 'Ouvir a montanha antes que ela grite.', cost: { pipes: 6, electronics: 4, crystal: 2 }, time: 44, req: ['factory'], unlocks: ['seismo'] },
+
   { id: 'thermal', level: 4, name: 'Regulação térmica', desc: 'Trocadores de calor de grande porte.', cost: { polymer: 8, pipes: 10, electronics: 6 }, time: 62, req: ['refining'], unlocks: ['tempControl'] },
+  { id: 'mirrors', level: 4, name: 'Espelhos orbitais', desc: 'Os espelhos que aqueciam este mundo continuam lá em cima, virados de costas. Dá para pedir que voltem.', cost: { glass: 12, solarcell: 6, electronics: 8 }, time: 70, req: ['thermal'], need: 'bp_mirror', unlocks: ['sunMirror'], ice: true },
   { id: 'alloys', level: 4, name: 'Ligas especiais', desc: 'Materiais para suportar campos extremos.', cost: { aluminum: 16, plates: 10, coal: 8 }, time: 58, req: ['factory'] },
   { id: 'geothermal', level: 4, name: 'Central geotérmica', desc: 'O calor do planeta trabalhando por ele.', cost: { pipes: 14, plates: 14, electronics: 6 }, time: 62, req: ['factory'], unlocks: ['powerPlant'] },
   { id: 'magnetism', level: 4, name: 'Geradores magnéticos', desc: 'Reconstruídos a partir das plantas do Laboratório Gaia.', cost: { alloy: 8, copper: 14, electronics: 8 }, time: 74, req: ['alloys'], need: 'bp_magnet', unlocks: ['magGen'] },

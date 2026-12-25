@@ -22,7 +22,7 @@ export const helios: CampaignDef = {
     amount: 0.75,
   },
   start: { water: 30, food: 30, seeds: 6, electronics: 4, battery: 2 },
-  needsRate: 1.15,
+  needsRate: 1.15, volcanoes: 1,
   intro: [
     { who: 'iris', text: 'Helios-09. Temperatura: trinta e um graus negativos. Pressão: insuficiente. Recomendação original da missão: não pousar.' },
     { who: 'alex', text: 'E pousamos.' },
@@ -87,5 +87,5 @@ export const helios: CampaignDef = {
     { when: 'green:5', lines: [{ who: 'maya', text: 'Verde contra neve. Eu não sabia que essa cor existia.' }] },
     { when: 'helmet', lines: [{ who: 'iris', text: 'Capacetes dispensáveis. A composição do ar é igual à da bolha 212.' }] },
   ],
-  ending: { title: 'Helios respira', text: ['Oitenta segundos. Setenta e nove. O pulso do planeta acelerou até virar maré.', 'A árvore da estufa foi a primeira a florir. A porta estava aberta.'], next: 'Três mundos voltaram. O primeiro nome raspado da lista de clientes ficou legível sob a nova luz: Terra.' },
+  ending: { title: 'Helios respira', text: ['Oitenta segundos. Setenta e nove. O pulso do planeta acelerou até virar maré.', 'A árvore da estufa foi a primeira a florir. A porta estava aberta.'], next: 'Três mundos voltaram. O primeiro nome raspado da lista de clientes ficou legível sob a nova luz: Terra. E, a cada oitenta e um segundos, uma lâmpada responde ao pulso de Helios. Ela pisca em Boreas-12, um mundo que ninguém sabia estar acordado.' },
 };

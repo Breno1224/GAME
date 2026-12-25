@@ -67,7 +67,7 @@ function droneJob(sim: Sim, d: Drone, hub: Building) {
     const sc = 40 + (b.prio - 2) * 20 + (b.status === 'noInput' ? 25 : 0) + near;
     if (bagN(bag) && sc > bs) { bs = sc; best = { b, kind: 'haul', bag }; }
     const n = (Object.keys(b.out) as ResId[]).filter((r) => sim.s.stock[r] < sim.capOf(r) && !sim.s.links.some((l) => l.from === b.id && (l.kind === 'pipe') === isFluid(r))).reduce((q, r) => q + Math.floor(b.out[r] ?? 0), 0);
-    if (n >= 4 && !others.some((o) => o.job!.kind === 'collect' && o.job!.b === b.id) && !sim.s.colonists.some((c) => c.task?.kind === 'collect' && c.task.b === b.id)) {
+    if (n >= 4 && !others.some((o) => o.job!.kind === 'collect' && o.job!.b === b.id) && !sim.crew.some((c) => c.task?.kind === 'collect' && c.task.b === b.id)) {
       const s2 = 30 + Math.min(20, n) + near; if (s2 > bs) { bs = s2; best = { b, kind: 'collect', bag: {} }; }
     }
   }

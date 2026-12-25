@@ -7,19 +7,25 @@ export class Nav {
   private g: Float32Array; private from: Int32Array; private stamp: Uint32Array; private closed: Uint32Array;
   private gen = 0;
   private hk: Float32Array; private hv: Int32Array; private hn = 0;
-  constructor(private planet: Planet) {
+  /** `sea`: em vez de terra firme, procura caminho por água funda (barcos). `frozen` diz quais células ainda são gelo. */
+  constructor(private planet: Planet, private sea = false, private frozen: ((c: number) => boolean) | null = null) {
     const n = planet.grid.count;
     this.g = new Float32Array(n); this.from = new Int32Array(n); this.stamp = new Uint32Array(n); this.closed = new Uint32Array(n);
     this.hk = new Float32Array(n * 2); this.hv = new Int32Array(n * 2);
   }
   /** Água (0 seco, 1 raso, 2 fundo) e região ligada por terra, refeitos quando a água ou as construções mudam. */
   private wet: Uint8Array | null = null; private zone: Int32Array | null = null; private fill = -9; private ver = -1;
-  private open(c: number) { return !this.planet.steep[c] && !this.planet.obst[c] && this.wet![c] < 2; }
+  private open(c: number) { return this.sea ? this.wet![c] === 2 : !this.planet.steep[c] && !this.planet.obst[c] && this.wet![c] < 2; }
+  /** Refaz o mapa de água e devolve a região da célula (0 = fechada). */
+  region(c: number, fill: number, ver = 0) { this.refresh(fill, ver); return this.zone![c]; }
+  /** Tamanho de cada região, para separar poça de mar. */
+  sizes(): number[] { if (!this.count.length) for (const z of this.zone!) if (z) this.count[z] = (this.count[z] ?? 0) + 1; return this.count; }
+  private count: number[] = [];
   private refresh(fill: number, ver: number) {
     if (this.wet && Math.abs(fill - this.fill) < 0.002 && ver === this.ver) return;
     const P = this.planet, n = P.grid.count, wet = (this.wet ??= new Uint8Array(n)), zone = (this.zone ??= new Int32Array(n));
-    if (Math.abs(fill - this.fill) >= 0.002) { this.fill = fill; for (let c = 0; c < n; c++) { const d = P.wHigh[c] <= P.h[c] ? 0 : P.depth(c, fill); wet[c] = d >= 0.75 ? 2 : d > 0.05 ? 1 : 0; } }
-    this.ver = ver; zone.fill(0); const q = this.from, nbr = P.grid.nbr; let id = 0;
+    if (Math.abs(fill - this.fill) >= 0.002 || (this.sea && ver !== this.ver)) { this.fill = fill; for (let c = 0; c < n; c++) { const d = P.wHigh[c] <= P.h[c] ? 0 : P.depth(c, fill); wet[c] = d >= 0.75 ? 2 : d > 0.05 ? 1 : 0; if (this.sea && this.frozen?.(c)) wet[c] = 0; } }
+    this.ver = ver; this.count = []; zone.fill(0); const q = this.from, nbr = P.grid.nbr; let id = 0;
     for (let i = 0; i < n; i++) {
       if (zone[i] || !this.open(i)) continue;
       let head = 0, tail = 0; q[tail++] = i; zone[i] = ++id;

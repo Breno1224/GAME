@@ -5,9 +5,12 @@ import type { Building } from '../state';
 import { NODE_YIELD } from './jobs';
 import { doseGap } from './health';
 import { DISEASE } from '../../data/diseases';
+import { sfx } from './seasons';
+import { ash, stationAt } from './volcano';
+import { addRobot, robotCap } from './robots';
 
 /** Ciclos guardados na entrada: uns dois minutos e meio de trabalho, para o carregador não viver na estrada. */
-export const bufferCycles = (b: Building) => (b.type === 'planetCore' || b.type === 'bioCenter' ? 1 : b.recipe ? Math.min(10, Math.max(4, Math.ceil(150 / RECIPES[b.recipe].time))) : 4);
+export const bufferCycles = (b: Building) => (b.type === 'planetCore' || b.type === 'bioCenter' || b.type === 'robotBay' ? 1 : b.recipe ? Math.min(10, Math.max(4, Math.ceil(150 / RECIPES[b.recipe].time))) : 4);
 export const inputRoom = (b: Building, r: ResId, perCycle: number) => Math.max(0, perCycle * bufferCycles(b) - (b.in[r] ?? 0));
 export const outputTotal = (b: Building) => Object.values(b.out).reduce((s, n) => s + (n ?? 0), 0);
 export const outputCap = (b: Building) => { const rc = b.recipe ? RECIPES[b.recipe] : null; const n = rc ? Object.values(rc.out).reduce((s, x) => s + (x ?? 0), 0) : 0; return Math.max(24, n * 8) * (1 + (b.level - 1) * 0.5); };
@@ -17,6 +20,7 @@ export const outputCap = (b: Building) => { const rc = b.recipe ? RECIPES[b.reci
 export function overLimit(sim: Sim, b: Building): boolean {
   if (b.busy) return false;
   const vx = b.recipe ? RECIPES[b.recipe].vaccine : undefined; if (vx) return doseGap(sim, vx) <= 0;
+  if (b.recipe && RECIPES[b.recipe].robot) return sim.s.robots.length >= robotCap(sim);
   if (!b.limit || !b.recipe) return false;
   const outs = b.type === 'drill' ? drillOut(sim, b) : (Object.keys(RECIPES[b.recipe].out) as ResId[]);
   return outs.length > 0 && sim.s.stock[outs[0]] >= b.limit; // o primeiro produto é o principal
@@ -39,8 +43,9 @@ function wantsToRun(sim: Sim, b: Building): boolean {
   if (b.state !== 'active') return false;
   if (b.paused) { b.status = 'paused'; return false; }
   if (b.hp <= 0) { b.status = 'broken'; return false; }
-  if (!rc) { b.status = 'ok'; return !!def.use && (!!def.shield || !!def.drones || !!def.research || b.type === 'medlab'); }
+  if (!rc) { b.status = 'ok'; return !!def.use && (!!def.shield || !!def.drones || !!def.boats || !!def.decor || !!def.research || b.type === 'medlab'); }
   if (b.busy) return true;
+  if (rc.robot && sim.s.robots.length >= robotCap(sim)) { b.status = 'done'; return sim.s.robots.some((r) => r.task?.kind === 'charge' && r.task.phase === 1 && r.hub === b.id); }
   if (b.type === 'planetCore') { if (sim.s.core.wave >= 1) { b.status = 'done'; return false; } if (!sim.s.core.on) { b.status = 'cond'; return false; } return true; }
   if (outputTotal(b) >= outputCap(b)) { b.status = 'full'; return false; }
   if (overLimit(sim, b)) { b.status = 'limit'; return false; }
@@ -79,10 +84,11 @@ export function endCycle(sim: Sim, b: Building) {
     if (n && n.amount > 0) { n.amount--; put(NODE_YIELD[n.type][0], 1); if (n.amount <= 0) sim.nodeGone(b.node!); }
   } else for (const [r, n] of Object.entries(rc.out) as [ResId, number][]) {
     let k = n;
-    if (b.type === 'field') k = Math.max(1, Math.round(n * sim.mult('crop') * (1 + 0.15 * sim.s.wild.insect) * (0.8 + 0.7 * Math.min(1, sim.s.env.soil / 60)) * levelSpeed(b.level)));
+    if (b.type === 'field') k = Math.max(1, Math.round(n * sim.mult('crop') * (r === 'food' ? sfx(sim, 'yield') : 1) * (1 + 0.15 * sim.s.wild.insect) * (0.8 + 0.7 * Math.min(1, sim.s.env.soil / 60)) * levelSpeed(b.level)));
     put(r, k);
   }
   if (rc.vaccine) { sim.s.health.dis[rc.vaccine].doses += rc.doses ?? 1; sim.toast('info', `${rc.doses} doses prontas: ${DISEASE[rc.vaccine].name}`, b.dir, 'cross'); }
+  if (rc.robot) addRobot(sim, b);
   if (rc.species) { sim.s.species[rc.species] = 1; sim.bus.emit('species', { id: rc.species }); sim.once('species:' + rc.species); }
   sim.bus.emit('cycle', { b });
 }
@@ -103,6 +109,7 @@ export function updateProduction(sim: Sim, dt: number) {
     if (!wantsToRun(sim, b)) { b.run = 0; continue; }
     const pw = def.use ? b.pw : 1;
     if (pw < 0.05) { b.status = 'noPower'; b.run = 0; continue; }
+    if (!b.busy && rc.robot && overLimit(sim, b)) { b.status = 'done'; b.run = pw; continue; } // só recarregando
     if (!b.busy) startCycle(b);
     b.status = 'ok'; b.run = pw;
     b.cycle += (dt / recipeTime(sim, b, rc)) * pw;
@@ -121,7 +128,8 @@ function growField(sim: Sim, b: Building, rc: Recipe, dt: number) {
   b.run = b.stage === 'growing' ? 1 : 0;
   b.status = b.paused ? 'paused' : b.stage === 'growing' ? 'ok' : b.stage === 'ready' ? 'noStaff' : canCycle(sim, b) ? 'noStaff' : 'noInput';
   if (b.stage !== 'growing') return;
-  const heat = sim.eventPower('heatwave') > 0.3 || sim.eventPower('acid') > 0.3 ? 0.35 : 1;
+  if (sim.ice && !sim.ice.soft(b.dir)) { b.status = 'cond'; b.run = 0; return; } // o chão voltou a congelar
+  const heat = (sim.eventPower('heatwave') > 0.3 || sim.eventPower('acid') > 0.3 || sim.eventPower('blizzard') > 0.3 ? 0.35 : 1) * sfx(sim, 'crop') * (1 - 0.5 * ash(sim));
   b.cycle = Math.min(1, b.cycle + (dt / rc.time) * heat * levelSpeed(b.level) * (sim.daylight > 0 ? 1.15 : 0.7));
   heal(sim, b, { ...rc, veg: 0.3 }, dt * 0.6);
   if (b.cycle >= 1) b.stage = 'ready';

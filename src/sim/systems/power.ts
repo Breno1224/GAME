@@ -4,6 +4,9 @@ import { R } from '../planet/planet';
 import type { Sim } from '../sim';
 import type { Building } from '../state';
 import { demandOf } from './production';
+import { sfx } from './seasons';
+import { ash, nearVolcano } from './volcano';
+import { VOLCANO } from '../../data/volcano';
 
 export interface Net { id: number; supply: number; demand: number; stored: number; cap: number; ids: number[] }
 
@@ -39,10 +42,10 @@ export function genOf(sim: Sim, b: Building): number {
   const d = BUILDINGS[b.type]; if (!d.gen || b.state !== 'active' || b.hp <= 0 || b.paused) return 0;
   const k = d.gen * levelSpeed(b.level) * (sim.eventPower('blackout') > 0.1 && d.genKind !== 'steady' ? 0.35 : 1);
   switch (d.genKind) {
-    case 'sun': return k * sim.daylight * (0.72 + 0.28 * Math.min(1, sim.s.env.air / 70)) * (1 - 0.8 * Math.min(1, sim.eventPower('sandstorm'))) * (1 + 0.4 * sim.eventPower('flare'));
+    case 'sun': return k * sfx(sim, 'sun') * (1 - 0.72 * ash(sim)) * (1 - 0.7 * Math.min(1, sim.eventPower('blizzard'))) * sim.daylight * (0.72 + 0.28 * Math.min(1, sim.s.env.air / 70)) * (1 - 0.8 * Math.min(1, sim.eventPower('sandstorm'))) * (1 + 0.4 * sim.eventPower('flare'));
     case 'wind': return k * sim.wind;
     case 'fuel': case 'fusion': { const has = d.fuel!.some((f) => (b.in[f.res] ?? 0) > 0) || (b.cycle ?? 0) > 0; return has ? k : 0; }
-    default: return k;
+    default: return b.type === 'powerPlant' && nearVolcano(sim, b.dir, VOLCANO.geo) ? k * VOLCANO.geoBonus : k;
   }
 }
 
@@ -67,7 +70,7 @@ export function updatePower(sim: Sim, dt: number) {
     // Queima combustível só quando falta energia ou carga nas baterias.
     burners.sort((a, b) => (a.b.type === 'fusion' ? -1 : 1) - (b.b.type === 'fusion' ? -1 : 1));
     for (const { b, kw } of burners) {
-      const need = net.demand > net.supply + 0.01 || net.stored < net.cap * 0.85;
+      const need = !!BUILDINGS[b.type].always || net.demand > net.supply + 0.01 || net.stored < net.cap * 0.85;
       b.pw = need ? 1 : 0; b.status = need ? 'ok' : 'idle';
       if (!need) continue;
       net.supply += kw;

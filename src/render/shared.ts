@@ -25,6 +25,10 @@ export const U = {
   uWaveDir: { value: new THREE.Vector3(0, 1, 0) },
   uWave: { value: -1 },
   uCells: { value: null as THREE.DataTexture | null },
+  /** Segunda leva por célula: r = descongelado, g = lava, b = rocha vulcânica. */
+  uCells2: { value: null as THREE.DataTexture | null },
+  /** Estação: neve no chão, folhas de outono e floradas, de 0 a 1. */
+  uSnow: { value: 0 }, uLeaf: { value: 0 }, uPetal: { value: 0 },
   uNoiseA: { value: null as THREE.Texture | null },
   uNoiseN: { value: null as THREE.Texture | null },
   uDust: { value: new THREE.Color('#c98a55') },
@@ -46,7 +50,8 @@ export function applyLook(l: PlanetLook) {
 }
 
 export const GLSL_CELLS = /* glsl */ `
-uniform sampler2D uCells;
+uniform sampler2D uCells, uCells2;
+vec4 cellExtra(float id) { int i = int(id + 0.5); return texelFetch(uCells2, ivec2(i % ${CELL_W}, i / ${CELL_W}), 0); }
 vec4 cellData(float id) { int i = int(id + 0.5); return texelFetch(uCells, ivec2(i % ${CELL_W}, i / ${CELL_W}), 0); }
 `;
 export const GLSL_NOISE = /* glsl */ `

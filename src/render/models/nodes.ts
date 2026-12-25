@@ -48,6 +48,6 @@ export function nodeModels(look: PlanetLook): Record<NodeType, Kit[]> {
     sand: [mound(look.sand, look.sand)], soil: [soil],
     iron: [ore('#7a5444', ['#b4482a', '#c96a3c', '#8f3a24'], 2, { rough: 0.6, metal: 0.5 })], copper: [ore('#6f5b4a', ['#d9803e', '#3fae8e', '#e59a58'], 4)], aluminum: [ore('#8f8a86', ['#dfe6ea', '#c3ccd4'], 6, { rough: 0.3, metal: 0.8 })],
     silicon: [ore('#5e5f73', ['#8d9be0', '#6d78b8', '#b7c2f2'], 8, { rough: 0.15, metal: 0.5 })], coal: [ore('#2c2a2c', ['#17161a', '#222026'], 3, { rough: 0.35, metal: 0.2 })],
-    crystal: [shards(9, ['#b79bff', '#8f6bff', '#d9c6ff'], 0.55, 1.9)], scrap: [scrap(1), scrap(5)], puddle: [puddle],
+    crystal: [shards(9, ['#b79bff', '#8f6bff', '#d9c6ff'], 0.55, 1.9)], scrap: [scrap(1), scrap(5)], puddle: [puddle], ice: [shards(7, ['#d8f2ff', '#a9dcf2', '#f2fcff'], 0.14, 1.5)],
   };
 }

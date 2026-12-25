@@ -1,17 +1,18 @@
 import * as THREE from 'three';
 import type { Sim } from '../../sim/sim';
 import { R } from '../../sim/planet/planet';
-import { GLSL_NOISE, U } from '../shared';
+import { GLSL_CELLS, GLSL_NOISE, U } from '../shared';
 import { chunkLayout, facing, type Chunk } from './chunks';
 
 const VERT = /* glsl */ `
-attribute vec4 lev; attribute float ground;
+attribute vec4 lev; attribute float ground; attribute float cell; varying float vIce;
+${GLSL_CELLS}
 uniform float uFill, uFlat; varying vec3 vW; varying float vD; varying float vCam;
 #include <common>
 #include <logdepthbuf_pars_vertex>
 void main() {
   float level = mix(lev.x, lev.y, smoothstep(lev.z, lev.w, uFill));
-  vD = level - ground;
+  vD = level - ground; vIce = 1.0 - cellExtra(cell).r;
   vec3 p = position * (${R.toFixed(1)} + level * uFlat);
   vW = p; vec4 mv = viewMatrix * vec4(p, 1.0); vCam = -mv.z;
   gl_Position = projectionMatrix * mv;
@@ -21,7 +22,7 @@ const FRAG = /* glsl */ `
 ${GLSL_NOISE}
 uniform float uTime, uWaterQ, uDist, uNight, uAlive, uWave; uniform vec3 uWaterDead, uWaterAlive, uSun, uSunColor, uSky, uDust, uWaveDir, uAmb;
 uniform vec3 fogColor; uniform float fogNear, fogFar;
-varying vec3 vW; varying float vD; varying float vCam;
+varying vec3 vW; varying float vD; varying float vCam; varying float vIce;
 void main() {
   if (vD < 0.0) discard;
   vec3 up = normalize(vW), w = triW(up), V = normalize(cameraPosition - vW);
@@ -44,10 +45,18 @@ void main() {
   float sh = 1.0 - smoothstep(0.0, 0.34, vD);
   float foam = smoothstep(0.45, 0.75, sh * 0.8 + nz * 0.5) + smoothstep(0.86, 1.0, sin(vD * 9.0 - uTime * 0.9 + nz * 3.0)) * (1.0 - smoothstep(0.2, 0.9, vD)) * 0.35;
   col = mix(col, mix(uWaterDead * 1.9, vec3(0.92, 0.98, 0.97), smoothstep(0.1, 0.5, uWaterQ)) * (uAmb + uSunColor * 0.25 * day), clamp(foam, 0.0, 1.0) * 0.7 * (1.0 - far));
+  // Gelo: placas que se soltam na borda do degelo, com rachaduras azuis e neve por cima.
+  float ice = 0.0;
+  if (vIce > 0.02) {
+    vec4 pl = triA(vW / 15.0, w), fi = triA(vW / 5.0, w); ice = smoothstep(0.42, 0.5, vIce + (pl.g - 0.45) * 0.55 * (1.0 - smoothstep(0.7, 1.0, vIce)));
+    float crack = (1.0 - smoothstep(0.02, 0.16, pl.g)) * (1.0 - far * 0.6) + (1.0 - smoothstep(0.01, 0.09, fi.g)) * 0.4 * (1.0 - far);
+    vec3 ic = mix(vec3(0.42, 0.66, 0.82), vec3(0.72, 0.87, 0.95), smoothstep(0.3, 0.7, fi.b * 0.5 + pl.r * 0.55)); ic = mix(ic, vec3(0.92, 0.96, 1.0), smoothstep(0.42, 0.62, pl.r * 0.7 + fi.r * 0.35)); ic = mix(ic, vec3(0.16, 0.42, 0.6), clamp(crack, 0.0, 1.0) * 0.62);
+    float il = max(dot(normalize(up + b1 * 0.05), uSun), 0.0); ic *= uAmb * 1.05 + uSunColor * il * 0.5; ic += uSunColor * pow(max(dot(normalize(up + b2 * 0.06), H), 0.0), 90.0) * 0.5 * day;
+    col = mix(col, ic, ice); }
   float ang = acos(clamp(dot(up, uWaveDir), -1.0, 1.0)) / 3.14159;
   if (uWave >= 0.0) col += vec3(0.35, 1.0, 0.85) * exp(-pow((ang - uWave) * 30.0, 2.0)) * step(uWave, 0.999) * 1.4;
   col = mix(col, fogColor, smoothstep(fogNear, fogFar, vCam));
-  gl_FragColor = vec4(col, mix(smoothstep(0.0, 0.22, vD) * mix(0.8, 0.97, deep), 1.0, far * 0.6));
+  gl_FragColor = vec4(col, max(ice, mix(smoothstep(0.0, 0.22, vD) * mix(0.8, 0.97, deep), 1.0, far * 0.6)));
 }`;
 
 /** Mares, lagos e rios: a lâmina sobe com a hidrosfera; onde não há água, some. */
@@ -62,7 +71,7 @@ export class Water {
     this.material = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: true, fog: true, uniforms: { ...U, uAmb: this.uAmb, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 9999 } } as Record<string, { value: unknown }> as never });
     for (const ch of chunks) {
       if (!ch.cells.some((c) => P.wKind[c] > 0)) continue;
-      const g = new THREE.BufferGeometry(), n = ch.cells.length, pos = new Float32Array(n * 3), lev = new Float32Array(n * 4), gr = new Float32Array(n);
+      const g = new THREE.BufferGeometry(), n = ch.cells.length, pos = new Float32Array(n * 3), lev = new Float32Array(n * 4), gr = new Float32Array(n); g.setAttribute('cell', new THREE.BufferAttribute(Float32Array.from(ch.cells), 1));
       ch.cells.forEach((c, i) => { pos.set(P.grid.pos.subarray(c * 3, c * 3 + 3), i * 3); lev.set([P.wLow[c], P.wHigh[c], P.wT0[c], P.wT1[c]], i * 4); gr[i] = P.h[c]; });
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('lev', new THREE.BufferAttribute(lev, 4)); g.setAttribute('ground', new THREE.BufferAttribute(gr, 1));
       g.setIndex(index[0]); g.boundingSphere = new THREE.Sphere(ch.center, ch.radius);
@@ -70,6 +79,8 @@ export class Water {
       this.group.add(mesh); this.meshes.push({ ch, mesh });
     }
   }
+  /** O fundo mudou de forma (porto, ilha): acerta a margem. */
+  reground() { const P = this.sim.planet; for (const m of this.meshes) { const a = m.mesh.geometry.attributes.ground; let ch = false; m.ch.cells.forEach((c, i) => { if (a.getX(i) !== Math.fround(P.h[c])) { a.setX(i, P.h[c]); ch = true; } }); if (ch) a.needsUpdate = true; } }
   update(cam: THREE.Vector3, dist: number) {
     const lod = dist < 150 ? 0 : dist < 330 ? 1 : 2, idx = chunkLayout(this.sim.planet.grid).index[lod];
     for (const m of this.meshes) { m.mesh.visible = facing(m.ch, cam); if (lod !== this.lod) m.mesh.geometry.setIndex(idx); }

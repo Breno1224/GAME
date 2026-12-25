@@ -8,7 +8,7 @@ import { deposit, face, walk, type Res } from './colonists';
 import { NODE_YIELD } from './jobs';
 import { isKid, stage } from './population';
 
-const HARM = ['sandstorm', 'acid', 'lightning', 'meteors', 'flare'];
+const HARM = ['sandstorm', 'acid', 'lightning', 'meteors', 'flare', 'blizzard', 'eruption'];
 export const danger = (sim: Sim) => sim.s.events.active.some((e) => e.warn < 6 && HARM.includes(e.id));
 /** O centro da vida das crianças: a moradia mais próxima. */
 function homeOf(sim: Sim, c: Colonist): Building {
@@ -28,7 +28,8 @@ export function kidNext(sim: Sim, c: Colonist): Task | null {
   const g = sim.rng, home = homeOf(sim, c), r = BUILDINGS[home.type].radius + 1.2, baby = stage(c) === 'baby';
   if (!baby && g.chance(0.4)) { const n = trinket(sim, c, home.dir); if (n >= 0) return { kind: 'pickup', node: n, phase: 0, t: 0 }; }
   const pals = baby ? [] : sim.s.colonists.filter((o) => o !== c && stage(o) === 'child' && o.task?.kind === 'play' && angle(o.pos, home.dir) * R < 26);
-  const at = pals.length && g.chance(0.55) ? spotNear(sim, g.pick(pals).pos, 1.4, 2.6) : spotNear(sim, home.dir, r, r + (baby ? 3.5 : 13));
+  const park = baby ? undefined : sim.s.buildings.filter((b) => (b.type === 'playground' || b.type === 'fountain') && b.state === 'active' && angle(b.dir, home.dir) * R < 45).sort((a, b) => (a.type === 'playground' ? 0 : 1) - (b.type === 'playground' ? 0 : 1))[0];
+  const at = park && g.chance(0.6) ? spotNear(sim, park.dir, BUILDINGS[park.type].radius + 0.6, BUILDINGS[park.type].radius + 2.6) : pals.length && g.chance(0.55) ? spotNear(sim, g.pick(pals).pos, 1.4, 2.6) : spotNear(sim, home.dir, r, r + (baby ? 3.5 : 13));
   if (!at) return null;
   const how = baby ? (g.chance(0.6) ? 'sit' : 'crawl') : g.pick(['ball', 'ball', 'jump', 'jump', 'sit', 'wave'] as const);
   return { kind: 'play', dir: at, how, dur: g.range(7, baby ? 20 : 14), phase: 0, t: 0 };

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Sim } from '../../sim/sim';
 import { R, type Planet } from '../../sim/planet/planet';
 import { hash01 } from '../../core/rng';
-import { GLSL_CELLS, patch } from '../shared';
+import { GLSL_CELLS, U, patch } from '../shared';
 import { chunkLayout, facing, type Chunk } from './chunks';
 
 type Kind = 'grass' | 'flower' | 'field' | 'shrub' | 'leaf' | 'pine' | 'reed';
@@ -66,7 +66,7 @@ function bush(): G { const g = new G(), c = new THREE.Vector3(0, 0.1, 0); [[0, 0
 
 const VERT = /* glsl */ `
 attribute vec3 iPos; attribute vec3 iData; attribute vec2 tint; varying vec3 vTint;
-uniform float uTime, uWind, uDist, uWave, uBloom; uniform vec3 uGrassA, uGrassB, uForest, uWaveDir; uniform vec3 uFlower[4]; uniform vec4 uKind;
+uniform float uTime, uWind, uDist, uWave, uBloom, uSnow, uLeaf, uPetal; uniform vec3 uGrassA, uGrassB, uForest, uWaveDir; uniform vec3 uFlower[4]; uniform vec4 uKind;
 ${GLSL_CELLS}
 float vh(float n) { return fract(sin(n * 91.345) * 47453.5453); }
 vec3 vegPos(vec3 p, out vec3 nn, vec3 nIn) {
@@ -85,8 +85,14 @@ vec3 vegPos(vec3 p, out vec3 nn, vec3 nIn) {
 const COLOR = /* glsl */ `
   { float s = iData.y, k = vh(s + 0.13); vec3 lf = mix(uGrassA, uGrassB, k);
     if (uKind.z > 1.01) lf = mix(uForest * 1.25, mix(uForest, uGrassB, 0.6) * 1.2, k * k);
+    // Outono: folhas de fogo nas copas, capim dourado; coníferas ficam verdes. Primavera: algumas copas em flor.
+    float tree = step(1.01, uKind.z), pine = step(0.57, uKind.x);
+    vec3 fall = mix(vec3(0.62, 0.21, 0.035), mix(vec3(0.72, 0.36, 0.05), vec3(0.42, 0.055, 0.03), step(0.66, k)), step(0.33, k));
+    lf = mix(lf, mix(vec3(0.46, 0.33, 0.1), fall, tree), uLeaf * (1.0 - pine) * mix(0.55, 0.92, tree));
+    lf = mix(lf, mix(vec3(0.9, 0.5, 0.62), vec3(0.95, 0.86, 0.9), k), uPetal * tree * (1.0 - pine) * step(0.62, vh(s + 0.91)) * 0.85);
     vec3 tr = vec3(0.115, 0.062, 0.035);
-    vTint = (tint.x < 0.5 ? lf : tint.x < 1.5 ? tr : uFlower[int(floor(iData.z * 3.99))] * 0.92) * tint.y; }`;
+    vTint = (tint.x < 0.5 ? lf : tint.x < 1.5 ? tr : uFlower[int(floor(iData.z * 3.99))] * 0.92) * tint.y;
+    vTint = mix(vTint, vec3(0.82, 0.9, 0.98), uSnow * smoothstep(0.55, 1.1, tint.y + (vh(s + 0.5) - 0.5) * 0.3) * 0.86); }`;
 
 interface Batch { ch: Chunk; made: boolean; mesh: Partial<Record<Kind, THREE.Mesh>>; count: Partial<Record<Kind, number>>; order: number }
 
@@ -161,7 +167,7 @@ export class Vegetation {
   update(cam: THREE.Vector3, dist: number, budget = 3) {
     const L = this.sim.life;
     if (L.version !== this.ver) { this.ver = L.version; this.batches.forEach((b, i) => { let m = 0; for (let j = 0; j < b.ch.own.length; j += 2) { const v = L.life[b.ch.own[j]]; if (v > m) m = v; } this.lifeMax[i] = m; }); }
-    this.lodHi = dist < 74; this.bloom.value = this.sim.s.wild.flower;
+    this.lodHi = dist < 74; this.bloom.value = this.sim.s.wild.flower * (1 + 0.35 * U.uPetal.value);
     const thin = dist < 200 ? 1 : dist < 330 ? 0.6 : 0.34;
     this.batches.forEach((b, i) => {
       const on = facing(b.ch, cam) && this.lifeMax[i] > 0.15;

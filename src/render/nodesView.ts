@@ -8,7 +8,7 @@ import { modelMaterial } from './models/material';
 import { Kit } from './models/kit';
 
 const Y = new THREE.Vector3(0, 1, 0), O = new THREE.Vector3(), up = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), s = new THREE.Vector3(), m = new THREE.Matrix4();
-const SHRINK: Partial<Record<NodeType, number>> = { rock: 0.5, sand: 0.6, soil: 0.6, iron: 0.45, copper: 0.45, aluminum: 0.45, silicon: 0.45, coal: 0.45, crystal: 0.4, scrap: 0.4, puddle: 0.7, bush: 0.4 };
+const SHRINK: Partial<Record<NodeType, number>> = { rock: 0.5, sand: 0.6, soil: 0.6, iron: 0.45, copper: 0.45, aluminum: 0.45, silicon: 0.45, coal: 0.45, crystal: 0.4, scrap: 0.4, puddle: 0.7, bush: 0.4, ice: 0.6 };
 
 /** Jazidas, árvores mortas e sucata: instanciadas, só as que estão à vista. */
 export class NodesView {

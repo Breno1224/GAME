@@ -25,7 +25,7 @@ export const eden: CampaignDef = {
     amount: 1,
   },
   start: { water: 22, food: 20, seeds: 4 },
-  needsRate: 1,
+  needsRate: 1, volcanoes: 1,
   intro: [
     { who: 'iris', text: 'Pouso concluído. Eden-01. Temperatura externa: cinquenta e oito graus. Vida detectada: duas pessoas. Vocês.' },
     { who: 'alex', text: 'A cápsula aguentou, mas não decola mais. Então é aqui.' },
