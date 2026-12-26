@@ -9,6 +9,7 @@ import { orbPos, padOf } from '../sim/systems/orbit';
 import type { Effects } from './fx/effects';
 import { face, stand } from './geo';
 import { modelMaterial, type ModelMat } from './models/material';
+import { AsterView } from './asterView';
 import { flagDecal, flagMesh } from './flag';
 import { junkKit, moduleKit, PAD, rocketKit, satKit, wide } from './models/space';
 import { Kit, PAL } from './models/kit';
@@ -19,7 +20,7 @@ const A = new THREE.Vector3(), B = new THREE.Vector3(), UP = new THREE.Vector3()
 const SHIP = 7;
 interface Flier { id: number; o: THREE.Group; pos: THREE.Vector3; from: V3 | null; fromAlt: number; k: number; dur: number; key: string; spin: number; born: number; mesh: THREE.Mesh; beam?: THREE.Mesh; extra?: THREE.Mesh }
 interface Bit { o: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; t: number; life: number; burn: boolean }
-export type OrbRef = { k: 'sat' | 'junk'; id: number } | { k: 'station'; id: 0 };
+export type OrbRef = { k: 'sat' | 'junk' | 'rock' | 'claw'; id: number } | { k: 'station'; id: 0 };
 
 const slerp = (a: V3, b: V3, k: number, out: THREE.Vector3) => { const d = clamp(a.x * b.x + a.y * b.y + a.z * b.z, -1, 1), w = Math.acos(d); if (w < 1e-4) return out.set(b.x, b.y, b.z); if (w > 3.1) { out.set(a.y, -a.x, a.z); const m = k < 0.5 ? a : b, q = Math.abs(k - 0.5) * 2; return out.lerp(B.set(m.x, m.y, m.z), q).normalize(); } const s = Math.sin(w), p = Math.sin((1 - k) * w) / s, q = Math.sin(k * w) / s; return out.set(a.x * p + b.x * q, a.y * p + b.y * q, a.z * p + b.z * q); };
 const glowCone = (len: number, r0: number, r1: number, c: string, down = true) => { const g = new THREE.CylinderGeometry(down ? r0 : r1, down ? r1 : r0, len, 22, 1, true); g.translate(0, -len / 2, 0); return new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(c) }, k: { value: 1 }, t: U.uTime }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 u; uniform vec3 c; uniform float k, t; void main() { float a = pow(u.y, 1.4) * (0.9 + 0.1 * sin(u.y * 30.0 + t * 18.0)); gl_FragColor = vec4(mix(c, vec3(1.0, 0.95, 0.85), pow(u.y, 4.0) * step(1.05, k)) * a * k, a * min(k, 1.0)); }' })); };
@@ -33,8 +34,9 @@ export class OrbitView {
   private ship: { o: THREE.Group; from: V3; t: number; cargo: CargoId } | null = null;
   private station: { o: THREE.Group; mods: Map<CargoId, THREE.Object3D>; key: string; boat: THREE.Mesh; pos: THREE.Vector3 } | null = null;
   private now = 0; private acc = 0; space = 0; private scale = 1; private dirV = new THREE.Vector3();
+  readonly asters: AsterView;
   constructor(private sim: Sim, private mat: ModelMat, private fx: Effects) {
-    this.now = sim.s.time;
+    this.now = sim.s.time; this.asters = new AsterView(sim, mat, fx); this.group.add(this.asters.group);
     sim.bus.on('launch', ({ cargo, phase }) => { if (phase === 'go' && this.rocket) { this.rocket.go = sim.s.time; this.fx.onShake(0.9, this.rocket.o.position); } else if (phase === 'up' || phase === 'lost') this.release(cargo, phase === 'lost'); });
     sim.bus.on('orbit', ({ what, id }) => { if (what !== 'hit' && what !== 'junk') return; const f = this.fliers.get((what === 'hit' ? 's' : 'j') + id); if (f && this.scale > 0) { this.fx.pt.emit({ p: f.pos, c: what === 'hit' ? '#ffb35c' : '#7ef5a2', n: 26, j: 3 * f.o.scale.x, size: 0.3 * f.o.scale.x, life: 1.1 }); if (what === 'hit') this.chunks(f.pos, 4); } });
   }
@@ -89,7 +91,7 @@ export class OrbitView {
     const st = this.mesh('estagio', () => { const k = new Kit(); k.cyl(0.72, 0.78, 2.7, 16, { c: '#eef0ec' }); k.cyl(0.79, 0.8, 0.28, 16, { c: PAL.dark }); k.cyl(0.6, 0.6, 0.1, 16, { y: 2.7, c: PAL.darker }); return k; }); st.position.copy(at); st.quaternion.copy(v.o.quaternion); this.group.add(st); this.bits.push({ o: st, v: up.clone().multiplyScalar(-3.4), w: new THREE.Vector3(0.6, 0.3, 0.5), t: 0, life: 9, burn: true });
     if (c.kind === 'sat') { const s = this.sim.s.orbit.sats[this.sim.s.orbit.sats.length - 1]; if (s) { const f = this.flier('s' + s.id, s.id, s.k, () => satKit(s.k)); f.born = 0; } }
     // Sonda e naves da lua seguem viagem em outro desenho (heavensView).
-    else if (c.kind !== 'moon' && c.kind !== 'probe') { const o = new THREE.Group(); o.add(this.mesh(c.kind === 'module' ? 'md-' + cargo : 'boat', () => (c.kind === 'module' ? moduleKit(cargo) : boatKit()))); this.group.add(o); this.ship = { o, from: d, t: 0, cargo }; }
+    else if (c.kind !== 'moon' && c.kind !== 'probe' && c.kind !== 'rock') { const o = new THREE.Group(); o.add(this.mesh(c.kind === 'module' ? 'md-' + cargo : 'boat', () => (c.kind === 'module' ? moduleKit(cargo) : boatKit()))); this.group.add(o); this.ship = { o, from: d, t: 0, cargo }; }
   }
 
   // ------------------------------------------------------------ satélites, lixo e estação
@@ -112,7 +114,7 @@ export class OrbitView {
       for (const j of O.junk) this.junk(j, dt, cam, live); for (const s of O.sats) this.sat(s, dt, cam, live); this.group.visible = true;
     }
     for (const [k, f] of this.fliers) if (!live.has(k)) { this.group.remove(f.o); if (f.beam) this.group.remove(f.beam); this.fliers.delete(k); }
-    this.stat(dt, cam); this.crumbs(dt);
+    this.stat(dt, cam); this.crumbs(dt); this.asters.update(dt, cam, this.now, this.scale);
   }
   private junk(j: JunkS, dt: number, cam: THREE.Vector3, live: Set<string>) {
     const key = 'j' + j.id; live.add(key); const f = this.flier(key, j.id, `j${j.kind}${j.big}`, () => junkKit(j.kind, j.big)); this.put(f, j.o, 'o', dt, 1); f.spin += dt; f.o.position.copy(f.pos); f.o.rotation.set(f.spin * 0.31 + j.id, f.spin * 0.23 + j.id * 2, f.spin * 0.17); f.o.scale.setScalar(this.size(f.pos, cam, 0.62));
@@ -152,9 +154,10 @@ export class OrbitView {
 
   // ------------------------------------------------------------ consulta para câmera, seleção e rótulos
   /** Posição no mundo e raio na tela de um objeto; null se não existe ou não está à vista. */
-  at(r: OrbRef): THREE.Vector3 | null { return r.k === 'station' ? this.station?.pos ?? null : this.fliers.get((r.k === 'sat' ? 's' : 'j') + r.id)?.pos ?? null; }
+  at(r: OrbRef): THREE.Vector3 | null { if (r.k === 'rock' || r.k === 'claw') return this.asters.at(r.k, r.id); return r.k === 'station' ? this.station?.pos ?? null : this.fliers.get((r.k === 'sat' ? 's' : 'j') + r.id)?.pos ?? null; }
   /** Direção e altitude, mesmo que a câmera ainda esteja no chão e nada disso tenha sido desenhado. */
   where(r: OrbRef): { d: V3; alt: number } | null {
+    if (r.k === 'rock' || r.k === 'claw') { const p = this.at(r), l = p?.length() ?? 0; return p && l > R ? { d: { x: p.x / l, y: p.y / l, z: p.z / l }, alt: l - R } : this.asters.guess(r.id); }
     const p = this.scale > 0.01 ? this.at(r) : null; if (p) { const l = p.length(); return { d: { x: p.x / l, y: p.y / l, z: p.z / l }, alt: l - R }; }
     const O = this.sim.s.orbit, o = r.k === 'station' ? O.station?.o : r.k === 'sat' ? O.sats.find((s) => s.id === r.id)?.o : O.junk.find((j) => j.id === r.id)?.o; return o ? { d: orbPos(o, this.now), alt: o.alt } : null;
   }
@@ -163,11 +166,11 @@ export class OrbitView {
   get shown() { return this.scale > 0.35; }
   /** Tudo o que pode ser tocado agora. */
   *targets(): Generator<{ ref: OrbRef; p: THREE.Vector3; r: number }> {
-    if (!this.shown) return; if (this.station) yield { ref: { k: 'station', id: 0 }, p: this.station.pos, r: 5 * this.station.o.scale.x };
+    for (const q of this.asters.targets(this.scale)) yield { ref: { k: q.k, id: q.id }, p: q.p, r: q.r }; if (!this.shown) return; if (this.station) yield { ref: { k: 'station', id: 0 }, p: this.station.pos, r: 5 * this.station.o.scale.x };
     for (const [k, f] of this.fliers) yield { ref: { k: k[0] === 's' ? 'sat' : 'junk', id: f.id }, p: f.pos, r: (k[0] === 's' ? 2 : 1.2) * f.o.scale.x };
   }
   /** Altura do topo do foguete na plataforma, para o rótulo. */
   get tall() { return BUILDINGS.launchPad.height + 1; }
-  dispose() { for (const g of this.geo.values()) g.dispose(); void this.dirV; }
+  dispose() { this.asters.dispose(); for (const g of this.geo.values()) g.dispose(); void this.dirV; }
 }
 const boatKit = () => { const k = new Kit(); k.lathe([[0, 0], [0.55, 0.05], [0.72, 0.4], [0.6, 1.1], [0.34, 1.6], [0, 1.7]], 16, { c: '#f1eee6', rough: 0.4, metal: 0.2 }); k.torus(0.7, 0.05, { y: 0.45, c: '#ffe08a', glow: 0.8, seg: 24 }); k.ring(3, 0.58, () => k.cyl(0.13, 0.13, 0.07, 12, { y: 1, rx: 1.3, c: '#ffe2b0', glow: 0.9 })); k.cyl(0.62, 0.62, 0.7, 14, { y: -0.7, c: PAL.dark, metal: 0.4 }); for (const s of [-1, 1]) k.box(1.7, 0.04, 0.6, { x: s * 1.5, y: -0.4, c: '#2d6296', metal: 0.5, rough: 0.25 }); return k; };

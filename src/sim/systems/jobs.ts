@@ -12,6 +12,8 @@ import { stage } from './population';
 import { autoKeep } from './auto';
 import { sewing } from './clothes';
 import { toStudy } from './fossils';
+import { giantJobs } from './giant';
+import { desk, pendingInsc } from './lang';
 import { shapeSpot } from './shape';
 import { traitCarry } from './social';
 
@@ -31,7 +33,7 @@ export const NODE_TIME: Record<NodeType, number> = {
 
 export const bagKg = (b: Bag) => (Object.entries(b) as [ResId, number][]).reduce((s, [r, n]) => s + n * RESOURCES[r].kg, 0);
 export const bagN = (b: Bag) => Object.values(b).reduce((s, n) => s + (n ?? 0), 0);
-export const carryKg = (sim: Sim, c?: Colonist) => 26 * sim.mult('carry') * (c && stage(c) !== 'adult' ? 0.6 : 1) * (c ? traitCarry(c) : 1);
+export const carryKg = (sim: Sim, c?: Colonist) => 26 * sim.mult('carry') * (c && stage(c) !== 'adult' ? (stage(c) === 'elder' ? 0.75 : 0.6) : 1) * (c ? traitCarry(c) : 1);
 
 /** O que já está a caminho de uma construção, para ninguém levar em dobro. */
 export function incoming(sim: Sim, id: number, except?: object): Bag {
@@ -135,7 +137,7 @@ export function pickJob(sim: Sim, c: Colonist): Task | null {
         return bagN(bag) ? T('build', { b: b.id, bag }) : null;
       }, b.state === 'site' ? 20 : 0);
     }
-    if (b.state !== 'active') continue;
+    if (b.state !== 'active' || b.fire) continue;
     if (b.hp < (fixer ? 88 : 65) && !taken('repair', b.id)) offer('repair', b.dir, () => T('repair', { b: b.id }), b.hp < 35 ? 60 : 10);
     // Abastecer
     const w = wants(sim, b);
@@ -169,6 +171,9 @@ export function pickJob(sim: Sim, c: Colonist): Task | null {
   // Obras de terra pedidas e sítios de fósseis já encontrados, quando alguém entende do assunto.
   for (const o of s.shapes) if (!o.done && (busy.get('shape' + o.id) ?? 0) < DIGGERS) offer('build', shapeSpot(sim, o), () => T('shape', { node: o.id }), 15);
   if (sim.tech('paleo')) for (const q of s.fossils.sites) if (q.known && q.left > 0 && !taken('excavate', q.id) && angle(q.d, sim.planet.base) * R < 95) offer('research', q.d, () => T('excavate', { node: q.id }), 5);
+  for (const j of giantJobs(sim)) offer(j.kind === 'mend' ? 'build' : 'gather', j.d, () => T(j.kind, { poi: j.id }), 30);
+  for (const q of s.lang.stones) if (q.known && !s.lang.copied.includes(q.id) && !s.colonists.some((o) => o.task?.kind === 'copy' && o.task.poi === q.id) && angle(q.d, sim.planet.base) * R < 70) offer('research', q.d, () => T('copy', { poi: q.id }), 8);
+  if (!s.research && s.colonists.length > 2 && !s.colonists.some((o) => o.task?.kind === 'decode')) { const b = desk(sim); if (b && pendingInsc(sim).length) offer('research', b.dir, () => T('decode', { b: b.id }), -5); }
   // Coleta marcada e metas de estoque
   if (c.prio.gather) {
     const need = new Set<ResId>(), goal = demand(sim); let urge = 0;

@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { game } from '../game/game';
 import type { OrbRef } from '../render/orbitView';
 import { CARGO, CARGO_IDS, JUNK, JUNK_NAMES, ORBIT, type CargoId } from '../data/orbit';
+import { ROCK } from '../data/asteroids';
 import { RESOURCES, type ResId } from '../data/resources';
 import type { Orb, SatS } from '../sim/state';
 import { R } from '../sim/planet/planet';
@@ -9,6 +10,7 @@ import { aboard, badSky, berths, cargoHere, costOf, eatsUp, fitToFly, forecast, 
 import { EVENTS } from '../sim/systems/events';
 import { siteMissing } from '../sim/systems/jobs';
 import { saveSettings, settings } from '../game/saves';
+import { AsterP, AsterTab } from './asteroids';
 import { Bar, Btn, Empty, Modal, cx, useStable } from './kit';
 import { moonSeats } from '../sim/systems/mooncity';
 import { CometInfo } from './sky';
@@ -32,12 +34,14 @@ export function satText(x: SatS): string {
 export const forecastText = () => { const f = forecast(game.sim); return !f ? null : f.id ? { name: EVENTS[f.id].name, in: f.in, tip: EVENTS[f.id].tip } : { name: 'Tempo firme', in: f.in, tip: 'Nenhum desastre se formando.' }; };
 
 // ------------------------------------------------------------ painel
-type Tab = 'rocket' | 'sky' | 'station'; let lastTab: Tab = 'rocket';
+type Tab = 'rocket' | 'sky' | 'station' | 'rocks'; let lastTab: Tab = 'rocket';
+/** Abre o painel direto em uma aba. */
+export const openOrbit = (t: Tab) => { lastTab = t; if (game.panel === 'orbit') game.ui(); else game.toggle('orbit'); };
 export function Orbit() {
   const S = game.sim, O = S.s.orbit, [tab, set] = useState<Tab>(lastTab), n = O.sats.length; lastTab = tab;
   const T = useStable(({ k, icon, children }: { k: Tab; icon: string; children: preact.ComponentChildren }) => <Btn small icon={icon} on={tab === k} onClick={() => set(k)}>{children}</Btn>);
-  return <Modal wide title="Órbita" sub={O.launches ? `${O.launches} ${O.launches > 1 ? 'lançamentos' : 'lançamento'}, ${n} ${n === 1 ? 'satélite' : 'satélites'}${O.station ? `, ${O.station.crew.length} a bordo` : ''}` : 'O céu ainda é dos antigos'} onClose={shut} extra={<div class="seg wide3"><T k="rocket" icon="rocket">Foguete</T><T k="sky" icon="planet">Céu</T><T k="station" icon="station">Estação</T></div>}>
-    {tab === 'rocket' ? <RocketTab /> : tab === 'sky' ? <SkyTab /> : <StationTab />}</Modal>;
+  return <Modal wide title="Órbita" sub={O.launches ? `${O.launches} ${O.launches > 1 ? 'lançamentos' : 'lançamento'}, ${n} ${n === 1 ? 'satélite' : 'satélites'}${O.station ? `, ${O.station.crew.length} a bordo` : ''}` : 'O céu ainda é dos antigos'} onClose={shut} extra={<div class="seg wide3 four"><T k="rocket" icon="rocket">Foguete</T><T k="sky" icon="planet">Céu</T><T k="station" icon="station">Estação</T><T k="rocks" icon="asteroid">Asteroides</T></div>}>
+    {tab === 'rocket' ? <RocketTab /> : tab === 'sky' ? <SkyTab /> : tab === 'rocks' ? <AsterTab rocket={() => set('rocket')} /> : <StationTab />}</Modal>;
 }
 const PHASE = { build: 'Montagem', fuel: 'Abastecimento', ready: 'Pronto', board: 'Embarque', count: 'Contagem', fly: 'Voo' };
 /** Foguete em corte: enche conforme a montagem e, depois, o tanque. */
@@ -52,11 +56,11 @@ function RocketTab() {
   const need = !S.tech('rocketry') ? <div class="curres"><div><h3>Falta aprender a subir</h3><p>A tecnologia Foguetes libera a Plataforma de lançamento e os primeiros satélites.</p></div><Btn kind="main" icon="tree" onClick={() => { game.focusTech = 'rocketry'; game.toggle('tech'); }}>Ver a tecnologia</Btn></div>
     : !site ? <div class="curres"><div><h3>Nenhuma plataforma ainda</h3><p>Construa a Plataforma de lançamento e ligue-a na rede de energia. A água vira combustível ali mesmo.</p></div><Btn kind="main" icon="build" onClick={() => { game.panel = null; game.startBuild('launchPad'); }}>Construir plataforma</Btn></div>
     : !pad ? <div class="curres"><div><h3>Plataforma em obra</h3><p>Assim que ficar pronta, escolha abaixo o que vai subir primeiro.</p></div><Btn icon="eye" onClick={() => { game.panel = null; game.selectBuilding(site.id); game.focus(site.dir, 40); }}>Ver a obra</Btn></div> : null;
-  const Card = useStable(({ id }: { id: CargoId }) => { const c = CARGO[id], no = whyNoCargo(S, id), cost = costOf(S, id), there = no === 'Já está em órbita' || no === 'Já está na estação' || no === 'Já está na lua', have = c.kind === 'sat' ? sats(S, id) : 0; return <article class={cx('cargo', there && 'got')} style={{ '--c': c.color } as never}><header><i><Ic n={c.icon} s={21} /></i><span><b>{c.name}</b>{have > 0 && <small>{have} de {c.max} em órbita</small>}{!have && c.kind === 'module' && <small>{there ? 'Na estação' : 'Módulo'}</small>}</span></header><p>{c.effect}</p><footer>{there ? <span class="st ok"><Ic n="check" s={14} />{no}</span> : <><Cost bag={cost} stock={S.s.stock} s={15} />{no ? <small class="lim">{no}</small> : <Btn small kind={S.has(cost) ? 'main' : undefined} icon="wrench" onClick={() => { if (orderRocket(S, id)) game.chime('place'); game.ui(); }}>Montar</Btn>}</>}</footer></article>; });
+  const Card = useStable(({ id }: { id: CargoId }) => { const c = CARGO[id], no = whyNoCargo(S, id), cost = costOf(S, id), there = no === 'Já está em órbita' || no === 'Já está na estação' || no === 'Já está na lua', have = c.kind === 'sat' ? sats(S, id) : id === 'rig' ? S.s.asters.rigs : 0; return <article class={cx('cargo', there && 'got')} style={{ '--c': c.color } as never}><header><i><Ic n={c.icon} s={21} /></i><span><b>{c.name}</b>{have > 0 && <small>{have} de {c.max} em órbita</small>}{!have && c.kind === 'module' && <small>{there ? 'Na estação' : 'Módulo'}</small>}</span></header><p>{c.effect}</p><footer>{there ? <span class="st ok"><Ic n="check" s={14} />{no}</span> : <><Cost bag={cost} stock={S.s.stock} s={15} />{no ? <small class="lim">{no}</small> : <Btn small kind={S.has(cost) ? 'main' : undefined} icon="wrench" onClick={() => { if (orderRocket(S, id)) game.chime('place'); game.ui(); }}>Montar</Btn>}</>}</footer></article>; });
   const G = useStable(({ t, k }: { t: string; k: string }) => { const l = list.filter((c) => c.kind === k); return <><h4>{t}</h4><div class="cargos">{l.map((c) => <Card key={c.id} id={c.id} />)}</div></>; });
   return <>{need ?? (r && pad ? <RocketNow /> : <p class="padline"><span><Ic n="check" s={15} />Plataforma livre. Escolha a carga do próximo foguete.</span><Weather sky0={sky0} risk={risk} /></p>)}
     {pad && <div class="toggles"><label class="ck"><input type="checkbox" checked={O.auto} onChange={(e) => { O.auto = e.currentTarget.checked; game.ui(); }} />Lançar sozinho quando estiver pronto</label><label class="ck"><input type="checkbox" checked={settings.launchCam} onChange={(e) => { settings.launchCam = e.currentTarget.checked; saveSettings(); game.ui(); }} />Câmera acompanha os lançamentos</label></div>}
-    <G t="Satélites" k="sat" /><G t="Estação espacial" k="module" />{O.station && <G t="Viagens" k="trip" />}{(S.tech('astronomy') || S.s.comet.told >= 0) && <G t="Cometa" k="probe" />}{S.tech('lunar') && <G t="Lua" k="moon" />}</>;
+    <G t="Satélites" k="sat" />{S.tech('asteroids') && <G t="Asteroides" k="rock" />}<G t="Estação espacial" k="module" />{O.station && <G t="Viagens" k="trip" />}{(S.tech('astronomy') || S.s.comet.told >= 0) && <G t="Cometa" k="probe" />}{S.tech('lunar') && <G t="Lua" k="moon" />}</>;
 }
 const Weather = ({ sky0, risk }: { sky0: string | null; risk: number }) => <span class="wx"><em class={sky0 ? 'lim' : 'good'}><Ic n={sky0 ? 'storm' : 'sun'} s={15} />{sky0 ? 'Céu fechado' : 'Céu aberto'}</em><em class={riskTone(risk)} data-tip="Chance de a carga bater em lixo espacial na subida"><Ic n="magnet" s={15} />Risco {num(risk * 100)}%</em></span>;
 /** O foguete da vez: fases, o que falta e o botão que importa. */
@@ -82,7 +86,7 @@ function SkyMap() {
   const Dot = useStable(({ o, r, c, on, n, sq }: { o: Orb; r: number; c: string; on: () => void; n: string; sq?: boolean }) => { const p = at(o); return p.back ? null : <g class="sdot" role="button" aria-label={n} data-tip={n} onClick={on} opacity={p.dim ? 0.5 : 1}><circle cx={p.x} cy={p.y} r="15" fill="transparent" />{sq ? <rect x={p.x - r} y={p.y - r * 0.6} width={r * 2} height={r * 1.2} rx="1.500" fill={c} /> : <circle cx={p.x} cy={p.y} r={r} fill={c} />}{sq && <path d={`M${p.x - r * 2.3} ${p.y}h${r * 4.6}`} stroke={c} stroke-width="2" />}</g>; });
   return <svg class="skymap" viewBox="0 0 300 300" aria-label="Objetos em órbita"><defs><radialGradient id="skp" cx=".35" cy=".3"><stop offset="0" stop-color="#fff" stop-opacity=".45" /><stop offset=".45" stop-color="#fff" stop-opacity="0" /><stop offset="1" stop-color="#02060a" stop-opacity=".75" /></radialGradient></defs>
     {[ORBIT.alt.sat, ORBIT.alt.module].map((a) => <circle key={a} cx={W} cy={W} r={K * (1 + (a / R) * 1.5)} fill="none" stroke="rgba(160,215,212,.13)" />)}<circle cx={W} cy={W} r={K} style={{ fill: `color-mix(in oklab, ${L.dust}, #3f9d62 ${num(S.s.env.veg)}%)` }} /><circle cx={W} cy={W} r={K} fill="url(#skp)" />
-    {O.junk.map((j) => <Dot key={'j' + j.id} o={j.o} r={j.big ? 3 : 2} c={j.id === O.mark ? '#ffb648' : '#8d9da1'} n={JUNK_NAMES[j.kind]} on={() => game.visit({ k: 'junk', id: j.id })} />)}{O.sats.map((x) => <Dot key={'s' + x.id} o={x.o} r={4.500} c={CARGO[x.k].color} n={satName(x)} sq on={() => game.visit({ k: 'sat', id: x.id })} />)}{O.station && <Dot o={O.station.o} r={7} c="#fff" sq n={O.station.name} on={() => game.visit({ k: 'station', id: 0 })} />}</svg>;
+    {O.junk.map((j) => <Dot key={'j' + j.id} o={j.o} r={j.big ? 3 : 2} c={j.id === O.mark ? '#ffb648' : '#8d9da1'} n={JUNK_NAMES[j.kind]} on={() => game.visit({ k: 'junk', id: j.id })} />)}{O.sats.map((x) => <Dot key={'s' + x.id} o={x.o} r={4.500} c={CARGO[x.k].color} n={satName(x)} sq on={() => game.visit({ k: 'sat', id: x.id })} />)}{S.s.asters.held.map((r) => <Dot key={'r' + r.id} o={r.o} r={5 + r.size} c={ROCK[r.kind].glow ?? ROCK[r.kind].color} n={r.name} on={() => game.visit({ k: 'rock', id: r.id })} />)}{O.station && <Dot o={O.station.o} r={7} c="#fff" sq n={O.station.name} on={() => game.visit({ k: 'station', id: 0 })} />}</svg>;
 }
 function SkyTab() {
   const S = game.sim, O = S.s.orbit, f = forecastText(), risk = launchRisk(S), clean = O.junk0 ? 1 - Math.min(1, O.junk.length / O.junk0) : 1;
@@ -111,7 +115,8 @@ export function PadP() {
   const S = game.sim, O = S.s.orbit, sun = sats(S, 'sunsat'); return <>{O.rocket ? <><h4>Foguete</h4><RocketNow small /></> : <p class="mut">Plataforma livre. Escolha em Órbita o que vai subir.</p>}{sun > 0 && <p class="line"><span><Ic n="sun" s={15} />Energia da órbita</span><b>{num(sun * ORBIT.sun)} kW</b></p>}<div class="row"><Btn small kind={O.rocket ? undefined : 'main'} icon="rocket" onClick={() => { lastTab = 'rocket'; game.toggle('orbit'); }}>{O.rocket ? 'Órbita' : 'Escolher carga'}</Btn></div></>;
 }
 export function SkyP({ t }: { t: OrbRef }) {
-  const S = game.sim, O = S.s.orbit, ride = <div class="row foot">{!game.riding && <Btn small icon="eye" onClick={() => game.visit(t)}>Acompanhar</Btn>}<Btn small icon="rocket" onClick={() => { lastTab = t.k === 'station' ? 'station' : 'sky'; game.toggle('orbit'); }}>Órbita</Btn><Btn small icon="home" onClick={() => game.land()}>Voltar ao chão</Btn></div>;
+  const S = game.sim, O = S.s.orbit, ride = <div class="row foot">{!game.riding && <Btn small icon="eye" onClick={() => game.visit(t)}>Acompanhar</Btn>}<Btn small icon="rocket" onClick={() => { lastTab = t.k === 'station' ? 'station' : t.k === 'rock' || t.k === 'claw' ? 'rocks' : 'sky'; game.toggle('orbit'); }}>Órbita</Btn><Btn small icon="home" onClick={() => game.land()}>Voltar ao chão</Btn></div>;
+  if (t.k === 'rock' || t.k === 'claw') return <AsterP k={t.k} id={t.id} foot={ride} />;
   if (t.k === 'station') return O.station && <><Head pic={<Pic n="station" c="#ece7dc" />} title={O.station.name} sub={`${O.station.mods.length} de ${MODS.length} módulos, a ${num(O.station.o.alt)} m`} /><Mods /><Crew />{ride}</>;
   if (t.k === 'junk') { const j = O.junk.find((x) => x.id === t.id), tug = sats(S, 'tug') > 0, on = O.mark === t.id; return j ? <><Head pic={<Pic n="trash" c="#9fb4b5" />} title={JUNK_NAMES[j.kind]} sub={j.big ? 'Lixo espacial, peça grande' : 'Lixo espacial'} /><p class="desc">{JUNK[S.def.id].from}. Cada pedaço aumenta o risco dos lançamentos e pode acertar um satélite.</p>{O.sats.some((x) => x.job === t.id) ? <p class="why">O rebocador já está a caminho desta peça.</p> : tug ? <div class="row"><Btn small kind={on ? undefined : 'main'} on={on} icon="magnet" onClick={() => { markJunk(S, t.id); game.ui(); }}>{on ? 'Próxima da fila' : 'Recolher este primeiro'}</Btn></div> : <p class="why warn">Um Rebocador de sucata pode trazer isto para baixo em forma de peças.</p>}{ride}</> : null; }
   const x = O.sats.find((q) => q.id === t.id); if (!x) return null; const c = CARGO[x.k];

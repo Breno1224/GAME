@@ -3,12 +3,15 @@ import { Rng, hash01 } from '../../core/rng';
 import { VOLCANO as K, VOLCANO_NAMES } from '../../data/volcano';
 import type { NodeType } from '../../data/campaigns/types';
 import { BUILDINGS } from '../../data/buildings';
+import { RESCUE } from '../../data/rescue';
 import { R, type Planet } from '../planet/planet';
 import type { Sim } from '../sim';
 import type { ActiveEvent, Building, Flow, NodeS, VolcanoS } from '../state';
-import { shielded } from './colonists';
+import { leakAt, shielded } from './shield';
 import { hurt } from './events';
+import { blow } from './life';
 import { sky } from './orbit';
+import { ignite } from './rescue';
 import { fireRelic } from './museum';
 
 const HOT = 0.35;
@@ -115,7 +118,7 @@ function erupt(sim: Sim, v: VolcanoS, i: number, e: ActiveEvent, dt: number) {
   if (e.hit <= 0) { e.hit = big ? sim.rng.range(1.7, 3.2) : sim.rng.range(5, 9); bomb(sim, v, big); }
   burn(sim, v, dt);
   // Cinza: desgasta o que está perto e entra no ar.
-  for (const b of s.buildings) if (b.state === 'active' && b.type !== 'capsule' && b.type !== 'shieldTower' && angle(b.dir, v.d) * R < (big ? 70 : 38)) hurt(sim, b, dt * (big ? 0.26 : 0.12) * (shielded(sim, b.dir) ? 0.12 : 1));
+  for (const b of s.buildings) if (b.state === 'active' && b.type !== 'capsule' && b.type !== 'shieldTower' && angle(b.dir, v.d) * R < (big ? 70 : 38)) hurt(sim, b, dt * (big ? 0.26 : 0.12) * leakAt(sim, b.dir));
 }
 /** Chamado quando a erupção termina: a montanha esvazia e deixa presentes. */
 export function settle(sim: Sim, e: ActiveEvent) {
@@ -164,7 +167,7 @@ function burn(sim: Sim, v: VolcanoS, dt: number) {
   for (const f of v.flows) if (f.heat > 0.8) for (let i = 2; i < f.n; i += 2) {
     const d = g.dir(f.c[i]);
     for (const b of sim.s.buildings) if (Math.abs(b.dir.x - d.x) < 0.06 && angle(b.dir, d) * R < BUILDINGS[b.type].radius + 1.3) melt(sim, b, dt * 2.4);
-    for (const c of sim.crew) if (c.down <= 0 && Math.abs(c.pos.x - d.x) < 0.03 && angle(c.pos, d) * R < 1.9) c.health = Math.max(0, c.health - dt * 9);
+    for (const c of sim.crew) if (c.down <= 0 && Math.abs(c.pos.x - d.x) < 0.03 && angle(c.pos, d) * R < 1.9) blow(sim, c, 'lava', dt * 9);
   }
 }
 function melt(sim: Sim, b: Building, n: number) { if (b.state === 'active' && b.type !== 'capsule') hurt(sim, b, n); }
@@ -172,6 +175,6 @@ function bomb(sim: Sim, v: VolcanoS, big: boolean) {
   const s = sim.s, toBase = big && sim.rng.chance(0.3), dir = toBase ? offsetBearing(sim.planet.base, sim.rng.range(0, 6.283), sim.rng.range(5, 42) / R) : offsetBearing(v.d, sim.rng.range(0, 6.283), sim.rng.range(K.radius * 0.7, big ? K.bombs.strong : K.bombs.light) / R), blocked = shielded(sim, dir);
   sim.bus.emit('bomb', { from: v.d, dir, blocked, big });
   if (blocked) return;
-  for (const b of s.buildings) if (b.state === 'active' && b.type !== 'capsule' && angle(b.dir, dir) * R < BUILDINGS[b.type].radius + 1.4) hurt(sim, b, big ? 34 : 20);
-  for (const c of sim.crew) if (c.inside <= 0 && c.down <= 0 && angle(c.pos, dir) * R < 3) c.health = Math.max(0, c.health - (big ? 26 : 16));
+  for (const b of s.buildings) if (b.state === 'active' && b.type !== 'capsule' && angle(b.dir, dir) * R < BUILDINGS[b.type].radius + 1.4) { hurt(sim, b, big ? 34 : 20); if (sim.rng.chance(RESCUE.fire.bomb * (big ? 1 : 0.5))) ignite(sim, b, 'uma pedra em brasa caiu do vulcão'); }
+  for (const c of sim.crew) if (c.inside <= 0 && c.down <= 0 && angle(c.pos, dir) * R < 3) blow(sim, c, 'rock', big ? 26 : 16);
 }

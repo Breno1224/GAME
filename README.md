@@ -41,6 +41,7 @@ A tela se ajusta ao celular deitado (a partir de 640×360), ao celular em pé, a
 | Observatório, colônias, lua | 8, 9, 0 | barra inferior, Espaço |
 | Jipe, guia de animais e plantas | `,` e `.` | barra inferior, Mundo |
 | Família e festas, conselho | `;` e `/` | barra inferior, Vila |
+| Andar com uma pessoa | WASD, Shift corre, mouse olha, E age, 1 a 4 escolhem a ação, Esc sai | Vila, Andar: polegar esquerdo anda, direito olha, botões agem |
 | Missões, mapa, inventário, planeta, diário, trabalho | J, M, I, G, L, O | barra inferior |
 | Pausa e velocidade | Espaço, 1, 2, 3 | barra superior |
 | Fechar o que está aberto | Esc | botão voltar (aplicativo) |
@@ -113,6 +114,17 @@ Um robô termina cada campanha em cerca de 2 h de jogo só com a dupla, e em 70 
 - **Jipe de exploração:** escolha a região, até quatro pessoas, os dias (um, dois ou quatro) e o que levar. No caminho a equipe pede decisões por rádio e volta com itens, ossos, peças de museu, machucados ou doenças.
 - **Fontes termais e gêiseres:** a Casa de banho relaxa a equipe. A Usina de gêiser gera energia limpa, com um pico a cada jato.
 - **Cidade na lua:** a Nave de cúpulas leva kits para oito terrenos: lares, jardins, praça, laboratório, fundição e farol. Quem mora lá pode formar família, e as crianças nascem lunares.
+
+## Andar pela vila, gerações, resgate, gigante e asteroides
+
+- **Andar pela vila:** caminhe no lugar de qualquer pessoa, com a câmera atrás dela. Dá para entrar nas construções (cada tipo tem o seu interior), conversar, colher, minerar, construir, apagar fogo, descansar e carregar coisas. O tempo corre e a vila continua trabalhando.
+- **Avós e despedidas:** as pessoas envelhecem. A partir dos 60 anos trabalham com calma, contam histórias às crianças e ensinam melhor. A vida pode acabar pela idade, por ferimento, doença, fome, frio ou radiação. Em Vila, Gerações, você escolhe o ritmo: ninguém parte, vida longa ou vida comum. Quem parte ganha uma árvore no Bosque da memória, e quem fica herda um pouco do que ela sabia fazer.
+- **Árvore da família:** mostra todas as gerações, com quem já partiu, e diz o parentesco entre duas pessoas.
+- **Equipe de resgate:** o Posto de resgate treina de três a oito pessoas para incêndios, alagamentos, feridos graves e gente perdida em tempestade. Ferido em estado grave tem tempo contado para ser socorrido.
+- **Cúpulas que se unem:** torres de proteção próximas formam uma cúpula só, sem emenda, que cresce e segura mais a cada torre. Com três, barra também a radiação solar. Ao posicionar uma torre, a prévia mostra a cúpula resultante e a área.
+- **Língua antiga:** pedras escritas espalhadas pelo mundo. Copie, deduza as letras e leia textos que ensinam algo, dão materiais ou revelam onde está cada parte do gigante.
+- **Baobá, o robô gigante:** encontre e traga as cinco partes, monte e acorde. Ele carrega 80 unidades por viagem, ajuda em obras e terraplenagem, semeia, apaga fogo e pode ser pilotado de dentro.
+- **Mineração de asteroides:** a Nave Garra busca rochas no espaço e as estaciona em órbita, à vista de quem está no chão. Ela e até duas brocas mandam minério em cápsulas. Gelo pode ser derretido no céu e virar água do planeta. O irídio faz cinco peças com efeito permanente. De vez em quando um asteroide vem em rota de colisão: desvie, capture ou proteja com uma cúpula.
 
 ## Civilização
 

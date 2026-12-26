@@ -8,6 +8,7 @@ import { HURT } from '../data/jeep';
 import { BONDS, DREAM, LIKE, MENTOR } from '../data/traits';
 import { SKILL_NAMES, type AlbumPage, type Colonist, type SkillKey } from '../sim/state';
 import { away } from '../sim/systems/orbit';
+import { gone } from '../sim/systems/life';
 import { isAdult, isKid, person, stage } from '../sim/systems/population';
 import { bestMentor, bondLevel, dreamNeed, dreamPart, dropMentor, friendsOf, masterTitle, pupilsOf, setMentor, talesOf, traitsOf, whyNoMentor } from '../sim/systems/social';
 import { ageOf, bdayIn, giveGift, happy, isBday, planWed, wedCost, wedWait, whyNoGift, whyNoWed } from '../sim/systems/family';
@@ -23,6 +24,8 @@ const shut = () => { game.panel = null; game.ui(); };
 const all = () => [...game.sim.s.colonists, ...away(game.sim)];
 /** Qualquer pessoa da colônia, esteja na vila, em viagem ou no céu. */
 export const anyone = (id?: string) => all().find((c) => c.id === id);
+/** Inclui quem já partiu: para álbuns e lembranças. */
+const ever = (id: string) => anyone(id) ?? gone(game.sim, id);
 const go = (c: Colonist) => { game.panel = null; if (person(game.sim, c.id)) { game.selectColonist(c.id); game.focus(c.pos, 24); } else game.note(`${c.name} está longe da vila agora`); };
 export const buildIt = (id: BId) => { game.focusBuild = id; game.panel = null; game.toggle('build'); };
 export const Who = ({ c, s = 34, t }: { c: Colonist; s?: number; t?: string }) => <button type="button" class="kin" onClick={() => go(c)}><Portrait c={c} s={s} /><small>{t ?? c.name}</small></button>;
@@ -67,15 +70,15 @@ export function WedP({ c }: { c: Colonist }) {
 }
 
 // ------------------------------------------------------------ álbum da família
-const PK: Record<AlbumPage['k'], { t: string; i: string }> = { wed: { t: 'Casamento', i: 'heart' }, bday: { t: 'Aniversário', i: 'cake' }, born: { t: 'Nascimento', i: 'baby' }, grad: { t: 'Formatura', i: 'cap' }, dream: { t: 'Sonho', i: 'star' }, moon: { t: 'Na lua', i: 'moon' } };
+const PK: Record<AlbumPage['k'], { t: string; i: string }> = { wed: { t: 'Casamento', i: 'heart' }, bday: { t: 'Aniversário', i: 'cake' }, born: { t: 'Nascimento', i: 'baby' }, grad: { t: 'Formatura', i: 'cap' }, dream: { t: 'Sonho', i: 'star' }, moon: { t: 'Na lua', i: 'moon' }, bye: { t: 'Despedida', i: 'leaf' } };
 export function Album() {
   const [pair, setPair] = useState<Colonist | null>(null), S = game.sim, F = S.s.family, [flt, set] = useState<AlbumPage['k'] | 'all'>('all'), [big, setBig] = useState<AlbumPage | null>(null), next = [...S.s.colonists].map((c) => ({ c, n: isBday(S, c) && F.day < S.day ? 0 : bdayIn(S, c) })).sort((a, b) => a.n - b.n).slice(0, 6), pages = [...F.album].reverse(), kinds = (Object.keys(PK) as AlbumPage['k'][]).filter((k) => pages.some((p) => p.k === k)), couples = S.s.colonists.filter((c) => c.partner && c.id < c.partner && !c.wed && person(S, c.partner) && !(F.on?.k === 'wed' && F.on.who.includes(c.id)));
-  const list = pages.filter((p) => flt === 'all' || p.k === flt); return <Modal wide title="Álbum da família" sub={pages.length ? `${pages.length} ${pages.length === 1 ? 'lembrança' : 'lembranças'}` : 'As primeiras páginas ainda estão em branco'} onClose={shut} extra={<Btn icon="users" onClick={() => game.toggle('people')}>População</Btn>}>
+  const list = pages.filter((p) => flt === 'all' || p.k === flt); return <Modal wide title="Álbum da família" sub={pages.length ? `${pages.length} ${pages.length === 1 ? 'lembrança' : 'lembranças'}` : 'As primeiras páginas ainda estão em branco'} onClose={shut} extra={<Btn icon="tree" onClick={() => game.toggle('tree')}>Árvore</Btn>}>
     <h4>Próximos aniversários <label class="ck"><input type="checkbox" checked={F.auto} onChange={(e) => { F.auto = e.currentTarget.checked; game.ui(); }} />Fazer bolo e reunir a vila</label></h4><div class="kinrow">{next.map(({ c, n }) => <Who key={c.id} c={c} s={42} t={`${c.name}, ${n === 0 ? 'hoje' : n === 1 ? 'amanhã' : `${n} dias`}`} />)}</div>
     {couples.length > 0 && (couples.length === 1 ? <WedP c={couples[0]} /> : <><h4>Casais que ainda não festejaram</h4><div class="seg wrap">{couples.map((c) => <Btn small key={c.id} icon="heart" on={pair?.id === c.id} onClick={() => setPair(pair?.id === c.id ? null : c)}>{c.name} e {anyone(c.partner)?.name}</Btn>)}</div>{pair && <WedP key={pair.id} c={pair} />}</>)}
     {kinds.length > 1 && <div class="seg wrap albf"><Btn small on={flt === 'all'} onClick={() => set('all')}>Tudo</Btn>{kinds.map((k) => <Btn small key={k} icon={PK[k].i} on={flt === k} onClick={() => set(k)}>{PK[k].t}</Btn>)}</div>}
-    {list.length ? <div class="keeps">{list.map((p) => <button type="button" key={p.t + p.text} class="page" onClick={() => setBig(big === p ? null : p)}>{p.img ? <img src={p.img} alt="" loading="lazy" /> : <span class="faces2">{p.who.slice(0, 4).map((id) => { const c = anyone(id); return c ? <Portrait key={id} c={c} s={p.who.length > 2 ? 46 : 62} /> : null; })}</span>}<b><Ic n={PK[p.k].i} s={14} />{PK[p.k].t}<em>dia {dayOf(p.t)}</em></b><small>{p.text}</small></button>)}</div> : <Empty>Aniversários, casamentos, formaturas e sonhos realizados aparecem aqui, com foto.</Empty>}
-    {big && <div class="scrim over" onClick={() => setBig(null)}><figure class="bigpage">{big.img ? <img src={big.img} alt="" /> : <span class="faces2">{big.who.map((id) => { const c = anyone(id); return c ? <Portrait key={id} c={c} s={84} /> : null; })}</span>}<figcaption>{big.text}<em>Dia {dayOf(big.t)}</em></figcaption></figure></div>}
+    {list.length ? <div class="keeps">{list.map((p) => <button type="button" key={p.t + p.text} class="page" onClick={() => setBig(big === p ? null : p)}>{p.img ? <img src={p.img} alt="" loading="lazy" /> : <span class="faces2">{p.who.slice(0, 4).map((id) => { const c = ever(id); return c ? <Portrait key={id} c={c} s={p.who.length > 2 ? 46 : 62} /> : null; })}</span>}<b><Ic n={PK[p.k].i} s={14} />{PK[p.k].t}<em>dia {dayOf(p.t)}</em></b><small>{p.text}</small></button>)}</div> : <Empty>Aniversários, casamentos, formaturas e sonhos realizados aparecem aqui, com foto.</Empty>}
+    {big && <div class="scrim over" onClick={() => setBig(null)}><figure class="bigpage">{big.img ? <img src={big.img} alt="" /> : <span class="faces2">{big.who.map((id) => { const c = ever(id); return c ? <Portrait key={id} c={c} s={84} /> : null; })}</span>}<figcaption>{big.text}<em>Dia {dayOf(big.t)}</em></figcaption></figure></div>}
   </Modal>;
 }
 
@@ -114,6 +117,7 @@ export function HallP() { const S = game.sim, C = S.s.council; return <><p class
 export function CouncilPill() { const S = game.sim, o = S.s.council.open; if (!o || game.panel === 'council') return null; const by = anyone(o.by); return <button type="button" class="riding glass soon call2" onClick={() => game.toggle('council')}>{by ? <Portrait c={by} s={30} /> : <Ic n="council" s={18} />}<span><b>{MOTION[o.id].title}</b><small>{by?.name} pede a palavra. Toque para decidir</small></span></button>; }
 /** Cerimônia marcada ou acontecendo. */
 export function FamilyPill() {
-  const S = game.sim, F = S.s.family, on = F.on, a = anyone(on?.a ?? F.plan?.a), b = anyone(on?.b ?? F.plan?.b); if (!a || (!on && !F.plan) || on?.k === 'council') return null;
+  const S = game.sim, F = S.s.family, on = F.on; if (on?.k === 'bye') { const g = gone(S, on.a); return g ? <div class="riding glass soon"><Ic n="leaf" s={18} /><span><b>Despedida de {g.name}</b><small>A vila se reúne em volta da árvore nova</small></span><Btn small icon="eye" onClick={() => { game.unfollow(); game.focus(on.at, 18); }}>Ver</Btn></div> : null; }
+  const a = anyone(on?.a ?? F.plan?.a), b = anyone(on?.b ?? F.plan?.b); if (!a || (!on && !F.plan) || on?.k === 'council') return null;
   const wed = on ? on.k === 'wed' : true; return <div class="riding glass soon fest"><Ic n={wed ? 'heart' : 'cake'} s={18} /><span><b>{wed ? `Casamento de ${a.name} e ${b?.name ?? ''}` : `Aniversário de ${listed(on!.who.slice(0, on!.n ?? 1).map((id) => anyone(id)?.name))}`}</b><small>{on ? (on.t < 8 ? 'Todo mundo está chegando' : wed ? (on.t < FAMILY.petals ? 'A cerimônia começou' : 'Viva o casal!') : 'Hora do bolo') : wedWait(S) ?? 'Começa em instantes'}</small></span>{on && <Btn small icon="eye" onClick={() => { game.unfollow(); game.focus(on.at, 20); }}>Ver</Btn>}</div>;
 }

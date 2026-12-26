@@ -11,12 +11,13 @@ const PARENT = [-1, 0, 1, 2, 2, 4, 2, 6, 0, 8, 9, 0, 11, 12, 3];
 export interface Frame { hip: number; torso: number; neck: number; head: number; sh: number; hipW: number; girth: number; limb: number; arm: number; }
 const FRAMES: Record<Stage, Frame> = {
   adult: { hip: 0.9, torso: 0.55, neck: 0.05, head: 1.12, sh: 0.184, hipW: 0.09, girth: 1, limb: 1, arm: 0.53 },
+  elder: { hip: 0.87, torso: 0.54, neck: 0.045, head: 1.12, sh: 0.176, hipW: 0.09, girth: 1.02, limb: 0.96, arm: 0.53 },
   teen: { hip: 0.78, torso: 0.47, neck: 0.045, head: 1.07, sh: 0.15, hipW: 0.076, girth: 0.82, limb: 0.82, arm: 0.47 },
   child: { hip: 0.48, torso: 0.35, neck: 0.03, head: 1.02, sh: 0.113, hipW: 0.066, girth: 0.72, limb: 0.74, arm: 0.33 },
   baby: { hip: 0.17, torso: 0.245, neck: 0.005, head: 0.9, sh: 0.092, hipW: 0.056, girth: 0.68, limb: 0.7, arm: 0.2 },
 };
 /** Altura no começo e no fim de cada fase, relativa ao modelo da fase. */
-export const SIZE: Record<Stage, [number, number]> = { baby: [0.92, 1.18], child: [0.86, 1.14], teen: [0.9, 1.07], adult: [1, 1] };
+export const SIZE: Record<Stage, [number, number]> = { baby: [0.92, 1.18], child: [0.86, 1.14], teen: [0.9, 1.07], adult: [1, 1], elder: [0.96, 0.96] };
 
 type W = [number, number][];
 interface Ring { y: number; x?: number; z?: number; rx: number; rz: number; c: string; w: W | ((x: number, z: number) => W); rough?: number; glow?: number; metal?: number }
@@ -71,7 +72,7 @@ const prof = (y: number): [number, number, number] => { let i = 0; while (i < HE
 export interface Rig { mesh: THREE.SkinnedMesh; bones: THREE.Bone[]; f: Frame; L1: number; L2: number; foot: number; headTop: number }
 
 export function makeBody(look: Look, stage: Stage, vary: { girth: number; sh: number }, mat: THREE.Material): Rig {
-  const base = FRAMES[stage], f: Frame = { ...base, girth: base.girth * vary.girth, sh: base.sh * vary.sh }, kid = stage === 'child', baby = stage === 'baby', teen = stage === 'teen', grown = stage === 'adult';
+  const base = FRAMES[stage], f: Frame = { ...base, girth: base.girth * vary.girth, sh: base.sh * vary.sh }, kid = stage === 'child', baby = stage === 'baby', teen = stage === 'teen', grown = stage === 'adult' || stage === 'elder';
   const g = f.girth, l = f.limb * (0.5 + 0.5 * vary.girth), hy = f.hip, T = f.torso, ny = hy + T, hs = f.head, foot = (baby ? 0.035 : 0.075) * (kid ? 0.8 : 1), L = hy - foot, L1 = L * 0.51, L2 = L - L1, A = f.arm, A1 = A * 0.52, sy = ny - (baby ? 0.042 : kid ? 0.058 : 0.084 * (0.5 + 0.5 * g)), hipY = hy;
   const F = new Flesh(), trim = look.trim, soft = mix(trim, '#ffffff', 0.45), deep = mix(trim, '#161c22', 0.42), white = '#e9ecea', grey = '#b9c2c4', dark = '#333c45', skin = look.skin, blush = mix(skin, '#e8604e', 0.32);
   // Roupa de cada idade: macacão técnico, jaqueta de aprendiz, jardineira, pijama com capuz.
@@ -163,6 +164,7 @@ export function makeBody(look: Look, stage: Stage, vary: { girth: number; sh: nu
   }
   const nz = baby ? 0.7 : kid ? 0.82 : 1; fk.ball(u(0.0125) * nz, { y: hq(0.084), z: u(0.1), s: [1, 0.86, 1], c: mix(skin, '#c0503a', 0.08), rough: 0.6 }).ball(u(0.0085) * nz, { y: hq(0.098), z: u(0.0985), s: [0.9, 2, 0.8], c: skin, rough: 0.66, d: 1 });
   for (const s of [-1, 0, 1]) fk.box(u(0.0145), u(0.0056), u(0.008), { x: s * u(0.0132), y: hq(0.052) + Math.abs(s) * u(0.0038), z: u(0.0905) - Math.abs(s) * u(0.0032), rz: s * 0.5, ry: s * 0.3, b: 0.0015, c: mix(skin, '#6d1f1a', 0.72), rough: 0.5 });
+  if ((look.old ?? 0) > 0.6) { for (const s of [-1, 1]) fk.torus(u(0.0225), u(0.0021), { rx: 0, ry: s * 0.26, x: s * (ex + u(0.001)), y: ey, z: ez + u(0.0145), c: '#4b545c', metal: 0.5, seg: 18 }).box(u(0.075), u(0.0035), u(0.0035), { x: s * (ex + u(0.031)), y: ey + u(0.004), z: ez - u(0.018), ry: s * 1.35, c: '#4b545c' }); fk.box(u(0.022), u(0.0035), u(0.0035), { y: ey + u(0.004), z: ez + u(0.018), c: '#4b545c' }); }
   F.kit(fk, B.head).kit(ek, B.eyes);
   hair(F, look, stage, hs, hq, hw, soft, deep, !baby && !!look.fit?.hat && COVER.includes(look.fit.hat));
 

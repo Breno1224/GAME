@@ -1,5 +1,6 @@
 import { RECIPES, BUILDINGS, levelPower, levelSpeed, type Recipe } from '../../data/buildings';
 import type { ResId } from '../../data/resources';
+import { stopped } from './rescue';
 import type { Sim } from '../sim';
 import type { Building } from '../state';
 import { NODE_YIELD } from './jobs';
@@ -103,6 +104,7 @@ export function endCycle(sim: Sim, b: Building) {
 export function updateProduction(sim: Sim, dt: number) {
   for (const b of sim.s.buildings) {
     if (b.state !== 'active') continue;
+    if (b.fire || b.wet) if (stopped(b)) { b.run = 0; b.status = b.fire ? 'fire' : 'wet'; continue; }
     const def = BUILDINGS[b.type], rc = b.recipe ? RECIPES[b.recipe] : null;
     if (def.gen) { b.run = b.pw; continue; }
     if (!rc) { b.run = def.use ? (wantsToRun(sim, b) ? b.pw : 0) : 0; if (def.use && !b.paused && b.pw < 0.5) b.status = 'noPower'; continue; }

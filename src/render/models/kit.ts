@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 export interface Paint { c?: string; rough?: number; metal?: number; glow?: number; /** 1 = aceso só à noite (janelas) */ night?: boolean; flat?: boolean }
-export interface Put extends Paint { x?: number; y?: number; z?: number; rx?: number; ry?: number; rz?: number; s?: number | [number, number, number] }
+export interface Put extends Paint { /** Cor por ponto, no espaço da peça: ajusta `col` no lugar. */ tint?: (p: THREE.Vector3, col: THREE.Color) => void; x?: number; y?: number; z?: number; rx?: number; ry?: number; rz?: number; s?: number | [number, number, number] }
 /** Paleta das máquinas: painéis claros, estrutura grafite, acentos verde-água e âmbar. */
 export const PAL = {
   hull: '#e3e7e6', hull2: '#c3cbcc', panel: '#9aa6aa', dark: '#3c454c', darker: '#262d33', steel: '#8b959c', rust: '#9c5b38', brass: '#c8964a', copper: '#c97a4a',
@@ -32,6 +32,7 @@ function bevelBox(w: number, h: number, d: number, b: number): THREE.BufferGeome
   return g;
 }
 
+const ct = new THREE.Color(), tp = new THREE.Vector3();
 /** Junta peças simples em uma malha única, com cor, aspereza, metal e brilho por vértice. */
 export class Kit {
   private pos: number[] = []; private nor: number[] = []; private rgb: number[] = []; private pbr: number[] = [];
@@ -49,7 +50,7 @@ export class Kit {
       const k = flip ? (i % 3 === 1 ? i + 1 : i % 3 === 2 ? i - 1 : i) : i;
       v.fromBufferAttribute(P, k).applyMatrix4(m4); this.pos.push(v.x, v.y, v.z); if (v.y > this.height) this.height = v.y;
       v.fromBufferAttribute(N, k).applyMatrix3(n3).normalize(); this.nor.push(v.x, v.y, v.z);
-      this.rgb.push(col.r, col.g, col.b); this.pbr.push(o.rough ?? 0.62, o.metal ?? 0.1, gl);
+      if (o.tint) { ct.copy(col); o.tint(tp.fromBufferAttribute(P, k), ct); this.rgb.push(ct.r, ct.g, ct.b); } else this.rgb.push(col.r, col.g, col.b); this.pbr.push(o.rough ?? 0.62, o.metal ?? 0.1, gl);
     }
     return this;
   }

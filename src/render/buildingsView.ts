@@ -116,7 +116,7 @@ export class BuildingsView {
   moveGhost(d: V3 | null, rot: number, ok: boolean, lift = 0) {
     if (!this.ghost) return; this.ghost.visible = !!d; if (!d) { this.range(null); return; }
     stand(this.ghost, this.sim.planet, d, rot, lift); this.ghostMat.uniforms.uC.value.set(ok ? '#5dffb0' : '#ff5a4a');
-    const def = BUILDINGS[this.ghostType!]; this.range(d, def.heal ?? def.shield ?? def.warm ?? def.cooling ?? (this.ghostType === 'seismo' ? VOLCANO.station : this.ghostType === 'cableStation' ? CABLE.max : def.pollen ?? (def.drones ? 75 : 0)), ok ? '#6ff0a8' : '#ff7a5a');
+    const def = BUILDINGS[this.ghostType!]; this.range(d, def.heal ?? def.warm ?? def.cooling ?? (this.ghostType === 'seismo' ? VOLCANO.station : this.ghostType === 'cableStation' ? CABLE.max : def.pollen ?? (def.drones ? 75 : 0)), ok ? '#6ff0a8' : '#ff7a5a');
     this.select(d, def.radius + 0.3, ok ? '#6ff0a8' : '#ff5a4a');
   }
   select(d: V3 | null, r = 3, c = '#6ff0d8') {

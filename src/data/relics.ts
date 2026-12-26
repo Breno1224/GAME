@@ -1,10 +1,10 @@
 import type { CampaignId } from './campaigns/types';
 import type { MultKey } from './techs';
 
-export type SetId = 'ruins' | 'isles' | 'fire' | 'sea' | 'kids' | 'orbit' | 'ours' | 'myth' | 'heaven' | 'deep' | 'vault' | 'worlds' | 'bones' | 'road' | 'kin';
+export type SetId = 'ruins' | 'isles' | 'fire' | 'sea' | 'kids' | 'orbit' | 'ours' | 'myth' | 'heaven' | 'deep' | 'vault' | 'worlds' | 'bones' | 'road' | 'kin' | 'words';
 /** Desenho da peça no museu. */
 export type RelicArt = 'boots' | 'jar' | 'lamp' | 'paper' | 'disc' | 'eye' | 'model' | 'medal' | 'cup' | 'radio' | 'cards' | 'key' | 'plant' | 'bubble' | 'ticket' | 'drawing' | 'tape' | 'lever' | 'coil' | 'toy' | 'pot' | 'net' | 'book' | 'wheel' | 'bench' | 'stone' | 'glass' | 'bottle' | 'compass' | 'shell' | 'marble' | 'button' | 'feather' | 'glove' | 'camera' | 'flask' | 'plate' | 'cloth' | 'wheat' | 'shoe' | 'flower' | 'pin' | 'helmet'
-  | 'moonrock' | 'comet' | 'chart' | 'bell' | 'clock' | 'die' | 'prism' | 'flute' | 'lens' | 'scarf' | 'dodo' | 'trike' | 'mammoth' | 'glypto' | 'crest' | 'trilo' | 'ring' | 'needle' | 'gavel' | 'candle' | 'stake' | 'plaque';
+  | 'moonrock' | 'comet' | 'chart' | 'bell' | 'clock' | 'die' | 'prism' | 'flute' | 'lens' | 'scarf' | 'dodo' | 'trike' | 'mammoth' | 'glypto' | 'crest' | 'trilo' | 'slate' | 'ring' | 'needle' | 'gavel' | 'candle' | 'stake' | 'plaque';
 export interface SetDef { id: SetId; name: string; icon: string; color: string; from: string; bonus: { k: MultKey; v: number; text: string } }
 
 /** Coleções. Completar uma, com o museu aberto, dá o bônus para sempre. */
@@ -23,6 +23,7 @@ export const SETS: SetDef[] = [
   { id: 'bones', name: 'Antes de todo mundo', icon: 'bone', color: '#e6d3ac', from: 'Complete esqueletos de fósseis', bonus: { k: 'crop', v: 1.12, text: 'Colheitas mais 12% maiores' } },
   { id: 'road', name: 'Fim da estrada', icon: 'jeep', color: '#ffab5e', from: 'Explore o mundo com o jipe e pise nos polos', bonus: { k: 'gather', v: 1.12, text: 'Coleta mais 12% rápida' } },
   { id: 'kin', name: 'Gente da vila', icon: 'heart', color: '#ffb3c8', from: 'Festeje, ensine, vote e vista-se', bonus: { k: 'rest', v: 1.12, text: 'Descanso mais 12% rápido' } },
+  { id: 'words', name: 'Palavras antigas', icon: 'glyph', color: '#e8c98a', from: 'Decifre as inscrições espalhadas pelo planeta', bonus: { k: 'carry', v: 1.15, text: 'Cada pessoa carrega 15% mais' } },
   { id: 'worlds', name: 'Cartas de longe', icon: 'dish', color: '#ff9d8a', from: 'Vire aliada das outras colônias', bonus: { k: 'build', v: 1.1, text: 'Obras mais 10% rápidas' } },
 ];
 export const SET = Object.fromEntries(SETS.map((s) => [s.id, s])) as Record<SetId, SetDef>;
@@ -157,6 +158,11 @@ export const RELICS: RelicDef[] = [
   { id: 'k_gavel', set: 'kin', name: 'Colher de pau do Conselho', art: 'gavel', c: '#b98a5e', text: 'Na falta de martelo, a primeira assembleia foi aberta com ela. A sopa atrasou.', how: 'Decida uma assembleia.' },
   { id: 'y_baby', set: 'kin', name: 'Sapatinho lunar', art: 'shoe', c: '#dfe8ff', text: 'Tem sola de chumbo, para o primeiro passo não virar um voo.', how: 'Receba um bebê nascido na lua.' },
   { id: 'k_guide', set: 'kin', name: 'Guia encadernado', art: 'book', c: '#7cc95a', text: 'Todas as páginas, todas as fotos, nenhuma espécie faltando. A capa ficou para a última que voltou.', how: 'Complete os quatro capítulos do guia.' },
+  { id: 'l_bowl', set: 'words', name: 'Tigela com um verso', art: 'pot', c: '#d9a05f', text: 'O verso dá a volta na borda e termina onde começa. Para ler inteiro, é preciso girar a sopa.', how: 'Decifre a quarta pedra de lembranças.' },
+  { id: 'l_slate', set: 'words', name: 'Lousa de lição', art: 'slate', c: '#8fb6a0', text: 'Vinte e três sinais, copiados com capricho. O décimo primeiro está de cabeça para baixo, e ninguém corrigiu.', how: 'Abra uma sala selada e decifre a inscrição de dentro.' },
+  { id: 'l_shell', set: 'words', name: 'Concha com nome', art: 'shell', c: '#8fd8ff', text: 'Alguém escreveu o próprio nome por dentro, onde só o mar leria.', how: 'Visite a cidade afundada e decifre o pórtico.' },
+  { id: 'l_visor', set: 'words', name: 'Viseira riscada', art: 'lens', c: '#cfe0ff', text: 'Na poeira do vidro, dois sinais: “eu” e “aqui”.', how: 'Explore a lua e decifre a frase na poeira.' },
+  { id: 'l_pen', set: 'words', name: 'O último cinzel', art: 'needle', c: '#e8c98a', text: 'Estava ao pé da última pedra, com a ponta gasta. Quem escreveu tudo aquilo deixou a ferramenta para quem viesse continuar.', how: 'Leia todas as pedras do planeta.' },
   { id: 'w_eden', set: 'worlds', not: 'eden', name: 'Vaso embrulhado em jornal', art: 'pot', c: '#c0694a', text: 'O jornal é de EDEN-01 e traz a manchete "Choveu". A equipe não sabe se expõe o vaso ou o jornal. Expôs os dois.', how: 'Vire aliada de EDEN-01.' },
   { id: 'w_nexus', set: 'worlds', not: 'nexus', name: 'Botão que não se deve apertar', art: 'button', c: '#b79bff', text: 'Alguém apertou. Toca uma valsa de onze segundos. O recado era para guardar a surpresa.', how: 'Vire aliada de NEXUS-07.' },
   { id: 'w_helios', set: 'worlds', not: 'helios', name: 'Primeiro litro de ar', art: 'bottle', c: '#ffd57a', text: 'Garrafa lacrada, conteúdo invisível. O rótulo traz data, hora e a assinatura de todos que respiraram naquele dia.', how: 'Vire aliada de HELIOS-09.' },

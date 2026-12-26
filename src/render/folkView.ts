@@ -8,7 +8,7 @@ import { ageOf } from '../sim/systems/family';
 import { viveiro } from '../sim/systems/fossils';
 import { EXT, type SpId } from '../data/fossils';
 import { face, surf, toV } from './geo';
-import { aisleKit, altarKit, benchKit, cakeKit, circleKit, eggKit } from './models/village';
+import { aisleKit, altarKit, benchKit, cakeKit, circleKit, eggKit, lampKit } from './models/village';
 import { SP_KITS, SP_SIZE } from './models/revived';
 import type { Kit } from './models/kit';
 import type { ModelMat } from './models/material';
@@ -26,6 +26,7 @@ export class CeremonyView {
     if (o.k === 'wed') {
       put(geo(altarKit(o.rich)), o.at, o.to); const bench = geo(benchKit()), tile = geo(aisleKit(o.rich)), t = tangentTo(o.at, o.to); let far = 3.6; o.seats.forEach((s, i) => { if (i < 2) return; put(bench, s, o.at); far = Math.max(far, angle(s, o.at) * R); }); for (let m = 1.8; m < far + 1.6; m += 1) put(tile, moveAlong(o.at, t, m / R), o.at);
     } else if (o.k === 'bday') { if (!o.rich) { this.root = root; this.group.add(root); return; } const c = this.sim.s.colonists.find((x) => x.id === o.a); put(geo(cakeKit(c ? Math.max(1, ageOf(c)) : 1, (o.n ?? 1) > 1)), o.at, o.to); }
+    else if (o.k === 'bye') { const lamp = geo(lampKit()); for (let i = 0; i < 9; i++) put(lamp, offsetBearing(o.at, i * 0.698 + 0.3, 1.25 / R), o.at); }
     else { put(geo(circleKit()), o.at, o.to); const bench = geo(benchKit()); o.seats.forEach((s) => put(bench, s, o.at)); }
     this.root = root; this.group.add(root);
   }

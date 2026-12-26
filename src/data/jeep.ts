@@ -36,7 +36,9 @@ export const HURTS: HurtDef[] = [
   { id: 'burn', name: 'Queimadura leve', work: 0.8, walk: 0.95, dur: 400, desc: 'Arde, mas passa.' }, { id: 'frost', name: 'Frieira', work: 0.85, walk: 0.8, dur: 380, desc: 'Os dedos ainda não voltaram da viagem.' },
   { id: 'back', name: 'Mau jeito nas costas', work: 0.75, walk: 0.85, dur: 440, desc: 'Nada de carregar geladeira.' }, { id: 'tired', name: 'Exaustão', work: 0.8, walk: 0.85, dur: 260, desc: 'Dormiria em pé, se deixassem.' },
 ];
-export const HURT = Object.fromEntries(HURTS.map((h) => [h.id, h])) as Record<string, HurtDef>;
+/** Só depois de um resgate: não aparecem em viagens. */
+const GRAVE: HurtDef[] = [{ id: 'wound', name: 'Recuperação do resgate', work: 0.6, walk: 0.7, dur: 560, desc: 'Fora de perigo, mas ainda precisa de cama e paciência.' }, { id: 'smoke', name: 'Fumaça nos pulmões', work: 0.75, walk: 0.8, dur: 420, desc: 'Respira fundo e tosse. Ar limpo resolve.' }];
+export const HURT = Object.fromEntries([...HURTS, ...GRAVE].map((h) => [h.id, h])) as Record<string, HurtDef>;
 
 /** Um resultado possível, com peso. `{x}` é quem agiu. */
 export interface OutDef { w: number; text: string; gain?: Bag; hurt?: string; sick?: true; bone?: true; relic?: true; lose?: Bag; joy?: true; late?: true; spot?: true; /** Fica mais provável com coragem, curiosidade ou equipamento. */ good?: true }

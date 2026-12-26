@@ -7,7 +7,7 @@ import { SKILL_NAMES, type Colonist, type SkillKey, type SocialS, type Soul, typ
 import { face, walk, type Res } from './colonists';
 import { comfort } from './decor';
 import { danger } from './kids';
-import { isAdult, isKid, person, stage } from './population';
+import { isAdult, isElder, isKid, person, stage } from './population';
 import { away } from './orbit';
 import { page } from './family';
 import { addRelic } from './museum';
@@ -157,5 +157,5 @@ export function lessonStep(sim: Sim, c: Colonist, t: Task, dt: number): Res {
   if (!t.phase) { const w = walk(sim, c, t.dir!, 0.4, dt); if (w === 'blocked' || t.t > 45) return 'fail'; if (w === 'there') { t.phase = 1; t.t = 0; } return 'run'; }
   face(c, o.pos); if (o.task.phase !== 1) { c.anim = 'idle'; return t.t > 40 ? 'done' : 'run'; } const pupil = t.how === 'inspect', k = t.topic as SkillKey;
   c.anim = pupil ? 'inspect' : 'talk'; if (!pupil) return 'run'; t.dur = (t.dur ?? 0) + dt; if (t.dur < MENTOR.secs) return 'run';
-  c.xp[k] += MENTOR.xp * prod(c, (x) => x.learn) * prod(o, (x) => x.teach); o.xp[k] += MENTOR.xp * 0.15; befriend(sim, c, o, 2.4); o.task = null; return 'done';
+  c.xp[k] += MENTOR.xp * prod(c, (x) => x.learn) * prod(o, (x) => x.teach) * (isElder(o) ? 1.4 : 1); o.xp[k] += MENTOR.xp * 0.15; befriend(sim, c, o, 2.4); o.task = null; return 'done';
 }

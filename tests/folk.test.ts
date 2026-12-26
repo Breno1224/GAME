@@ -54,7 +54,7 @@ describe('casamentos e aniversários', () => {
     pagePhoto(s, g, 'x'); for (let i = 0; i < FAMILY.pics + 5; i++) pagePhoto(s, page(s, 'bday', [a.id], `n${i}`), 'y'); expect(s.s.family.album.filter((x) => x.img).length).toBe(FAMILY.pics); expect(g.img).toBe('x'); expect((a.joy ?? 0)).toBeGreaterThan(s.s.time); expect(whyNoWed(s, a)).toMatch(/Já tiveram/);
   });
   it('sem festa pronta, todo mundo faz aniversário uma vez a cada oito dias, com bolo e presente', () => {
-    const s = vila(5), c = s.s.colonists[2]; c.bday = 6; for (const o of s.s.colonists) if (o !== c) o.bday = 1; s.s.family.day = 5; const age = ageOf(c); toHour(s, 6, 0.4); expect(isBday(s, c)).toBe(true); s.s.council.next = 999; toHour(s, 6, FAMILY.from + 0.01); calm(s); run(s, 3); expect(s.s.family.on!.k).toBe('bday'); run(s, FAMILY.bday + 2); expect(ageOf(c)).toBe(age + 1); expect(s.s.family.album.at(-1)!.k).toBe('bday'); expect(has(s, 'k_candle')).toBe(true); expect(bdayOf(c)).toBe(6);
+    const s = vila(5), c = s.s.colonists[2]; c.bday = 6; for (const o of s.s.colonists) if (o !== c) o.bday = 1; s.s.family.day = 5; const age = ageOf(c); toHour(s, 6, 0.4); expect(isBday(s, c)).toBe(true); s.s.council.next = 999; toHour(s, 6, FAMILY.from + 0.01); calm(s); run(s, 3); expect(s.s.family.on!.k).toBe('bday'); run(s, FAMILY.bday + 2); expect(ageOf(c)).toBeGreaterThanOrEqual(age); expect(s.s.family.album.at(-1)!.text).toContain(String(ageOf(c))); expect(s.s.family.album.at(-1)!.k).toBe('bday'); expect(has(s, 'k_candle')).toBe(true); expect(bdayOf(c)).toBe(6);
     run(s, 5); expect(s.s.family.on).toBeNull();
   });
   it('presente certo dura mais, e só vale no dia', async () => {

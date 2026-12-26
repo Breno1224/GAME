@@ -1,6 +1,7 @@
 import { angle, type V3 } from '../../core/math';
 import { BUILDINGS, levelSpeed, linkRange, type BId } from '../../data/buildings';
 import { R } from '../planet/planet';
+import { stopped } from './rescue';
 import type { Sim } from '../sim';
 import type { Building } from '../state';
 import { demandOf } from './production';
@@ -43,7 +44,7 @@ export function rebuildNets(sim: Sim) {
 }
 
 export function genOf(sim: Sim, b: Building): number {
-  const d = BUILDINGS[b.type]; if (!d.gen || b.state !== 'active' || b.hp <= 0 || b.paused) return 0;
+  const d = BUILDINGS[b.type]; if (!d.gen || b.state !== 'active' || b.hp <= 0 || b.paused || stopped(b)) return 0;
   const k = d.gen * levelSpeed(b.level) * (sim.eventPower('blackout') > 0.1 && d.genKind !== 'steady' ? 0.35 : 1);
   switch (d.genKind) {
     case 'sun': return k * (sim.tech('selenite') ? 1.25 : 1) * (sim.s.orbit.junk.length ? 1 : 1.1) * sfx(sim, 'sun') * (1 - 0.72 * ash(sim)) * (1 - 0.7 * Math.min(1, sim.eventPower('blizzard'))) * sim.daylight * (0.72 + 0.28 * Math.min(1, sim.s.env.air / 70)) * (1 - 0.8 * Math.min(1, sim.eventPower('sandstorm'))) * (1 + 0.4 * sim.eventPower('flare'));

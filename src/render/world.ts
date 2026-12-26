@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import type { Sim } from '../sim/sim';
 import { R } from '../sim/planet/planet';
-import { clamp, frame, lerp, smoothstep } from '../core/math';
+import { RoomView, type Guest } from './roomView';
+import type { RoomKind } from '../data/rooms';
+import type { RoomCtx } from './models/rooms';
+import { angle, clamp, frame, lerp, smoothstep } from '../core/math';
 import { progress, restoration } from '../sim/systems/environment';
 import { applyLook, U } from './shared';
 import { groundTextures } from './textures';
@@ -31,9 +34,14 @@ import { WindView } from './windView';
 import { CometView, MoonView, StarsView } from './heavensView';
 import { FeastView, FreightView } from './feastView';
 import { DeepView, VaultsView } from './deepView';
+import { GiantView, StonesView } from './ancientView';
 import { DigsView, PolesView, ShapesView, SpringsView } from './landView';
 import { CeremonyView, NestView } from './folkView';
+import { MemoryView, RescueView } from './rescueView';
 import { JeepView } from './jeepView';
+import { ShieldView } from './shieldView';
+import type { Building, NodeS } from '../sim/state';
+import type { NodeType } from '../data/campaigns/types';
 import { snowAt } from '../sim/systems/poles';
 import { moonDirAt, moonLit } from '../sim/systems/moon';
 import { flagMesh, paintFlag } from './flag';
@@ -49,6 +57,8 @@ import type { V3 } from '../core/math';
 const up1 = new THREE.Vector3(), c1v = new THREE.Vector3(), tmp = new THREE.Vector3(), c1 = new THREE.Color(), c2 = new THREE.Color();
 let ground: ReturnType<typeof groundTextures> | null = null;
 
+/** Raio do que tapa a câmera a pé. Moitas e poças não contam. */
+const BULK: Partial<Record<NodeType, number>> = { rock: 1.5, coal: 1.7, iron: 1.6, copper: 1.6, aluminum: 1.5, silicon: 1.4, ice: 1.4, crystal: 1.1, scrap: 1.4, tree: 0.7 };
 export class World {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -57,7 +67,7 @@ export class World {
   readonly sun = new THREE.DirectionalLight(0xffffff, 3);
   readonly hemi = new THREE.HemisphereLight(0xffffff, 0x886644, 1);
   readonly cells: CellTexture; readonly terrain: Terrain; readonly water: Water; readonly sky = new Sky(); readonly veg: Vegetation; readonly nodes: NodesView; readonly buildings: BuildingsView; readonly people: PeopleView; readonly pois: PoisView; readonly fauna: FaunaView; readonly fx: Effects; readonly ambient = new Ambient(); readonly clouds: Clouds;
-  readonly sea: SeaView; readonly robots: RobotsView; readonly paths: PathsView; readonly caps: IceCaps; readonly volcano: VolcanoFx; readonly orbit: OrbitView; readonly falls: FallsView; readonly cable: CableView; readonly balloons: BalloonView; readonly legends: LegendsView; readonly wind: WindView; readonly moon: MoonView; readonly comet: CometView; readonly stars: StarsView; readonly feast: FeastView; readonly freight: FreightView; readonly deep: DeepView; readonly vaults: VaultsView; readonly springs: SpringsView; readonly poles: PolesView; readonly digs: DigsView; readonly shapes: ShapesView; readonly party: CeremonyView; readonly nest: NestView; readonly jeep: JeepView; private seaV = 0; private seasonFirst = true;
+  readonly stones: StonesView; readonly giant: GiantView; readonly rescue: RescueView; readonly memory: MemoryView; readonly sea: SeaView; readonly robots: RobotsView; readonly paths: PathsView; readonly caps: IceCaps; readonly volcano: VolcanoFx; readonly orbit: OrbitView; readonly falls: FallsView; readonly cable: CableView; readonly balloons: BalloonView; readonly legends: LegendsView; readonly wind: WindView; readonly moon: MoonView; readonly comet: CometView; readonly stars: StarsView; readonly feast: FeastView; readonly freight: FreightView; readonly deep: DeepView; readonly vaults: VaultsView; readonly springs: SpringsView; readonly poles: PolesView; readonly digs: DigsView; readonly shapes: ShapesView; readonly party: CeremonyView; readonly nest: NestView; readonly jeep: JeepView; readonly shield: ShieldView; /** Torre escolhida ou prévia: mostra a cúpula fora do perigo. */ shieldAim: { b: Building | null; at: V3 | null } = { b: null, at: null }; private seaV = 0; private seasonFirst = true;
   veil = 0; private modelMat = modelMaterial(); private flash = 0; private off: (() => void)[] = []; quality = { shadows: true, effects: 1 };
   private skyDead = new THREE.Color(); private skyAlive = new THREE.Color(); private limbDead = new THREE.Color(); private limbAlive = new THREE.Color();
   private envKey = ''; private pmrem: THREE.PMREMGenerator; private envScene = new THREE.Scene(); private envMat: THREE.ShaderMaterial; private envRT: THREE.WebGLRenderTarget | null = null;
@@ -75,10 +85,11 @@ export class World {
     this.cells = new CellTexture(sim); this.terrain = new Terrain(sim); this.water = new Water(sim); this.veg = new Vegetation(sim); this.nodes = new NodesView(sim); this.buildings = new BuildingsView(sim); this.people = new PeopleView(sim, this.modelMat); this.pois = new PoisView(sim, this.modelMat, U.uTime); this.fauna = new FaunaView(sim); this.fx = new Effects(sim, this.buildings); this.clouds = new Clouds(sim.def.gen.seed); this.sea = new SeaView(sim, this.modelMat); this.robots = new RobotsView(sim, this.modelMat); this.paths = new PathsView(sim, this.modelMat); this.caps = new IceCaps(sim); this.volcano = new VolcanoFx(sim, this.fx); this.orbit = new OrbitView(sim, this.modelMat, this.fx);
     paintFlag(sim.s.flag); this.off.push(sim.bus.on('flag', () => paintFlag(sim.s.flag)));
     this.falls = new FallsView(sim, this.modelMat, this.water.uAmb); this.cable = new CableView(sim, this.modelMat); this.balloons = new BalloonView(sim, this.modelMat); this.legends = new LegendsView(sim); this.wind = new WindView(sim);
-    this.moon = new MoonView(sim, this.modelMat); this.comet = new CometView(sim, this.modelMat); this.stars = new StarsView(sim); this.feast = new FeastView(sim, this.modelMat, this.fx); this.freight = new FreightView(sim, this.modelMat, this.fx); this.deep = new DeepView(sim, this.modelMat); this.vaults = new VaultsView(sim, this.modelMat); const mm = this.modelMat; this.springs = new SpringsView(sim, mm); this.poles = new PolesView(sim, mm); this.digs = new DigsView(sim, mm); this.shapes = new ShapesView(sim, mm); this.party = new CeremonyView(sim, mm); this.nest = new NestView(sim, mm, this.buildings); this.jeep = new JeepView(sim, mm); this.off.push(sim.bus.on('terrain', () => { this.seaV = 1; this.water.rewet(); this.cells.occupy(); this.nodes.reground(); this.veg.redo(); }));
+    this.moon = new MoonView(sim, this.modelMat); this.comet = new CometView(sim, this.modelMat); this.stars = new StarsView(sim); this.feast = new FeastView(sim, this.modelMat, this.fx); this.freight = new FreightView(sim, this.modelMat, this.fx); this.deep = new DeepView(sim, this.modelMat); this.vaults = new VaultsView(sim, this.modelMat); const mm = this.modelMat; this.springs = new SpringsView(sim, mm); this.poles = new PolesView(sim, mm); this.digs = new DigsView(sim, mm); this.shapes = new ShapesView(sim, mm); this.party = new CeremonyView(sim, mm); this.nest = new NestView(sim, mm, this.buildings); this.jeep = new JeepView(sim, mm); this.shield = new ShieldView(sim); this.off.push(sim.bus.on('strike', (e) => { if (e.field) this.shield.hit(e.dir); })); this.off.push(sim.bus.on('terrain', () => { this.seaV = 1; this.water.rewet(); this.cells.occupy(); this.nodes.reground(); this.veg.redo(); }));
+    this.rescue = new RescueView(sim, this.modelMat, this.people, this.fx.pt); this.memory = new MemoryView(sim, this.modelMat); this.stones = new StonesView(sim, this.modelMat); this.giant = new GiantView(sim, this.modelMat);
     this.scene.fog = new THREE.Fog(0xffffff, 60, 400);
     const s = this.sun; s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.06; s.shadow.radius = 3;
-    this.scene.add(this.sky.dome, this.sky.shell, this.terrain.group, this.water.group, this.veg.group, this.nodes.group, this.buildings.group, this.people.group, this.pois.group, this.fauna.group, this.fx.group, this.ambient.mesh, this.clouds.mesh, this.sea.group, this.robots.group, this.paths.mesh, this.caps.group, this.orbit.group, this.falls.group, this.cable.group, this.balloons.group, this.legends.group, this.wind.mesh, this.moon.group, this.comet.group, this.stars.group, this.feast.group, this.freight.group, this.deep.group, this.vaults.group, this.springs.group, this.poles.group, this.digs.group, this.shapes.group, this.party.group, this.jeep.group, s, s.target, this.hemi);
+    this.scene.add(this.stones.group, this.giant.group, this.rescue.group, this.memory.group, this.sky.dome, this.sky.shell, this.terrain.group, this.water.group, this.veg.group, this.nodes.group, this.buildings.group, this.people.group, this.pois.group, this.fauna.group, this.fx.group, this.ambient.mesh, this.clouds.mesh, this.sea.group, this.robots.group, this.paths.mesh, this.caps.group, this.orbit.group, this.falls.group, this.cable.group, this.balloons.group, this.legends.group, this.wind.mesh, this.moon.group, this.comet.group, this.stars.group, this.feast.group, this.freight.group, this.deep.group, this.vaults.group, this.springs.group, this.poles.group, this.digs.group, this.shapes.group, this.party.group, this.jeep.group, this.shield.group, s, s.target, this.hemi);
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envMat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: new THREE.Color() }, b: { value: new THREE.Color() }, c: { value: new THREE.Color() }, k: { value: 1 } },
       vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -89,6 +100,8 @@ export class World {
     this.fx.onFlash = (k, c) => { this.flash = Math.max(this.flash, k); this.post.u.uFlash.value.set(new THREE.Color(c).r, new THREE.Color(c).g, new THREE.Color(c).b, 0); };
     this.fx.onShake = (k, at) => { const d = at.distanceTo(this.rig.cam.position); this.rig.shake(k * clamp(1.4 - d / 130)); };
     for (const ev of ['placed', 'removed', 'built'] as const) this.off.push(sim.bus.on(ev, () => { this.cells.occupy(); this.nodes.markDirty(); }));
+    // A pé, a câmera não entra no chão, em casas nem em rochas grandes.
+    this.rig.block = (p) => { const l = p.length(), d = { x: p.x / l, y: p.y / l, z: p.z / l }, h = l - R - sim.planet.heightAt(d); if (h < 0.32) return true; if (this.rig.foot!.eye > 4) return false; for (const b of sim.s.buildings) { const D = BUILDINGS[b.type]; if (D.height < 1.3 || h > D.height * 0.95 || Math.abs(b.dir.x - d.x) > 0.05 || Math.abs(b.dir.y - d.y) > 0.05) continue; if (angle(b.dir, d) * R < D.radius * 0.88) return true; } if (h < 2.6) { const T = this.rig.target; if (Math.abs(T.x - this.rockAt.x) + Math.abs(T.y - this.rockAt.y) + Math.abs(T.z - this.rockAt.z) > 0.012) { this.rockAt.copy(T); this.rocks = sim.s.nodes.filter((n) => BULK[n.type] && n.amount > 0 && Math.abs(n.dir.x - T.x) < 0.09 && Math.abs(n.dir.y - T.y) < 0.09 && Math.abs(n.dir.z - T.z) < 0.09); } for (const n of this.rocks) { const r = BULK[n.type]! * (0.55 + 0.45 * n.amount / n.max); if (h < r * 1.25 && angle(n.dir, d) * R < r) return true; } } return false; }; this.rockAt.set(9, 9, 9);
     this.resize();
   }
   resize() {
@@ -109,7 +122,7 @@ export class World {
     else if (o > 0) { const cam = this.rig, side = new THREE.Vector3().crossVectors(cam.heading, cam.target); tmp.copy(cam.target).multiplyScalar(0.8).addScaledVector(side, -0.62).addScaledVector(cam.heading, 0.42).normalize(); S.lerp(tmp, o).normalize(); }
     const el = S.dot(up), day = smoothstep(-0.1, 0.24, el), low = (1 - smoothstep(0.05, 0.42, el)) * day;
     const air = clamp(progress(sim, 'air') * 0.75 + e.veg / 160), alive = restoration(sim), ash = sim.ash, storm = clamp(sim.eventPower('sandstorm') + sim.eventPower('blizzard')), over = clamp(sim.eventPower('lightning') + sim.eventPower('acid') * 0.7 + ash * 1.15) * (1 - o * 0.7);
-    U.uNight.value = 1 - day; U.uAlive.value = alive; U.uAir.value = air; U.uFill.value = e.hydro / 100; U.uWaterQ.value = e.waterQ / 100; U.uWind.value = sim.wind; U.uStorm.value = storm * (1 - o);
+    U.uNight.value = 1 - day; U.uAlive.value = alive; U.uAir.value = air; U.uFill.value = Math.min(1, e.hydro / 100 + sim.eventPower('flood') * 0.07); U.uWaterQ.value = e.waterQ / 100; U.uWind.value = sim.wind; U.uStorm.value = storm * (1 - o);
     const sky = this.sky.u;
     c1.copy(this.skyDead).lerp(this.skyAlive, air); // horizonte
     sky.uSkyHor.value.copy(c1).multiplyScalar(0.92).lerp(c2.set('#ff9a5c'), low * 0.4);
@@ -156,7 +169,7 @@ export class World {
 
   /** `dt` move a câmera; `sdt` move o mundo (0 em pausa). */
   frame(dt: number, sdt = dt) {
-    this.time += sdt; U.uTime.value = this.time % 1000;
+    this.time += sdt; U.uTime.value = this.time % 1000; if (this.room) { this.indoors(sdt); return; } const foot = !!this.rig.foot; if (foot) { this.people.update(sdt); this.giant.update(sdt, this.time, this.rig.view, this.fx.pt); } // a pé, a câmera precisa da posição deste quadro
     const t = this.rig.target;
     this.balloons.update(sdt, this.time, this.fx.pt); this.legends.update(sdt, this.time, this.rig.view, this.rig.cam.position, this.fx.pt, this.quality.effects);
     this.orbit.update(sdt, this.rig.cam.position, this.rig.space); this.moon.update(sdt, this.rig.cam.position, tmp.setFromMatrixColumn(this.rig.cam.matrixWorld, 2).negate().clone(), this.rig.bodyK, this.fx.pt); this.comet.update(sdt, this.rig.cam); // antes da câmera, que pode estar acompanhando um satélite
@@ -164,10 +177,10 @@ export class World {
     U.uDist.value = this.rig.view; U.uFlat.value = lerp(1, 0.42, smoothstep(210, 430, this.rig.view)); this.nodes.group.visible = this.rig.view < 380; U.uTarget.value.copy(t);
     this.seasons(dt); this.cells.update(sdt); if (this.sim.planet.dirtyCells.size) this.seaV = 1; this.terrain.refresh(); if (this.seaV) { this.seaV = 0; this.water.reground(); }
     this.atmosphere(); const inAir = (1 - smoothstep(26, 210, this.rig.cam.position.length() - R)) * (1 - this.rig.space); this.stars.update(1 - inAir * (1 - U.uNight.value * 0.8), this.renderer.getPixelRatio());
-    this.feast.update(sdt, this.time, this.rig.view); this.freight.update(sdt); this.deep.update(sdt, this.time, this.rig.view, t, this.fx.pt); this.vaults.update(sdt, this.rig.view, this.fx.pt); const vw = this.rig.view, pt = this.fx.pt; this.springs.update(sdt, vw, pt, this.quality.effects); this.poles.update(this.time, vw, t); this.digs.update(vw); this.shapes.update(sdt, vw, pt); this.party.update(sdt, vw, pt); this.nest.update(sdt, this.time, vw, pt); this.jeep.update(sdt, this.time, vw, pt);
+    this.feast.update(sdt, this.time, this.rig.view); this.freight.update(sdt); this.deep.update(sdt, this.time, this.rig.view, t, this.fx.pt); this.vaults.update(sdt, this.rig.view, this.fx.pt); const vw = this.rig.view, pt = this.fx.pt; this.springs.update(sdt, vw, pt, this.quality.effects); this.poles.update(this.time, vw, t); this.digs.update(vw); this.stones.update(sdt, vw, this.time, pt); if (!foot) this.giant.update(sdt, this.time, vw, pt); if (this.giant.shake > 0.05) this.rig.shake(this.giant.shake * clamp(1.3 - this.giant.pos.distanceTo(this.rig.cam.position) / 110)); this.shapes.update(sdt, vw, pt); this.party.update(sdt, vw, pt); this.nest.update(sdt, this.time, vw, pt); this.jeep.update(sdt, this.time, vw, pt); this.shield.update(dt, sdt, this.shieldAim.b, this.shieldAim.at); this.rescue.update(sdt, this.time, vw); this.memory.update(sdt, pt, vw);
     this.terrain.update(this.rig.cam.position, this.rig.view); this.water.update(this.rig.cam.position, this.rig.view, sdt);
     this.veg.update(this.rig.cam.position, this.rig.view); this.nodes.update(sdt, t, this.rig.view, this.time); this.buildings.near = this.rig.view < 150 && this.quality.effects > 0.3; this.buildings.update(sdt, this.time);
-    this.people.update(sdt); this.pois.update(); this.fauna.update(sdt, t, this.rig.view, this.time, this.rig.cam.position); this.sea.update(sdt, this.time, this.rig.view, this.fx.pt); this.robots.update(sdt, this.fx.pt); this.caps.update(sdt); this.falls.update(sdt, this.rig.view, this.rig.cam.position, this.fx.pt, this.quality.effects); this.cable.update(sdt); this.wind.update(sdt, t, this.rig.view); this.volcano.update(sdt, this.rig.view); this.fx.update(sdt, this.rig.view, this.rig.cam.position, t);
+    if (!foot) this.people.update(sdt); this.pois.update(); this.fauna.update(sdt, t, this.rig.view, this.time, this.rig.cam.position); this.sea.update(sdt, this.time, this.rig.view, this.fx.pt); this.robots.update(sdt, this.fx.pt); this.caps.update(sdt); this.falls.update(sdt, this.rig.view, this.rig.cam.position, this.fx.pt, this.quality.effects); this.cable.update(sdt); this.wind.update(sdt, t, this.rig.view); this.volcano.update(sdt, this.rig.view); this.fx.update(sdt, this.rig.view, this.rig.cam.position, t);
     // Só há duas lanternas no terreno: ficam com quem está mais perto do centro da vista.
     const tg = this.rig.target, lit = this.people.list.filter((p) => p.root.visible).map((p) => ({ p, d: p.pos.x * tg.x + p.pos.y * tg.y + p.pos.z * tg.z })).sort((a, b) => b.d - a.d); for (let i = 0; i < 2; i++) { const p = lit[i]?.p; U.uLamp.value[i].set(p?.pos.x ?? 0, p?.pos.y ?? 0, p?.pos.z ?? 0, p ? 1 : 0); } const party = this.feast.glow; if (party) U.uLamp.value[0].copy(party); const beam = this.jeep.glow; if (beam && beam.x * tg.x + beam.y * tg.y + beam.z * tg.z > (R + this.rig.ground) * 0.96) U.uLamp.value[1].copy(beam);
     const core = this.sim.s.core; if (core.on) { const b = this.sim.s.buildings.find((x) => x.type === 'planetCore'); if (b) U.uWaveDir.value.set(b.dir.x, b.dir.y, b.dir.z); U.uWave.value = core.wave; } else U.uWave.value = -1;
@@ -175,6 +188,15 @@ export class World {
     this.buildings.overlay.visible = this.rig.space < 0.2; this.sky.shell.visible = this.sky.u.uShell.value > 0.01;
     this.renderer.info.reset();
     this.post.render(this.scene, this.rig.cam);
+  }
+  /** Dentro de um prédio: só a sala é desenhada. Quem conduz a visita preenche `guests` e `inAt`. */
+  private rocks: NodeS[] = []; private readonly rockAt = new THREE.Vector3(9, 9, 9);
+  room: RoomView | null = null; guests: Guest[] = []; inAt = { x: 0, z: 0 };
+  enterRoom(kind: RoomKind, ctx: RoomCtx) { this.leaveRoom(); this.room = new RoomView(kind, ctx, this.modelMat, this.scene.environment); }
+  leaveRoom() { this.room?.dispose(); this.room = null; this.guests = []; }
+  private indoors(sdt: number) {
+    const day = this.sim.daylight; U.uNight.value = 1 - day; this.room!.sky.copy(this.sky.u.uSkyHor.value); this.room!.frame(this.sim, sdt, this.guests, this.inAt, this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight)); const p = this.post.u, keep = p.uHaze.value.w; p.uHaze.value.w = 0; p.uHeat.value = 0; p.uFlash.value.w = 0; p.uExp.value = 1.08; p.uSat.value = 1.04; p.uTint.value.set(1.02, 1, 0.97); p.uVig.value = 0.5; p.uTime.value = this.time % 100;
+    this.renderer.info.reset(); this.post.render(this.room!.scene, this.room!.cam); p.uHaze.value.w = keep;
   }
   /** Intensidade da estação: sobe e desce perto da virada. */
   private get seasonK() { const t = this.sim.s.time % SEASON; return clamp(Math.min(t, SEASON - t) / 24); }
@@ -188,9 +210,9 @@ export class World {
     const sim = this.sim, A = this.ambient, e = sim.s.env, d = this.rig.view, up = this.rig.target, q = this.quality.effects;
     A.frame(tmp.copy(up).multiplyScalar(R + this.rig.ground - 1), up, new THREE.Vector3().crossVectors(this.rig.heading, up)); A.mesh.visible = d < 150; const amb = this.hemi.color, sun = 1 - U.uNight.value * 0.85;
     const dirty = 1 - U.uAir.value, sand = sim.eventPower('sandstorm'), acid = sim.eventPower('acid'), box = clamp(d * 1.5, 30, 130), alive = U.uAlive.value;
-    this.clouds.update(clamp(e.hydro / 100 * 0.75 + (e.press - 40) / 400 + sim.eventPower('lightning') * 0.4 + acid * 0.4), d, amb, dirty);
+    this.clouds.update(clamp(e.hydro / 100 * 0.75 + (e.press - 40) / 400 + sim.eventPower('lightning') * 0.4 + acid * 0.4 + sim.eventPower('flood') * 0.5), d, amb, dirty);
     if (d >= 150) return;
-    const rain = Math.max(acid, sim.eventPower('lightning') * 0.7);
+    const rain = Math.max(acid, sim.eventPower('lightning') * 0.7, sim.eventPower('flood') * 0.95);
     const pole = snowAt(sim, up); const ash = sim.ash, bliz = sim.eventPower('blizzard'), fall = season(sim).look.fall, sk = this.seasonK, W = sim.wind;
     if (bliz > 0.05) A.set(1500 * bliz * q, { box: [box, 18, box], vel: [21, -5, 6], c: c1.set('#f4f9ff').multiplyScalar(1.1 * sun), size: 0.07 + d * 0.0009, len: 4, a: 0.85 });
     else if (ash > 0.05) A.set(1100 * ash * q, { box: [box, 20, box], vel: [1.6, -1.7, 0.7], c: c1.set('#8b827c').multiplyScalar(0.8 * sun), size: 0.07 + d * 0.0006, len: 1.2, a: 0.75, tw: 0.4 });
@@ -219,7 +241,7 @@ export class World {
     at(b); p.normalize(); return { x: p.x, y: p.y, z: p.z };
   }
   /** O que está sob o cursor: pessoa, construção, local histórico ou recurso. */
-  pick(x: number, y: number): { colonist?: string; building?: number; poi?: string; node?: number; robot?: string; boat?: number; sub?: boolean; deep?: string; vault?: string; moon?: string; comet?: boolean; ship?: number; volcano?: number; isle?: number; orb?: OrbRef; legend?: LegendId; balloon?: number; fall?: number; cable?: number; spring?: number; dig?: number; jeep?: boolean } | null {
+  pick(x: number, y: number): { colonist?: string; building?: number; poi?: string; node?: number; robot?: string; boat?: number; sub?: boolean; deep?: string; vault?: string; moon?: string; comet?: boolean; stone?: string; giant?: string; ship?: number; volcano?: number; isle?: number; orb?: OrbRef; legend?: LegendId; balloon?: number; fall?: number; cable?: number; spring?: number; dig?: number; jeep?: boolean; memory?: string } | null {
     const r = this.aim(x, y), px = this.rig.unitsPerPx(this.canvas.clientHeight), v = new THREE.Vector3(); let best = 1e9, out: ReturnType<World['pick']> = null;
     const near = (p: THREE.Vector3, rad: number) => { const t = r.direction.dot(tmp.copy(p).sub(r.origin)); return t > 0 && r.distanceSqToPoint(p) < rad * rad ? t : -1; };
     if (this.rig.body) { for (const q of this.moon.targets()) { if (tmp.copy(q.p).sub(this.moon.pos).dot(c1v.copy(r.origin).sub(q.p)) < 0) continue; const t = near(q.p, Math.max(q.r, px * 20)); if (t > 0 && t < best) { best = t - (q.what[0] === 'm' ? 8 : 0); out = { moon: q.what }; } } return out; }
@@ -233,6 +255,9 @@ export class World {
     for (const p of this.sea.boats.values()) { const t = near(p.pos, Math.max(2, px * 20)); if (t > 0 && t - 3 < best) { best = t - 3; out = { boat: p.b.id }; } }
     { const p = this.deep.subPos, t = p ? near(p, Math.max(2.2, px * 20)) : -1; if (t > 0 && t - 4 < best) { best = t - 4; out = { sub: true }; } }
     if (this.jeep.shown) { const t = near(v.copy(this.jeep.pos).addScaledVector(tmp.copy(this.jeep.pos).normalize(), 1), Math.max(2.2, px * 20)); if (t > 0 && t - 3 < best) { best = t - 3; out = { jeep: true }; } }
+    for (const g of this.sim.s.life.gone) { const t = near(v.set(g.dir.x, g.dir.y, g.dir.z).multiplyScalar(R + this.sim.planet.heightAt(g.dir) + 1.4), Math.max(1.1, px * 14)); if (t > 0 && t < best) { best = t; out = { memory: g.id }; } }
+    for (const q of this.giant.targets()) { const t = near(q.p, Math.max(q.r, px * 20)); if (t > 0 && t < best) { best = t - (q.what === 'body' ? 0 : 2); out = { giant: q.what }; } }
+    for (const q of this.stones.targets()) { const t = near(q.p, Math.max(q.r, px * 18)); if (t > 0 && t < best) { best = t; out = { stone: q.id }; } }
     for (const q of this.digs.targets()) { const t = near(q.p, Math.max(q.r, px * 18)); if (t > 0 && t < best) { best = t; out = { dig: q.id }; } }
     for (const q of this.springs.targets()) { const t = near(q.p, Math.max(q.r, px * 18)); if (t > 0 && t < best) { best = t; out = { spring: q.id }; } }
     for (const q of this.freight.list.values()) { const t = near(q.o.position, Math.max(3, px * 18)); if (t > 0 && t < best) { best = t; out = { ship: q.x.id }; } }
@@ -310,5 +335,5 @@ export class World {
     else if (this.slow > 90 && this.frameMs > 40 && this.sun.castShadow) { this.sun.castShadow = false; this.post.bloom = false; this.slow = 0; }
     else if (this.slow < -160 && this.scaleK < 1) { this.scaleK = Math.min(1, this.scaleK + 0.08); this.slow = 0; this.resize(); }
   }
-  dispose() { for (const f of this.off) f(); this.moon.dispose(); this.paths.dispose(); this.orbit.dispose(); this.renderer.dispose(); this.post.dispose(); this.pmrem.dispose(); }
+  dispose() { this.leaveRoom(); for (const f of this.off) f(); this.moon.dispose(); this.paths.dispose(); this.orbit.dispose(); this.renderer.dispose(); this.post.dispose(); this.pmrem.dispose(); }
 }

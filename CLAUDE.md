@@ -42,6 +42,12 @@
 - Jipe (`jeep.ts`, `src/data/jeep.ts`): quem viaja sai de `state.colonists` e entra em `away(sim)`. Região nova precisa de `to` (nome com artigo), acontecimentos e achados.
 - Fósseis (`fossils.ts`, `src/data/fossils.ts`): espécie nova precisa de três pistas, uma por item do ninho, e de modelo em `src/render/models/revived.ts`.
 - Guia: a regra das estrelas fica em `src/game/guide.ts`, porque depende da câmera, e só conta o que aparece na imagem (nem atrás do morro nem atrás de copa). Espécie nova em `PAGES` precisa de quem a mostre: `fauna.shots`, `groundSubjects` ou `blooming`.
+- Cúpulas (`shield.ts`, `src/data/shield.ts`): torres viram campos por `mergeFields`; a mesma função serve à regra, ao desenho (`shieldView.ts`) e à prévia. Nunca meça proteção torre por torre: use `shieldOver` ou `leakAt`.
+- Vida (`life.ts`, `src/data/life.ts`): idade adulta em `c.years`, que avança com o tempo. Dano em pessoa passa por `blow(sim, c, causa, n)`, para a despedida dizer o motivo. Quem parte sai de `colonists` e entra em `state.life.gone`; a árvore da família lê os dois. Falas de quem partiu: as da história viram diário, as do dia a dia são puladas por `once`.
+- Resgate (`rescue.ts`): fogo em `b.fire`, água em `b.wet`, chamados em `state.rescue.calls`. Perigo novo que queima usa `ignite`.
+- Língua antiga (`lang.ts`, `src/data/glyphs.ts`): as frases só usam as letras de `LETTERS`, e cada pedra precisa de lugar no planeta (há teste). Gigante: `giant.ts`, `src/data/giant.ts`, modelo em `src/render/models/giant.ts`.
+- Andar (`src/game/walk.ts`, `src/ui/walk.tsx`): a regra do que a pessoa faz a pé fica em `src/sim/systems/pilot.ts`; interiores em `src/data/rooms.ts`, `src/render/models/rooms.ts` e `roomView.ts`. Construção nova com porta precisa de entrada em `ROOM_OF`. Classes do modo a pé começam com `wk`.
+- Asteroides (`asteroids.ts`, `src/data/asteroids.ts`, `src/render/asterView.ts`): só começam com a tecnologia. O bônus das peças de irídio entra por `asterMult`, menos o da cúpula (`gain`) e o do gigante (`thrift`). O modelo da rocha sai da mesma semente do desenho na interface.
 - Polos (`poles.ts`): `snowAt` vale para regra, textura e mapa. Fontes e gêiseres em `springs.ts`.
 - Cidade na lua: `mooncity.ts` e `src/data/mooncity.ts`; os oito terrenos ficam em `state.moon.city.slots` e a obra termina com `p` em 1.
 - Barra inferior: nove botões diretos e três grupos (Vila, Mundo, Espaço) que abrem a gaveta `.drawer`. Painel novo entra em um dos grupos.

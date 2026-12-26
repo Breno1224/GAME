@@ -1,0 +1,77 @@
+import { useEffect, useState } from 'preact/hooks';
+import { cleanName } from '../sim/systems/heavens';
+import { NameBox } from './sky';
+import { angle } from '../core/math';
+import { BUILDINGS } from '../data/buildings';
+import { GIANT, PART, PARTS, PART_IDS, type PartId } from '../data/giant';
+import { GLYPHS, INSCRIPTIONS, LETTERS, PLACE_NAME, TWIN, type LangGain } from '../data/glyphs';
+import { RELIC } from '../data/relics';
+import { game } from '../game/game';
+import { NODE_NAME } from '../sim/systems/jobs';
+import { R } from '../sim/planet/planet';
+import { drop, fetchPart, fitPart, fitted, wake, whyNoFetch, whyNoFit, whyNoWake } from '../sim/systems/giant';
+import { assign, cipher, countOf, desk, done, inscOf, letterAt, partOf, pendingInsc, stoneOf, textOf, whyNoDecode } from '../sim/systems/lang';
+import type { GiantTask } from '../sim/state';
+import { Cost, Ic, Res } from './icons';
+import { Bar, Btn, Empty, Modal, cx } from './kit';
+import { Head } from './select';
+import { listed, num } from './text';
+import type { ResId } from '../data/resources';
+
+const shut = () => { game.panel = null; game.ui(); };
+export const Glyph = ({ g, s = 24 }: { g: number; s?: number }) => <svg class="gly" width={s} height={s} viewBox="0 0 24 24" aria-hidden="true"><path d={GLYPHS[g]} /></svg>;
+const Gain = ({ g }: { g: LangGain }) => 'part' in g ? <span><Ic n="giant" s={16} /> {PART[g.part].name} do gigante no mapa</span> : 'mult' in g ? <span><Ic n="star" s={16} /> {g.say}</span> : 'bones' in g ? <span><Ic n="bone" s={16} /> {g.bones} ossos de fóssil</span>
+  : <>{'relic' in g && <span><Ic n="museum" s={16} /> {RELIC[g.relic].name}</span>}{(Object.entries(g.bag) as [ResId, number][]).map(([r, n]) => <span key={r}><Res id={r} s={17} /> {n}</span>)}</>;
+const FROM = { stone: 'glyph', vault: 'door', deep: 'sub', moon: 'moon' } as const;
+
+// ------------------------------------------------------------ Escrita: cópias, sinais e letras
+export function Script() {
+  const S = game.sim, L = S.s.lang, D = INSCRIPTIONS[S.def.id], pend = pendingInsc(S), [sel, setSel] = useState<string | null>(() => (game.insc && L.copied.includes(game.insc) ? game.insc : pend[0] ?? L.copied[L.copied.length - 1] ?? null)), [g, setG] = useState<number | null>(null), [flash, setFlash] = useState(0);
+  useEffect(() => { game.insc = null; game.seenInsc = pendingInsc(S).length; }, []); const fields = L.stones.length, near = L.stones.filter((q) => q.known && !L.copied.includes(q.id));
+  if (!sel) return <Modal title="Escrita antiga" onClose={shut}><Empty>Nada copiado ainda. Há pedras escritas espalhadas pelo planeta: mande alguém até uma delas.</Empty>{near.map((q) => <p class="line" key={q.id}><span><Ic n="glyph" s={16} /> Pedra escrita, a {num(angle(q.d, S.planet.base) * R)} m da base</span><Btn small icon="target" onClick={() => { shut(); game.selectThing({ k: 'stone', id: q.id }); game.focus(q.d, 28); }}>Ver</Btn></p>)}</Modal>;
+  const words = cipher(S, sel), read = L.read.includes(sel), q = inscOf(S, sel), n = countOf(S), flat = words.flat(), cur = g !== null && !L.sure.includes(g) ? g : null, open = [...new Set(flat)].filter((x) => !L.sure.includes(x)), used = (l: string) => L.sure.some((x) => L.key[x] === l);
+  const pick = (id: string) => { setSel(id); setG(null); game.chime('tick'); }, put = (l: string | null) => { if (cur === null) return game.note('Toque primeiro em um sinal'); const r = assign(S, cur, l); if (r === 'word') { setFlash(flash + 1); game.chime('good'); } else if (r === 'ok') game.chime('tick'); if (l) { const at = flat.indexOf(cur), nx = [...flat.slice(at + 1), ...flat].find((x) => x !== cur && letterAt(S, x) === null); setG(nx ?? null); } game.ui(); };
+  const why = whyNoDecode(S), busy = S.s.colonists.find((c) => c.task?.kind === 'decode');
+  return <Modal title="Escrita antiga" sub={`${L.sure.length} de ${LETTERS.length} letras, ${L.read.length} de ${D.length + 1} inscrições lidas`} onClose={shut} wide><div class="scr">
+    <nav class="scl" aria-label="Inscrições">{[...L.copied].reverse().map((id) => { const d = inscOf(S, id), ok = L.read.includes(id), t = id === TWIN.id ? 'Duas vozes' : ok ? textOf(S, id) : PLACE_NAME[d!.from]; return <button type="button" key={id} class={cx(sel === id && 'on', ok && 'ok')} aria-current={sel === id} onClick={() => pick(id)}><Ic n={ok ? 'check' : FROM[d?.from ?? 'stone']} s={17} /><span>{t}{!ok && <Bar v={partOf(S, id)} c="#ffd98f" h={3} label="Letras conhecidas" />}</span></button>; })}
+      {near.map((x) => <button type="button" key={x.id} class="far" onClick={() => { shut(); game.selectThing({ k: 'stone', id: x.id }); game.focus(x.d, 28); }}><Ic n="target" s={17} /><span>Pedra para copiar</span></button>)}{fields - L.stones.filter((x) => x.known).length > 0 && <p class="mut">{fields - L.stones.filter((x) => x.known).length} pedras ainda escondidas pelo planeta</p>}</nav>
+    <section class="scb"><div class={cx('runes', read && 'done')} key={sel + flash}>{words.map((w, i) => <span class="rw" key={i}>{w.map((x, k) => { const l = letterAt(S, x), sure = L.sure.includes(x) || read; return <button type="button" key={k} class={cx('rn', sure && 'sure', x === g && 'cur', !sure && l && 'try')} disabled={sure} aria-label={sure ? `Letra ${L.key[x]}` : l ? `Sinal com palpite ${l}` : 'Sinal desconhecido'} onClick={() => { setG(x === g ? null : x); game.chime('tick'); }}><Glyph g={x} /><b>{read ? L.key[x] : l ?? ''}</b></button>; })}</span>)}</div>
+      {read ? <div class="said"><h3>“{textOf(S, sel)}”</h3><p>{q?.note ?? 'A mesma frase nas duas escritas. Foi por aqui que a leitura começou.'}</p>{q && <div class="gains"><Gain g={q.gain} /></div>}{pend[0] && <Btn small kind="main" icon="glyph" onClick={() => pick(pend[0])}>Próxima inscrição</Btn>}{done(S) && <p class="why ok">Todas as pedras do planeta foram lidas. Pesquisas ficam 10% mais rápidas.</p>}</div>
+        : <><p class="hint">{cur === null ? `Toque em um sinal e escolha a letra. ${open.length === 1 ? 'Falta 1 sinal' : `Faltam ${open.length} sinais`} nesta frase.` : `Este sinal aparece ${n[cur] === 1 ? '1 vez' : `${n[cur]} vezes`} nas cópias. As letras mais comuns são A, E, O e S.`}</p><div class="keys" role="group" aria-label="Letras">{[...LETTERS].map((l) => { const own = Object.entries(L.guess).find(([, v]) => v === l)?.[0]; return <button type="button" key={l} class={cx(own !== undefined && 'try', cur !== null && L.guess[cur] === l && 'cur')} disabled={used(l)} onClick={() => put(l)}>{l}</button>; })}<button type="button" class="wipe" disabled={cur === null || !L.guess[cur]} aria-label="Apagar palpite" onClick={() => put(null)}><Ic n="x" s={17} /></button></div>
+          <div class="deskrow"><Ic n="lab" s={18} /><span>{busy ? `${busy.name} compara as cópias` : 'Na bancada, a equipe descobre letras aos poucos'}<Bar v={L.study} c="#8fd8ff" h={4} label="Comparação das cópias" /></span><Btn small icon={busy ? 'check' : 'users'} disabled={!!why || !!busy} tip={why} onClick={() => { const b = desk(S)!, c = game.workers(b.dir)[0]; if (!c) return game.note('Ninguém disponível no momento'); S.order(c, { kind: 'decode', b: b.id }); game.ui(); }}>{busy ? 'Em curso' : 'Estudar'}</Btn></div></>}
+    </section></div></Modal>;
+}
+export function StoneP({ id }: { id: string }) {
+  const S = game.sim, L = S.s.lang, q = stoneOf(S, id); if (!q) return null; const cp = L.copied.includes(id), rd = L.read.includes(id), on = S.s.colonists.filter((c) => c.task?.kind === 'copy' && c.task.poi === id), twin = id === TWIN.id, d = inscOf(S, id);
+  return <><Head pic={<span class="npic" style={{ color: '#ffd98f' }}><Ic n="glyph" s={34} /></span>} title={twin ? 'Pedra de duas vozes' : 'Pedra escrita'} sub={rd ? 'Lida' : cp ? `Copiada, ${num(partOf(S, id) * 100)}% das letras conhecidas` : 'Ainda não copiada'} dir={q.d} /><div class="runes mini">{cipher(S, id).map((w, i) => <span class="rw" key={i}>{w.map((x, k) => <i key={k} class="rn sure"><Glyph g={x} s={18} /></i>)}</span>)}</div>
+    {rd ? <><p class="desc">“{textOf(S, id)}”</p>{d && <div class="gains"><Gain g={d.gain} /></div>}</> : <p class="desc">{twin ? 'A mesma frase em duas escritas, uma antiga e uma conhecida. É a chave de todas as outras.' : 'Sinais fundos, feitos para durar. Copiada, a inscrição pode ser decifrada em qualquer lugar.'}</p>}{on.length > 0 && <p class="why">{listed(on.map((c) => c.name))} a caminho com papel e carvão</p>}
+    <div class="row">{!cp && <Btn small kind="main" icon="glyph" onClick={() => game.copyStone(id)}>Copiar</Btn>}{(cp || L.copied.length > 0) && <Btn small kind={cp && !rd ? 'main' : undefined} icon="log" onClick={() => { game.insc = id; game.toggle('lang'); }}>{cp && !rd ? 'Decifrar' : 'Abrir a Escrita'}</Btn>}</div></>;
+}
+
+// ------------------------------------------------------------ Gigante
+const ST = ['Lugar desconhecido', 'Debaixo da terra', 'Pronta para levar', 'Junto do corpo', 'Instalada'];
+/** O corpo em desenho: as partes acendem conforme voltam. */
+function Figure({ on }: { on: (id: PartId) => number }) {
+  const c = (id: PartId) => cx('gp', on(id) === 4 ? 'in' : on(id) > 0 && 'mid'); return <svg class="gfig" viewBox="0 0 120 170" role="img" aria-label="Corpo do gigante e suas partes">
+    <g class={c('pack')}><path d="M36 40q24-10 48 0l4 36H32zM52 30q-3-16 8-20 12 4 9 20z" /></g><g class={c('legs')}><path d="M40 100h16v26l2 26H36l2-26zM64 100h16l2 26 2 26H62l2-26zM33 152h26v10H31zM61 152h26l2 10H61z" /></g><g class={c('arms')}><path d="M30 46q-14 0-15 14l-2 26 9 1 5-24 6-6zM11 88l12 2 1 26q-7 6-14 0zM90 46q14 0 15 14l2 26-9 1-5-24-6-6zM109 88l-12 2-1 26q7 6 14 0z" /></g>
+    <path class="gbody" d="M34 44q26-12 52 0 6 24-6 46H40q-12-22-6-46zM42 91h36v11H42z" /><g class={c('head')}><path d="M42 34q-1-20 18-21 19 1 18 21-18 7-36 0z" /><circle class="geye" cx="60" cy="25" r="5" /></g><g class={c('heart')}><circle cx="60" cy="62" r="9" /></g></svg>;
+}
+const doing = (t: GiantTask | null): string => { const S = game.sim, G = S.s.giant; if (S.pilot?.id === 'giant') return 'Nas suas mãos'; if (!t) return G.act === 'sit' ? (G.q >= 99 ? 'Sentado, descansando' : 'Sentado, pegando sol') : 'Voltando para o canto dele'; if (t.k === 'build') return `Obra: ${BUILDINGS[S.b(t.b)?.type ?? 'depot'].name}`; if (t.k === 'help') return `Socorro: ${BUILDINGS[S.b(t.b)?.type ?? 'depot'].name}`; if (t.k === 'clear') return `Recolhendo: ${NODE_NAME[S.s.nodes[t.node!].type].toLowerCase()}`; return t.k === 'shape' ? 'Obra de terra' : t.k === 'sow' ? 'Semeando' : 'Andando'; };
+function Asks() { const S = game.sim, G = S.s.giant; return <><div class="row asks">{([['build', 'build', 'Obra'], ['clear', 'shovel', 'Recolher'], ['sow', 'leaf', 'Semear'], ['move', 'target', 'Andar']] as const).map(([a, i, t]) => <Btn small key={a} icon={i} onClick={() => game.startGiant(a)}>{t}</Btn>)}</div><div class="row"><Btn small kind="main" icon="hand" onClick={() => game.pilotGiant()}>Pilotar</Btn><Btn small on={G.auto} icon="auto" tip="Escolhe sozinho obras, terra e socorro" onClick={() => { G.auto = !G.auto; game.ui(); }}>Sozinho</Btn>{G.task && <Btn small icon="x" onClick={() => { drop(S); G.queue = []; game.ui(); }}>Parar</Btn>}</div></>; }
+const PartRow = ({ id }: { id: PartId }) => {
+  const S = game.sim, G = S.s.giant, p = G.parts[id], d = PART[id]; if (!p) return null; const who = S.s.colonists.filter((c) => (c.task?.kind === 'unearth' || c.task?.kind === 'mend') && c.task.poi === id), nf = whyNoFetch(S, id), nt = whyNoFit(S, id);
+  return <article class={cx('gpart', p.st === 4 && 'in', !p.st && 'off')}><header><b>{d.name}</b><small>{p.st === 3 && p.paid ? 'Sendo instalada' : ST[p.st]}{p.st > 0 && p.st < 3 && `, a ${num(angle(p.d, S.planet.base) * R)} m da base`}</small></header>{p.st > 0 && p.st < 4 && <Bar v={p.st === 1 || p.paid ? p.w : p.st === 2 ? 1 - Math.min(1, (angle(p.d, G.d!) * R) / 120) : 0} c="#e0a26a" h={4} label="Andamento" />}
+    {p.st === 4 ? <p>{d.tip}</p> : !p.st ? <p>Uma pedra escrita conta onde está.</p> : p.st < 3 ? <div class="row">{p.go ? <em>{who.length ? `${listed(who.map((c) => c.name))} no trabalho` : 'Esperando alguém livre'}</em> : <Btn small kind="main" icon="users" disabled={!!nf} tip={nf} onClick={() => { fetchPart(S, id); game.chime('order'); game.ui(); }}>Buscar</Btn>}<Btn small icon="target" label="Ver no planeta" onClick={() => { shut(); game.selectThing({ k: 'giant', id }); game.focus(p.d, 34); }} /></div>
+      : p.paid ? <em>{who.length ? `${listed(who.map((c) => c.name))} no trabalho` : 'Esperando alguém livre'}</em> : <><Cost bag={d.cost} stock={S.s.stock} /><div class="row"><Btn small kind="main" icon="build" disabled={!!nt} tip={nt} onClick={() => { fitPart(S, id); game.chime('order'); game.ui(); }}>Instalar</Btn></div></>}</article>;
+};
+export function Giant() {
+  const S = game.sim, G = S.s.giant, up = G.ph === 'awake', no = whyNoWake(S), D = G.did, st = (id: PartId) => (up || G.ph === 'waking' ? 4 : G.parts[id]?.st ?? 0);
+  return <Modal title={up ? G.name : 'O gigante'} sub={up ? doing(G.task) : G.ph === 'waking' ? 'Acordando' : `${fitted(S)} de ${PARTS.length} partes instaladas`} onClose={shut} wide><div class="gnt"><Figure on={st} /><section>
+    {up ? <><p class="desc">{GIANT.tall} metros de altura e muito cuidado onde pisa. Ajuda nas obras, move terra, semeia e apaga incêndios. Quando cansa, senta e abre as folhas ao sol.</p><div class="kv"><span>Carga</span><Bar v={G.q / 100} c={G.q < GIANT.low ? '#ff9a5a' : '#9ff4e6'} label="Carga" /><em>{num(G.q)}%</em></div><Asks /><div class="gdid">{([[D.built, 'obras erguidas'], [D.moved, 'cargas levadas'], [D.dug, 'obras de terra'], [D.sown, 'mudas semeadas'], [D.fires, 'incêndios apagados']] as const).map(([n, t]) => <span key={t}><b>{num(n)}</b>{t}</span>)}</div><NameBox value={G.name} hint="Nome do gigante" ideas={['Baobá', 'Tamanduá', 'Vovô Pedra', 'Jequitibá'].filter((x) => x !== G.name)} max={18} save={(n) => { G.name = cleanName(n, 18) || GIANT.name; game.ui(); }} /></>
+      : <>{!no && <div class="gwake"><p>As cinco partes estão no lugar. O olho pisca, devagar.</p><Btn kind="main" icon="giant" onClick={() => { if (wake(S)) { shut(); game.selectGiant(40); } }}>Acordar</Btn></div>}<div class="gparts">{PART_IDS.map((id) => <PartRow key={id} id={id} />)}</div></>}</section></div></Modal>;
+}
+export function GiantP({ id }: { id: string }) {
+  const S = game.sim, G = S.s.giant, pic = <span class="npic" style={{ color: '#9ff4e6' }}><Ic n="giant" s={36} /></span>; if (id !== 'body') { const p = G.parts[id as PartId]; return p ? <><Head pic={pic} title={`${PART[id as PartId].name} do gigante`} sub={ST[p.st]} dir={p.d} /><p class="desc">{PART[id as PartId].tip}</p><PartRow id={id as PartId} /></> : null; }
+  if (G.ph === 'awake') return <><Head pic={pic} title={G.name} sub={doing(G.task)} dir={G.pos} /><div class="kv"><span>Carga</span><Bar v={G.q / 100} c={G.q < GIANT.low ? '#ff9a5a' : '#9ff4e6'} label="Carga" /><em>{num(G.q)}%</em></div><Asks /></>;
+  if (!G.d) return null; return <><Head pic={pic} title="Gigante adormecido" sub={G.ph === 'waking' ? 'Acordando' : G.known ? `${fitted(S)} de ${PARTS.length} partes` : 'Há algo grande aqui'} dir={G.d} /><p class="desc">Um corpo de cerâmica e cobre, meio enterrado, com musgo nos ombros. Faltam pernas, braços, cabeça, coração e mochila.</p><div class="row"><Btn small kind="main" icon="giant" onClick={() => game.toggle('giant')}>Ver as partes</Btn>{S.s.lang.copied.length > 0 && <Btn small icon="glyph" onClick={() => game.toggle('lang')}>Escrita</Btn>}</div></>;
+}

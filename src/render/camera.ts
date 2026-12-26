@@ -6,10 +6,13 @@ export const DIST_MIN = 13, DIST_ORBIT = 640;
 /** Corpo em que a câmera pode pousar além do planeta: centro, eixos no mundo e raio. */
 export interface Body { c: THREE.Vector3; x: THREE.Vector3; y: THREE.Vector3; z: THREE.Vector3; r: number }
 const BODY_MIN = 9, BODY_MAX = 112;
+/** Quem a câmera segue a pé. */
+export interface Foot { at: () => THREE.Vector3; eye: number; near: number; far: number; tilt: number }
 export type ViewLevel = 'perto' | 'regiao' | 'panorama' | 'orbita';
 export const viewLevel = (d: number): ViewLevel => (d < 48 ? 'perto' : d < 130 ? 'regiao' : d < 330 ? 'panorama' : 'orbita');
 
 /** Câmera que anda sobre a esfera. O rumo é transportado em paralelo: não há polo nem salto. */
+const RISE = [0, 0.3, 0.6, 0.95];
 export class CameraRig {
   readonly cam = new THREE.PerspectiveCamera(30, 1, 0.5, 2400);
   /** Direção do alvo (unitária) e rumo tangente. */
@@ -20,6 +23,24 @@ export class CameraRig {
   /** Acompanha algo que voa: direção e altitude a cada quadro. `lift` é a altitude atual da câmera acima do chão. */
   ride: (() => { d: { x: number; y: number; z: number }; alt: number } | null) | null = null; lift = 0; private hold0 = 0;
   private vel = new THREE.Vector2(); private goal: THREE.Vector3 | null = null; private yaw = 0; private shakeT = 0;
+  // ------------------------------------------------------------ a pé
+  /** Atrás de alguém que anda: pés, altura do olhar e afastamentos. `tilt` é a inclinação do olhar, de baixo para cima. */
+  foot: Foot | null = null; tilt = 0.24; footWant = 6; private footDist = 6; private footK = 0; private back0 = 46; /** O que tapa a visão: morros, prédios e rochas. */ block: ((p: THREE.Vector3) => boolean) | null = null; private readonly eye = new THREE.Vector3(); private readonly fwd = new THREE.Vector3();
+  walkAs(f: Foot, dist: number) { if (!this.foot) { this.back0 = Math.min(this.want, 60); this.leap(); } else this.leap(); this.leaveBody(); this.ride = null; this.goal = null; this.lift = 0; this.vel.set(0, 0); this.foot = f; this.footWant = this.footDist = clamp(dist, f.near, f.far); this.tilt = f.tilt; }
+  walkOff() { if (!this.foot) return; this.leap(); this.foot = null; this.goal = null; this.dist = this.want = Math.max(24, this.back0); }
+  private rise = 0;
+  look(dx: number, dy: number) { this.heading.applyAxisAngle(this.target, -dx); this.tilt = clamp(this.tilt + dy, -0.22, 1.15); }
+  private onFoot(f: Foot, dt: number) {
+    const at = f.at(), up = this.up; this.footWant = clamp(this.footWant, f.near, f.far); up.copy(at).normalize(); this.target.copy(up); this.ortho(); this.eye.copy(at).addScaledVector(up, f.eye); this.ground = at.length() - R; this.dist = f.far; this.lift = 0;
+    let ct = 0, st = 0; const aim = (a: number) => { ct = Math.cos(this.tilt + a); st = Math.sin(this.tilt + a); }, p = this.cam.position; aim(this.rise); const side = this.side.crossVectors(this.heading, up), out = (d: number, o: THREE.Vector3) => o.copy(this.eye).addScaledVector(this.heading, -d * ct).addScaledVector(up, d * st).addScaledVector(side, f.eye * 0.16);
+    // Quando algo tapa a pessoa, a câmera sobe até enxergar por cima; só chega perto se nem assim der.
+    const clear = () => { if (this.block) for (let d = f.near * 0.35; d <= this.footWant; d += f.eye * 0.22) if (this.block(out(d + f.eye * 0.2, this.v))) return Math.max(f.near * 0.35, d - f.eye * 0.1); return this.footWant; };
+    let free = 0, rise = 0; for (const a of RISE) { if (a && this.tilt + a > 1.3) break; aim(a); const q = clear(); if (q > free * 1.25) { free = q; rise = a; } if (q >= Math.min(this.footWant, f.near * 1.35)) break; } this.rise += (rise - this.rise) * (1 - Math.exp(-dt * 5)); aim(this.rise); free = Math.min(free, Math.max(clear(), f.near * 0.35));
+    this.footDist = free < this.footDist ? free + (this.footDist - free) * Math.exp(-dt * 22) : this.footDist + (free - this.footDist) * (1 - Math.exp(-dt * 4)); out(this.footDist, p);
+    if (this.shakeT > 0.001) { this.shakeT *= Math.exp(-dt * 3.4); const s = this.shakeT * f.eye * 0.05, t = performance.now() * 0.03; p.x += Math.sin(t * 1.3) * s; p.y += Math.sin(t * 1.7 + 1) * s; p.z += Math.cos(t * 1.1) * s; }
+    this.cam.up.copy(up); this.cam.lookAt(this.v.copy(this.eye).addScaledVector(side, f.eye * 0.16).addScaledVector(up, f.eye * 0.06)); this.fwd.copy(this.heading); this.focus.copy(at); this.glide(dt);
+    this.cam.near = this.blend < 1 ? 0.4 : Math.min(0.2, this.footDist * 0.1); this.cam.far = R * 2.6; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
+  }
   // ------------------------------------------------------------ visita à lua
   /** Enquanto existe, a câmera anda sobre este corpo; o lugar em que ela estava no planeta fica guardado. */
   body: (() => Body) | null = null; bodyK = 0; /** Olhando o planeta de lá, com lente aberta. */ gaze = false; private fov0 = 30; private wide = 0;
@@ -47,7 +68,7 @@ export class CameraRig {
   /** Solta o objeto acompanhado e volta à altura do chão. */
   release() { if (this.ride) { this.ride = null; this.want = Math.max(this.want, 44); } }
   /** Guarda a posição da câmera e devolve a função que a restaura (usado para fotografar de outro ângulo). */
-  hold(): () => void { const { body, bodyK, blend } = this; this.body = null; this.bodyK = 0; this.blend = 1; const ride = this.ride, lift = this.lift; this.ride = null; this.lift = 0; const t = this.target.clone(), h = this.heading.clone(), { dist, want, ground, goal, yaw, shakeT } = this, v = this.vel.clone(); this.vel.set(0, 0); this.yaw = 0; this.shakeT = 0; return () => { this.body = body; this.bodyK = bodyK; this.blend = blend; this.ride = ride; this.lift = lift; this.target.copy(t); this.heading.copy(h); this.dist = dist; this.want = want; this.ground = ground; this.goal = goal; this.yaw = yaw; this.shakeT = shakeT; this.vel.copy(v); }; }
+  hold(): () => void { const { body, bodyK, blend, foot, footK } = this; this.foot = null; this.footK = 0; this.body = null; this.bodyK = 0; this.blend = 1; const ride = this.ride, lift = this.lift; this.ride = null; this.lift = 0; const t = this.target.clone(), h = this.heading.clone(), { dist, want, ground, goal, yaw, shakeT } = this, v = this.vel.clone(); this.vel.set(0, 0); this.yaw = 0; this.shakeT = 0; return () => { this.foot = foot; this.footK = footK; this.body = body; this.bodyK = bodyK; this.blend = blend; this.ride = ride; this.lift = lift; this.target.copy(t); this.heading.copy(h); this.dist = dist; this.want = want; this.ground = ground; this.goal = goal; this.yaw = yaw; this.shakeT = shakeT; this.vel.copy(v); }; }
   shake(k: number) { this.shakeT = Math.max(this.shakeT, k); }
   private ortho() { this.heading.addScaledVector(this.target, -this.heading.dot(this.target)); if (this.heading.lengthSq() < 1e-6) this.heading.set(this.target.y, -this.target.x, 0.01); this.heading.normalize(); }
   private move(dir: THREE.Vector3, ang: number) {
@@ -82,7 +103,7 @@ export class CameraRig {
   get view() { return lerp(this.dist + this.lift * 4.6, 700, this.bodyK); }
 
   update(dt: number, groundH: number) {
-    this.wide = clamp(this.wide + (this.body && this.gaze ? dt : -dt) / 1.4); this.cam.fov = lerp(this.fov0, 62, smoothstep(0, 1, this.wide)); this.bodyK = clamp(this.bodyK + (this.body ? dt : -dt) / 1.5); if (this.body) return this.onBody(dt);
+    this.wide = clamp(this.wide + (this.body && this.gaze ? dt : -dt) / 1.4); this.footK = clamp(this.footK + (this.foot ? dt : -dt) / 1.2); this.cam.fov = lerp(lerp(this.fov0, 62, smoothstep(0, 1, this.wide)), this.cam.aspect < 1 ? 66 : 52, smoothstep(0, 1, this.footK)); this.bodyK = clamp(this.bodyK + (this.body ? dt : -dt) / 1.5); if (this.body) return this.onBody(dt); if (this.foot) return this.onFoot(this.foot, dt);
     const k = 1 - Math.exp(-dt * 7);
     this.dist = Math.exp(lerp(Math.log(this.dist), Math.log(this.want), k));
     this.ground = lerp(this.ground, groundH, 1 - Math.exp(-dt * 5));

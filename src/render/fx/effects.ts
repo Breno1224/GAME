@@ -27,7 +27,7 @@ interface Lander { o: THREE.Group; door: THREE.Object3D; t: number; secs: number
 /** Tudo o que as máquinas e o clima soltam no ar. Cada efeito nasce de um estado real da simulação. */
 export class Effects {
   readonly group = new THREE.Group(); readonly pt = new Particles();
-  private waves: Wave[] = []; private bolts: { m: THREE.Mesh; t: number }[] = []; private meteors: Meteor[] = []; private landers: Lander[] = []; private acc = new Map<string, number>(); private beam: THREE.Mesh; private shields = new Map<number, THREE.Mesh>();
+  private waves: Wave[] = []; private bolts: { m: THREE.Mesh; t: number }[] = []; private meteors: Meteor[] = []; private landers: Lander[] = []; private acc = new Map<string, number>(); private beam: THREE.Mesh;
   onFlash: (k: number, c: string) => void = () => {}; onShake: (k: number, at: THREE.Vector3) => void = () => {};
   private dome = new THREE.SphereGeometry(1, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2); private gaze = new THREE.Vector3();
   constructor(private sim: Sim, private bv: BuildingsView) {
@@ -100,16 +100,9 @@ export class Effects {
       this.pt.emit({ p: m.mesh.position, c: '#ff9a4a', n: 3, r: 0.35, j: 0.6, size: 0.7, grow: 0.6, life: 0.6 }); this.pt.emit({ p: m.mesh.position, c: '#4a3c36', add: 0, a: 0.45, n: 1, r: 0.4, size: 0.8, grow: 1.6, life: 1.6 });
       if (k >= 1) { this.group.remove(m.mesh); this.meteors.splice(this.meteors.indexOf(m), 1); this.pt.emit({ p: m.to, c: '#ffb35c', n: 40, j: 8, g: -13, size: 0.22, life: 0.9 }); if (!m.blocked) this.pt.emit({ p: m.to, v: UP.copy(m.to).normalize().multiplyScalar(2.4), c: U.uDust.value, add: 0, a: 0.6, n: 26, r: 0.8, j: 3, size: 1, grow: 2.2, life: 2, soft: 1.4 }); this.onFlash(0.25, '#ffd9a8'); this.onShake(m.blocked ? 0.35 : 1, m.to); if (m.blocked) { const d = m.to.clone().normalize(); this.wave(d, 9, 0.8, '#59c8ff', 0.9); } }
     }
-    // Escudos das torres, visíveis só durante o perigo.
-    const danger = sim.s.events.active.some((e) => e.warn < 6 && ['sandstorm', 'lightning', 'acid', 'meteors', 'eruption', 'blizzard'].includes(e.id));
-    for (const b of sim.s.buildings) if (b.type === 'shieldTower' && b.state === 'active') { let m = this.shields.get(b.id); const on = danger && b.pw > 0.3; if (on && !m) { m = this.shield(b); this.shields.set(b.id, m); } if (m) { const u = (m.material as THREE.ShaderMaterial).uniforms.k; u.value += ((on ? 1 : 0) - u.value) * Math.min(1, dt * 3); m.visible = u.value > 0.02; } }
     const core = sim.s.buildings.find((b) => b.type === 'planetCore'); this.beam.visible = !!core && sim.s.core.on;
     if (core && sim.s.core.on) { this.bv.ventOf(core, this.beam.position); this.beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), UP.copy(this.beam.position).normalize()); (this.beam.material as THREE.ShaderMaterial).uniforms.k.value = 1 - Math.max(0, sim.s.core.wave - 0.8) * 4; const s = 1 + dist / 160; this.beam.scale.set(s, 1, s); }
     this.pt.update(dt);
-  }
-  private shield(b: Building): THREE.Mesh {
-    const r = BUILDINGS[b.type].shield ?? 16, m = new THREE.Mesh(this.dome, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0 }, t: U.uTime }, vertexShader: 'varying vec3 n, v, p; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); n = normalize(normalMatrix * normal); v = normalize(-mv.xyz); p = position; gl_Position = projectionMatrix * mv; }', fragmentShader: 'varying vec3 n, v, p; uniform float k, t; void main() { float f = pow(1.0 - abs(dot(normalize(n), v)), 2.0); float a = atan(p.x, p.z) * 9.55, y = asin(clamp(p.y, -1.0, 1.0)) * 11.0; float h = max(smoothstep(0.94, 1.0, abs(sin(a * 1.57))), smoothstep(0.92, 1.0, abs(sin(y * 1.57)))); gl_FragColor = vec4(vec3(0.3, 0.75, 1.0) * (f * 0.42 + h * 0.07 * (0.6 + 0.4 * sin(t * 2.0 + p.y * 9.0)) + smoothstep(0.06, 0.0, p.y) * 0.4) * k, 1.0); }' }));
-    surfTo(this.sim, b.dir, 0, m.position); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), UP.copy(m.position).normalize()); m.scale.set(r, r * 0.6, r); m.renderOrder = 6; this.group.add(m); return m;
   }
   /** O que cada máquina solta enquanto trabalha. */
   private machine(b: Building, dt: number, lod: number, dist: number) {

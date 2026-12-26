@@ -1,3 +1,4 @@
+import { whyNoPilot } from '../sim/systems/pilot';
 import { game, type Who } from '../game/game';
 import { BUILDINGS, RECIPES, levelPower, upgradeCost, type Recipe } from '../data/buildings';
 import { RESOURCES, isFluid, type Bag, type ResId } from '../data/resources';
@@ -14,7 +15,7 @@ import { Cost, Ic, Portrait, Res } from './icons';
 import { GrowBar } from './people';
 import { angle } from '../core/math';
 import { R } from '../sim/planet/planet';
-import { CHILD, STAGE } from '../data/people';
+import { CHILD, ELDER, STAGE } from '../data/people';
 import { DISEASE, DISEASES } from '../data/diseases';
 import { beds, expecting, haveChild, headcount, isAdult, isKid, person, stage, whyNoChild } from '../sim/systems/population';
 import { studyTarget } from '../sim/systems/health';
@@ -25,6 +26,7 @@ import { PadP } from './orbit';
 import { AntennaP, BeeLine, FieldP, HiveP, StationP, WaterP, WindP } from './works';
 import { isTurbine } from '../sim/systems/wind';
 import { FlagP } from './flag';
+import { ShieldP } from './guard';
 import { LookP, MuseumP } from './museum';
 import { ages } from '../sim/systems/aging';
 import { CARGO } from '../data/orbit';
@@ -33,7 +35,9 @@ import { iceLock } from '../sim/systems/ice';
 import { isDecor } from '../sim/systems/decor';
 import { useState } from 'preact/hooks';
 import { away } from '../sim/systems/orbit';
-import { isBday } from '../sim/systems/family';
+import { ageOf, isBday } from '../sim/systems/family';
+import { grieving, lastYears } from '../sim/systems/life';
+import { PostP } from './rescue';
 import { AtelierP, BdayP, HallP, HurtBox, SoulP, WedP, anyone } from './folk';
 import { NurseryP, SourceP } from './wild';
 import { GarageP } from './roam';
@@ -67,10 +71,13 @@ type Tab = 'now' | 'soul' | 'kin';
 const TABS: [Tab, string, string][] = [['now', 'Agora', 'target'], ['soul', 'Quem é', 'smile'], ['kin', 'Família', 'heart']];
 function One({ c }: { c: Colonist }) {
   const S = game.sim, [tab, setTab] = useState<Tab>('now'), today = isBday(S, c), kg = bagKg(c.inv), max = carryKg(S, c), ef = efficiency(c), worst = (Object.keys(c.needs) as NeedKey[]).reduce((a, k) => (c.needs[k] < c.needs[a] ? k : a), 'food' as NeedKey), kid = isKid(c), adult = isAdult(c), imm = DISEASES.filter((d) => c.immune[d.id]), sick = c.sick && DISEASE[c.sick.id];
-  return <><Head pic={<Portrait c={c} s={58} helmet={!S.helmetsOff} />} title={c.name} sub={<>{adult ? c.role : STAGE[stage(c)].name}{today && <i class="bd"><Ic n="cake" s={13} /> faz aniversário hoje</i>}</>} dir={c.pos} />
+  return <><Head pic={<Portrait c={c} s={58} helmet={!S.helmetsOff} />} title={c.name} sub={<>{adult ? `${c.role}, ${ageOf(c)} anos` : STAGE[stage(c)].name}{today && <i class="bd"><Ic n="cake" s={13} /> faz aniversário hoje</i>}</>} dir={c.pos} />
     <div class="tabs" role="tablist">{TABS.map(([k, n, ic]) => <button type="button" role="tab" aria-selected={tab === k} key={k} class={cx(tab === k && 'on')} onClick={() => setTab(k)}><Ic n={ic} s={15} />{n}</button>)}</div>
     {tab === 'soul' && <SoulP c={c} />}{tab === 'kin' && <KinP c={c} />}{tab !== 'now' ? null : <>
+    {c.crit && <div class="sickbox" style={{ '--c': '#ff7a6a' } as never}><b><Ic n="band" s={16} />Ferimento grave</b><p>{c.crit.held !== undefined ? 'O socorro chegou. Agora é levar para um leito.' : 'Precisa de alguém agora. Quem estiver mais perto já foi chamado.'}</p><div class="kv"><span>Tempo</span><Bar v={1 - c.crit.t / c.crit.dur} c="#ff7a6a" label="Tempo para socorrer" /><em>{span(c.crit.dur - c.crit.t)}</em></div></div>}
+    {c.lost && <p class="why warn">Perdeu o caminho na tempestade e anda em círculos até alguém achar.</p>}{grieving(S, c) && <p class="why">Está de luto. Trabalha mais devagar, e tudo bem.</p>}{stage(c) === 'elder' && <p class="desc">{ELDER.desc}{lastYears(S, c) ? ' Está nos últimos anos: é bom ter gente por perto.' : ''}</p>}
     <HurtBox c={c} rest={() => restAll([c])} />
+    {stage(c) !== 'baby' && !game.walk && <Btn kind="main" icon="walk" disabled={!!whyNoPilot(c)} tip={whyNoPilot(c) ?? undefined} onClick={() => game.startWalk(c.id)}>Andar com {c.name}</Btn>}{stage(c) !== 'baby' && game.walk && game.walk.id !== c.id && <Btn icon="walk" disabled={!!whyNoPilot(c)} tip={whyNoPilot(c) ?? undefined} onClick={() => game.startWalk(c.id)}>Trocar para {c.name}</Btn>}
     {!adult && <><GrowBar c={c} /><p class="desc">{STAGE[stage(c)].desc}</p></>}
     {sick && <div class="sickbox" style={{ '--c': sick.color } as never}><b><Ic n="virus" s={16} />{sick.name}</b><p>{sick.desc}</p><div class="kv"><span>Recuperação</span><Bar v={c.sick!.t / c.sick!.dur} c={sick.color} label="Recuperação" /><em>{num((c.sick!.t / c.sick!.dur) * 100)}%</em></div><Btn small kind="main" icon="cross" onClick={() => restAll([c])}>Mandar se tratar</Btn></div>}
     <div class="kv"><span>Saúde</span><Bar v={c.health / 100} c={hue(c.health / 100)} label="Saúde" /><em>{num(c.health)}%</em>{!kid && <><span data-tip={sick ? `Reduzida por: ${sick.name}` : ef < 0.98 ? `Reduzida por: ${NEED_NAMES[worst].toLowerCase()} baixa` : 'Trabalhando em ritmo pleno'}>Eficiência</span><Bar v={ef} c="#6ff0d8" label="Eficiência" /><em>{num(ef * 100)}%</em></>}</div>
@@ -89,7 +96,7 @@ function KinP({ c }: { c: Colonist }) {
     <h4>Família</h4>{mate || par.length || kids.length ? <><Kins t="Par" l={mate ? [mate] : []} /><Kins t="Nasceu de" l={par} /><Kins t={kids.length > 1 ? 'Filhos' : 'Filho'} l={kids} /></> : <Empty>{adult ? 'Ainda sem família aqui' : ''}</Empty>}
     {adult && (wait ? <><p class="line"><span><Ic n="baby" s={15} /> Bebê a caminho</span><b>{span(CHILD.wait - wait.t)}</b></p><Bar v={wait.t / CHILD.wait} c="#ff9cc2" label="Espera" /></> : mate ? <div class="row"><Btn small kind={no ? undefined : 'main'} icon="baby" disabled={!!no} tip={no} onClick={() => { haveChild(S, c); game.ui(); }}>Ter um filho <Cost bag={CHILD.cost} stock={S.s.stock} s={14} /></Btn>{no && <small class="lim">{no}</small>}</div> : <div class="row"><Btn small icon="heart" onClick={() => game.toggle('people')}>Formar família</Btn></div>)}
     {mate && adult && <WedP c={c} />}{c.moonborn && <p class="tags"><i><Ic n="moon" s={13} /> Nasceu na lua</i></p>}
-    <div class="row"><Btn small icon="cake" onClick={() => game.toggle('family')}>Álbum da família</Btn>{stage(c) !== 'baby' && <Btn small icon="shirt" onClick={() => { game.focusWho = c.id; game.toggle('wear'); }}>Roupas</Btn>}</div></>;
+    <div class="row"><Btn small icon="tree" onClick={() => { game.focusWho = c.id; game.toggle('tree'); }}>Árvore da família</Btn><Btn small icon="cake" onClick={() => game.toggle('family')}>Álbum</Btn>{stage(c) !== 'baby' && <Btn small icon="shirt" onClick={() => { game.focusWho = c.id; game.toggle('wear'); }}>Roupas</Btn>}</div></>;
 }
 /** Quem mora aqui e o que ainda cabe. */
 function HomeP({ b }: { b: Building }) {
@@ -118,7 +125,7 @@ function BuildingP({ b }: { b: Building }) {
       <div class="kv"><span>Estrutura</span><Bar v={b.hp / 100} c={hue(b.hp / 100)} label="Estrutura" /><em>{num(b.hp)}%</em>{d.storeKJ && net ? <><span>Carga da rede</span><Bar v={net.stored / Math.max(1, net.cap)} c="#ffd166" label="Carga" /><em>{num(net.stored)} kJ</em></> : null}</div>
       {(d.use || d.gen) && <div class="stats">{d.gen ? <span><Ic n="bolt" s={15} />Gera <b>{num(gen, 1)} kW</b></span> : <span><Ic n="bolt" s={15} />Consome <b>{num(use, 1)} kW</b><small>máx. {num((d.use ?? 0) * levelPower(b.level), 1)}</small></span>}{net ? <span>Rede <b>{num(net.supply)} / {num(net.demand)} kW</b></span> : <span class="bad">Fora da rede</span>}</div>}
       {d.fuel && <p class="line"><span>Combustível</span><IO bag={b.in} /></p>}
-      {d.beds && <HomeP b={b} />}{b.type === 'medlab' && <MedP b={b} />}{b.type === 'harbor' && <HarborP b={b} />}{b.type === 'robotBay' && <BayP />}{isDecor(b.type) && <DecorP />}{b.type === 'launchPad' && <PadP />}{b.type === 'museum' && <MuseumP />}{isTurbine(b.type) && <WindP b={b} />}{(b.type === 'hydro' || b.type === 'waterWheel') && <WaterP b={b} />}{b.type === 'hive' && <HiveP b={b} />}{b.type === 'balloonPad' && <FieldP b={b} />}{b.type === 'cableStation' && <StationP b={b} />}{b.type === 'antenna' && <AntennaP />}{b.type === 'banner' && <FlagP />}{b.type === 'relay' && <RelayP />}{b.type === 'atelier' && <AtelierP />}{b.type === 'viveiro' && <NurseryP />}{b.type === 'garage' && <GarageP />}{b.type === 'hall' && <HallP />}{(b.type === 'geyserPlant' || b.type === 'bath') && <SourceP b={b} />}{b.type === 'observatory' && <div class="row"><Btn small kind="main" icon="telescope" onClick={() => game.toggle('sky')}>Olhar o céu</Btn></div>}
+      {d.beds && <HomeP b={b} />}{b.type === 'medlab' && <MedP b={b} />}{b.type === 'rescuePost' && <PostP />}{b.type === 'harbor' && <HarborP b={b} />}{b.type === 'robotBay' && <BayP />}{isDecor(b.type) && <DecorP />}{b.type === 'launchPad' && <PadP />}{b.type === 'museum' && <MuseumP />}{isTurbine(b.type) && <WindP b={b} />}{(b.type === 'hydro' || b.type === 'waterWheel') && <WaterP b={b} />}{b.type === 'hive' && <HiveP b={b} />}{b.type === 'shieldTower' && b.state === 'active' && <ShieldP b={b} />}{b.type === 'balloonPad' && <FieldP b={b} />}{b.type === 'cableStation' && <StationP b={b} />}{b.type === 'antenna' && <AntennaP />}{b.type === 'banner' && <FlagP />}{b.type === 'relay' && <RelayP />}{b.type === 'atelier' && <AtelierP />}{b.type === 'viveiro' && <NurseryP />}{b.type === 'garage' && <GarageP />}{b.type === 'hall' && <HallP />}{(b.type === 'geyserPlant' || b.type === 'bath') && <SourceP b={b} />}{b.type === 'observatory' && <div class="row"><Btn small kind="main" icon="telescope" onClick={() => game.toggle('sky')}>Olhar o céu</Btn></div>}
       {b.type === 'planetCore' && <CoreP />}
       {recs.length > 0 && b.type !== 'planetCore' && <><h4>{b.type === 'medlab' ? 'Vacinas' : recs.length > 1 ? 'Produção' : 'Processo'}</h4><div class="recipes">{recs.map((r) => <RecipeRow key={r.id} b={b} r={r} />)}{locked.map((r) => <div key={r.id} class="recipe lock"><b>{r.name}</b><em><Ic n="lock" s={12} />{r.tech ? TECHS[r.tech].name : ''}</em></div>)}</div>
         {rc && b.type !== 'field' && <div class="kv"><span>Ciclo</span><Bar v={b.busy ? b.cycle : 0} c="#6ff0d8" label="Ciclo" /><em>{num(b.run * 100)}%</em></div>}

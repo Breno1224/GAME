@@ -33,6 +33,7 @@ import { isDecor, layPath, pave, whyNoPath } from './systems/decor';
 import { record } from './systems/evolution';
 import { FIRST_SEASON } from '../data/seasons';
 import type { MultKey } from '../data/techs';
+import { asterMult, blankAsters, updateAsteroids } from './systems/asteroids';
 import { blankOrbit, padGone, rocketBuilt, updateOrbit } from './systems/orbit';
 import { backfill, checkOurs, museumMult } from './systems/museum';
 import { ages, lookTarget, updateAging } from './systems/aging';
@@ -59,6 +60,10 @@ import { blockSprings, placeSprings, updateSprings, whyNoSpring } from './system
 import { replay, updateShapes } from './systems/shape';
 import { blankCity, cityMult, updateCity } from './systems/mooncity';
 import { guideMult } from './systems/guide';
+import { blankLife, gone, inWood, updateLife } from './systems/life';
+import { blankRescue, updateRescue } from './systems/rescue';
+import { blankLang, langMult, placeStones, updateLang } from './systems/lang';
+import { blankGiant, placeGiant, seekGiant, updateGiant } from './systems/giant';
 
 export const DAY = 480;
 export const STEP = 0.1;
@@ -91,6 +96,7 @@ export class Sim {
   /** Exploração por célula (0–255): névoa sobre o que ninguém viu. */
   explored: Uint8Array;
   navV = 1;
+  /** Campos de proteção já calculados (ver `shield.ts`). */ shieldCache: { k: number; n: number; key: string; list: import('./systems/shield').Field[] } | null = null;
   /** Rotas que ainda podem ser calculadas neste passo. */
   routes = 4;
   netDirty = true;
@@ -122,7 +128,7 @@ export class Sim {
     for (const [i, amount, marked, k] of nodeDiff) { const n = this.s.nodes[i]; if (n && n.max > 0) { n.amount = amount; n.marked = !!marked; n.k = k; } }
     this.rng = new Rng(this.s.rng);
     replay(this);
-    if (!this.s.springs.length) placeSprings(this); if (!this.s.fossils.sites.length) placeFossils(this);
+    if (!this.s.springs.length) placeSprings(this); if (!this.s.fossils.sites.length) placeFossils(this); placeStones(this); placeGiant(this);
     restoreDeeps(this);
     this.planet.dirtyCells.clear();
     if (this.def.ice) this.ice = new IceField(this);
@@ -163,6 +169,7 @@ export class Sim {
       season: { n: FIRST_SEASON[climateOf(this)], v: 0 }, orbit: blankOrbit(d.id, d.gen.seed), relics: [], volcanoes: [], boats: [], isles: [], robots: [], paths: [], past: [], photos: [],
       auto: { on: false, lvl: 1, keep: {} }, balloons: [], lines: [], falls: [], dry: [], legends: [], bless: null, radio: { part: 0, day: -1, tip: -1, found: [], lull: 0 }, flag: '',
       feast: blankFeast(), sky: blankHeaven(), comet: blankComet(), moon: blankMoon(), trade: blankTrade(), sub: null, deep: {}, vaults: [], vaultAt: null,
+      life: blankLife(), rescue: blankRescue(), lang: blankLang(), giant: blankGiant(), asters: blankAsters(),
       social: blankSocial(), family: blankFamily(), wear: blankWear(), council: blankCouncil(), fossils: blankFossils(), springs: [], shapes: [], jeep: null, poles: {}, guide: {},
       stats: { gathered: {}, produced: {}, built: {}, run: {}, walked: 0, maxKw: 0, orbit: false, timeline: [] },
       core: { on: false, wave: 0 }, ended: false, history: [],
@@ -201,6 +208,8 @@ export class Sim {
 
   // ------------------------------------------------------------ laço
   /** Avança `dt` segundos de jogo em passos fixos. */
+  /** Quem o jogador está conduzindo de perto, e para onde. Não vai para o salvamento. */
+  pilot: { id: string; v: V3 | null; run: boolean; /** Prédio em que entrou. */ room?: number; /** Com quem conversa, e se é a vez da pessoa falar. */ talk?: string; says?: boolean; /** Sentou para descansar. */ sit?: boolean } | null = null;
   /** Hora contínua, para animar entre um passo e outro. */
   get clock() { return this.s.time + this.acc; }
   advance(dt: number) {
@@ -216,9 +225,10 @@ export class Sim {
     updateProduction(this, dt);
     if (this.tick % 10 === 8) { updatePopulation(this, dt * 10); updateHealth(this, dt * 10); if (this.tick % 50 === 8) for (const b of this.active('medlab')) pickVaccine(this, b); }
     if (this.tick % 5 === 0) { updatePower(this, dt * 5); updateResearch(this); }
-    if (this.tick % 10 === 6) { updateOrbit(this, dt * 10); updateFalls(this, dt * 10); }
+    if (this.tick % 10 === 6) { updateOrbit(this, dt * 10); updateAsteroids(this, dt * 10); updateFalls(this, dt * 10); }
     if (this.tick % 10 === 3) { updateHeavens(this, dt * 10); updateFeast(this, dt * 10); updateTrade(this, dt * 10); updateVaults(this); }
-    if (s.jeep) updateJeep(this, dt);
+    if (s.jeep) updateJeep(this, dt); updateGiant(this, dt);
+    if (this.tick % 10 === 1) { updateLife(this, dt * 10); updateRescue(this, dt * 10); updateLang(this); seekGiant(this); }
     if (this.tick % 10 === 5) { updateSocial(this, dt * 10); updateFamily(this, dt * 10); healHurts(this, dt * 10, this.nurse); }
     if (this.tick % 10 === 9) { updateCouncil(this, dt * 10); updateFossils(this, dt * 10); updatePoles(this, (c) => { if (Math.abs(c.pos.y) > 0.985) did(this, c, 'pole'); }); updateSprings(this); updateShapes(this, dt * 10); updateCity(this, dt * 10, (c, k) => growUp(this, c, k)); }
     if (this.tick % 5 === 2) { updateExploration(this); checkMissions(this); }
@@ -288,7 +298,7 @@ export class Sim {
   active(type: BId) { return this.s.buildings.filter((b) => b.type === type && b.state === 'active'); }
   hasRunning(type: BId) { return this.s.buildings.some((b) => b.type === type && b.state === 'active' && b.run > 0); }
   tech(id: string) { return this.s.techs.includes(id); }
-  mult(k: MultKey): number { let m = museumMult(this, k) * (k === 'gather' && this.s.orbit.map >= 1 ? 1.1 : 1) * blessing(this, k) * (k === 'rest' && this.s.radio.lull > this.s.time ? 1.15 : 1) * feastMult(this, k) * (k === 'research' ? chartMult(this) : 1) * lawMult(this, k) * wildMult(this, k) * guideMult(this, k) * cityMult(this, k); for (const t of this.s.techs) m *= TECHS[t].effects?.[k] ?? 1; return m; }
+  mult(k: MultKey): number { let m = museumMult(this, k) * (k === 'gather' && this.s.orbit.map >= 1 ? 1.1 : 1) * blessing(this, k) * (k === 'rest' && this.s.radio.lull > this.s.time ? 1.15 : 1) * feastMult(this, k) * (k === 'research' ? chartMult(this) : 1) * lawMult(this, k) * wildMult(this, k) * guideMult(this, k) * cityMult(this, k) * langMult(this, k) * asterMult(this, k); for (const t of this.s.techs) m *= TECHS[t].effects?.[k] ?? 1; return m; }
   get vegStage() { let v = 0; for (const t of this.s.techs) v = Math.max(v, TECHS[t].veg ?? 0); return v; }
   recipesOf(type: BId): Recipe[] { return (BUILDINGS[type].recipes ?? []).filter((r) => (!r.tech || this.tech(r.tech)) && (!r.vaccine || studied(this, r.vaccine))); }
   unlocked(type: BId) { if (!this.exists(type)) return false; const { tech, gift } = BUILDINGS[type]; return (!tech || this.tech(tech)) && (!gift || !!this.s.trade.who[gift]?.gift); }
@@ -317,6 +327,7 @@ export class Sim {
     if (def.unique && this.s.buildings.some((b) => b.type === type)) return 'Só pode existir uma';
     for (const b of this.s.buildings) if (angle(b.dir, dir) * R < BUILDINGS[b.type].radius + r + (soft || isDecor(b.type) ? 0.15 : 0.7)) return 'Sobrepõe outra construção';
     for (const p of P.pois) if (angle(p.dir, dir) * R < (p.def.radius ?? 5) + r + 1) return 'Área de um local histórico';
+    if (inWood(this, dir, r)) return 'Bosque da memória';
     for (const v of this.s.vaults) if (angle(v.d, dir) * R < VAULT_R + r + 1.4) return 'Área de uma sala selada';
     for (const v of this.s.volcanoes) if (angle(v.d, dir) * R < 12 + r) return 'Encosta do vulcão';
     { const w = whyNoSpring(this, type, dir); if (w) return w; }
@@ -394,7 +405,7 @@ export class Sim {
     if (b.type === 'harbor') { addBoat(this, b); this.once('boat'); } if (b.type === 'balloonPad') addBalloon(this, b);
     this.netDirty = true; reveal(this, b.dir, isDecor(b.type) ? 6 : 26);
     this.bus.emit('built', { b });
-    if (['launchPad', 'museum', 'hive', 'windBig', 'hydro', 'antenna', 'balloonPad', 'observatory', 'relay', 'moonLamp', 'starGarden', 'atelier', 'viveiro', 'garage', 'hall', 'geyserPlant', 'bath'].includes(b.type)) this.once(b.type);
+    if (['launchPad', 'museum', 'hive', 'windBig', 'hydro', 'antenna', 'balloonPad', 'observatory', 'relay', 'moonLamp', 'starGarden', 'skyStone', 'atelier', 'viveiro', 'garage', 'hall', 'geyserPlant', 'bath', 'rescuePost'].includes(b.type)) this.once(b.type);
     if (isDecor(b.type)) this.once('decor'); this.toast('good', `${BUILDINGS[b.type].name}: obra concluída`, b.dir, b.type);
   }
   addDrone(b: Building) { this.s.drones.push({ id: this.s.nextId++, hub: b.id, pos: copy(b.dir), alt: 1.6, job: null, phase: 0, t: this.rng.next() * 2, cargo: {} }); }
@@ -496,7 +507,7 @@ export class Sim {
   }
   /** Crianças só brincam; adolescentes fazem o que é leve; adultos fazem tudo. */
   canDo(c: Colonist, k: Task['kind']): boolean {
-    const st = stage(c); if (st === 'adult' || k === 'care' || k === 'vaccine') return true; if (st !== 'baby' && ['soak', 'chat', 'attend', 'dress'].includes(k)) return true;
+    const st = stage(c); if (st === 'elder' && ['trip', 'dive', 'fly'].includes(k)) return false; if (st === 'adult' || st === 'elder' || k === 'care' || k === 'vaccine') return true; if (st !== 'baby' && ['soak', 'chat', 'attend', 'dress'].includes(k)) return true;
     return st === 'teen' && ['move', 'gather', 'haul', 'collect', 'operate', 'plant', 'deposit', 'stroll', 'lesson'].includes(k);
   }
   /** Interrompe a tarefa atual. O que estiver nas mãos é levado ao depósito antes da próxima. */
@@ -510,11 +521,14 @@ export class Sim {
 
   // ------------------------------------------------------------ comunicação
   toast(kind: SimEvents['toast']['kind'], text: string, dir?: V3, icon?: string) { this.bus.emit('toast', { kind, text, dir, icon }); }
-  say(lines: Line[]) { if (!lines.length) return; this.s.history.push(...lines); if (this.s.history.length > 160) this.s.history.splice(0, this.s.history.length - 160); this.bus.emit('dialogue', { lines }); }
+  /** Quem já partiu continua presente pelo diário que deixou. */
+  say(lines: Line[]) { if (!lines.length) return; if (this.s.life.gone.length) lines = lines.map((l) => (gone(this, l.who) ? { ...l, past: true as const } : l)); this.s.history.push(...lines); if (this.s.history.length > 160) this.s.history.splice(0, this.s.history.length - 160); this.bus.emit('dialogue', { lines }); }
   /** Falas únicas disparadas por um acontecimento. */
   once(key: string) {
     if (this.s.seen.includes(key)) return; this.s.seen.push(key);
-    const c = this.def.chatter.find((x) => x.when === key) ?? COMMON.find((x) => x.when === key); if (c) this.say(c.lines);
+    const own = this.def.chatter.find((x) => x.when === key), c = own ?? COMMON.find((x) => x.when === key); if (!c) return;
+    // Falas da história viram lembrança quando quem falava já partiu; comentários do dia a dia simplesmente não acontecem.
+    this.say(own ? c.lines : c.lines.filter((l) => !gone(this, l.who)));
   }
   /** Marcos do degelo, contados por quem está vendo. */
   private thawLines() { if (!this.ice) return; const f = this.ice.frac * 100; for (const n of [10, 35, 75]) if (f >= n && !this.s.seen.includes('thaw:' + n)) { this.toast('find', `${n}% do planeta já está sem gelo`); this.once('thaw:' + n); } }

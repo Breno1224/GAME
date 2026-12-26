@@ -1,3 +1,4 @@
+import { shieldHint } from './guard';
 import { game, type Thing } from '../game/game';
 import { BUILDINGS, type BId } from '../data/buildings';
 import { TECHS } from '../data/techs';
@@ -105,6 +106,7 @@ export function AntennaP() {
 // ------------------------------------------------------------ dica na barra de obra
 /** O que o lugar apontado oferece, para as obras que dependem dele. */
 export function spotHint(type: BId, d: V3): { t: string; c?: string } | null {
+  if (type === 'shieldTower') return shieldHint(d);
   const S = game.sim, g = BUILDINGS[type].gen ?? 0;
   if (type === 'wind' || type === 'windBig') { const v = windAt(S, d), f = farmAt(S, d, type); return { t: `${windName(v)}: média de ${num(windGuess(S, d, type), 1)} kW${f.near ? ', perto demais de outra turbina' : f.farm >= FARM.min ? `, parque de ${f.farm}` : ''}${reach(towersTo(S, d, type))}`, c: f.near ? 'var(--amber)' : windColor(v) }; }
   if (type === 'hydro' || type === 'waterWheel') { const q = waterGuess(S, type, d), f = type === 'hydro' ? fallNear(S, d) : null; return { t: `${f ? `${f.name}: ` : ''}${num(g * q.now, 1)} kW agora${q.full > q.now + 0.05 ? `, até ${num(g * q.full, 1)} com o rio cheio` : ''}${reach(towersTo(S, d, type))}`, c: q.now > 0.2 ? '#7fdcff' : 'var(--amber)' }; }

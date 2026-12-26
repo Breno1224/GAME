@@ -10,7 +10,7 @@ export const RECRUITS = ['lia', 'teo'] as const;
 export type HairStyle = 'short' | 'long' | 'bun' | 'curly' | 'buzz' | 'braid' | 'bob' | 'tuft';
 export const HAIR_STYLES: HairStyle[] = ['short', 'long', 'bun', 'curly', 'buzz', 'braid', 'bob', 'tuft'];
 /** Aparência: a mesma ficha alimenta o modelo 3D e o retrato. */
-export interface Look { skin: string; hair: string; style: HairStyle; trim: string; eyes: string; /** Roupa feita no ateliê; sem ela, o traje de campo. */ fit?: Fit }
+export interface Look { skin: string; hair: string; style: HairStyle; trim: string; eyes: string; /** Roupa feita no ateliê; sem ela, o traje de campo. */ fit?: Fit; /** Marcas da idade, de 0 a 1 (ver `aged`). */ old?: number }
 export interface PersonDef { id: string; name: string; role: string; about: string; look: Look; apt: Record<SkillKey, number>; prio: Record<JobCat, number> }
 
 export const PEOPLE: Record<string, PersonDef> = {
@@ -32,7 +32,7 @@ export const RECRUIT_COST: Bag = { water: 10, food: 10 };
 export const TRAVEL = 50;
 
 // ------------------------------------------------------------ crescimento
-export type Stage = 'baby' | 'child' | 'teen' | 'adult';
+export type Stage = 'baby' | 'child' | 'teen' | 'adult' | 'elder';
 /** 1 h 20 min de jogo do nascimento à vida adulta. */
 export const GROW = 80 * 60;
 export interface StageDef { id: Stage; name: string; from: number; desc: string; /** Fração da velocidade de trabalho e do consumo de um adulto. */ work: number; eat: number; walk: number }
@@ -42,7 +42,9 @@ export const STAGES: StageDef[] = [
   { id: 'teen', name: 'Adolescente', from: 45 * 60, desc: 'Começa a ajudar: coleta, transporta e cuida das plantações, mais devagar que um adulto.', work: 0.6, eat: 0.85, walk: 0.95 },
   { id: 'adult', name: 'Pessoa adulta', from: GROW, desc: 'Faz todos os trabalhos da colônia.', work: 1, eat: 1, walk: 1 },
 ];
-export const STAGE = Object.fromEntries(STAGES.map((s) => [s.id, s])) as Record<Stage, StageDef>;
+/** A velhice não depende do crescimento, e sim da idade em anos (`src/data/life.ts`). */
+export const ELDER: StageDef = { id: 'elder', name: 'Pessoa idosa', from: GROW, desc: 'Trabalha com calma, ensina melhor que ninguém e conta histórias para as crianças.', work: 0.72, eat: 0.85, walk: 0.8 };
+export const STAGE = Object.fromEntries([...STAGES, ELDER].map((s) => [s.id, s])) as Record<Stage, StageDef>;
 export const stageOf = (grow: number): Stage => { let r: Stage = 'baby'; for (const s of STAGES) if (grow >= s.from) r = s.id; return r; };
 
 // ------------------------------------------------------------ famílias

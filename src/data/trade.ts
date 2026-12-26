@@ -28,7 +28,7 @@ export const VALUE: Partial<Record<ResId, number>> = {
   wood: 1, stone: 1, sand: 1, soil: 1, fiber: 1.2, seeds: 1.6, rawWater: 0.6, water: 1.2, food: 2, honey: 6,
   iron: 1.6, copper: 1.8, aluminum: 2, silicon: 2.2, coal: 1.6, crystal: 14,
   planks: 2.6, bricks: 3, plates: 4.2, glass: 4, parts: 6, pipes: 5, electronics: 8, battery: 12,
-  polymer: 10, alloy: 15, solarcell: 16, magnet: 22, filter: 14, compost: 3, core: 120, selenite: 26, stardust: 40,
+  polymer: 10, alloy: 15, solarcell: 16, magnet: 22, filter: 14, compost: 3, core: 120, selenite: 26, stardust: 40, iridium: 32,
 };
 
 export interface ContactDef {

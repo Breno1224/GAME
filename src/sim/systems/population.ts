@@ -9,9 +9,12 @@ import { bornOnMoon, cityBeds, onMoon, whyNoLunarChild } from './mooncity';
 import { page } from './family';
 import { ensureSoul } from './social';
 import { FAMILY } from '../../data/family';
+import { LIFE } from '../../data/life';
+import { gone, kin } from './life';
 import type { Colonist, JobCat, SkillKey } from '../state';
 
-export const stage = (c: Colonist): Stage => stageOf(c.grow);
+export const stage = (c: Colonist): Stage => (c.grow >= GROW && (c.years ?? 0) >= LIFE.elder ? 'elder' : stageOf(c.grow));
+export const isElder = (c: Colonist) => stage(c) === 'elder';
 export const isAdult = (c: Colonist) => c.grow >= GROW;
 export const isKid = (c: Colonist) => STAGE[stage(c)].work <= 0;
 export const eats = (c: Colonist) => STAGE[stage(c)].eat;
@@ -33,9 +36,9 @@ export function doorstep(sim: Sim, dir: { x: number; y: number; z: number }, r: 
 }
 
 // ------------------------------------------------------------ reforços
-export const canCall = (sim: Sim, id: string) => (RECRUITS as readonly string[]).includes(id) && !person(sim, id) && !sim.s.pop.arrivals.some((a) => a.id === id);
+export const canCall = (sim: Sim, id: string) => (RECRUITS as readonly string[]).includes(id) && !person(sim, id) && !gone(sim, id) && !sim.s.pop.arrivals.some((a) => a.id === id);
 export function whyNoRecruit(sim: Sim, id: string): string | null {
-  if (!canCall(sim, id)) return 'Já está na colônia';
+  if (!canCall(sim, id)) return gone(sim, id) ? 'Descansa no Bosque da memória' : 'Já está na colônia';
   return noRoom(sim) ?? (sim.has(RECRUIT_COST) ? null : 'Separe 10 de água e 10 de alimento para a chegada');
 }
 export function recruit(sim: Sim, id: string): boolean {
@@ -47,7 +50,7 @@ export function recruit(sim: Sim, id: string): boolean {
 
 // ------------------------------------------------------------ famílias
 const close = (sim: Sim, a: Colonist, b: Colonist): boolean => {
-  const up = (c: Colonist | undefined, n: number): string[] => (c?.parents && n ? [...c.parents, ...c.parents.flatMap((p) => up(person(sim, p), n - 1))] : []);
+  const up = (c: { parents?: [string, string] } | undefined, n: number): string[] => (c?.parents && n ? [...c.parents, ...c.parents.flatMap((p) => up(kin(sim, p), n - 1))] : []);
   const pa = up(a, 2), pb = up(b, 2);
   return pa.includes(b.id) || pb.includes(a.id) || !!(a.parents && b.parents && a.parents.some((p) => b.parents!.includes(p)));
 };
@@ -55,6 +58,7 @@ const close = (sim: Sim, a: Colonist, b: Colonist): boolean => {
 export function whyNoPair(sim: Sim, a: Colonist, b: Colonist): string | null {
   if (a === b) return 'Escolha duas pessoas';
   if (!isAdult(a) || !isAdult(b)) return 'Só pessoas adultas formam família';
+  if (a.crit || b.crit) return 'Alguém precisa de socorro agora';
   if (a.partner === b.id) return 'Já são uma família';
   if (a.partner || b.partner) return `${(a.partner ? a : b).name} já tem família`;
   if (close(sim, a, b)) return 'São parentes';
@@ -76,6 +80,7 @@ export function whyNoChild(sim: Sim, a: Colonist): string | null {
   if (wait > 0) return `Cuidando do bebê: ${Math.ceil(wait / 60)} min`;
   const lunar = onMoon(sim, a) && onMoon(sim, b);
   if (!lunar && away(sim).some((c) => c === a || c === b)) return 'Espere a volta de quem está fora';
+  if (isElder(a) && isElder(b)) return 'O tempo de ter filhos já passou. O de ser avô e avó, não';
   if (a.sick || b.sick) return 'Espere a recuperação de quem está doente';
   return (lunar ? whyNoLunarChild(sim, a, b) : noRoom(sim)) ?? (sim.has(CHILD.cost) ? null : 'Faltam alimento, água ou fibras para o enxoval');
 }
@@ -87,10 +92,11 @@ export function haveChild(sim: Sim, a: Colonist): boolean {
   return true;
 }
 /** Chance de um filho deste casal nascer imune a cada doença. */
-export const bornChance = (a: Colonist, b: Colonist, id: string) => INHERIT[(a.immune[id] ? 1 : 0) + (b.immune[id] ? 1 : 0)];
+export const bornChance = (a: Pick<Colonist, 'immune'>, b: Pick<Colonist, 'immune'>, id: string) => INHERIT[(a.immune[id] ? 1 : 0) + (b.immune[id] ? 1 : 0)];
 
 const mixHex = (a: string, b: string, k: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
-function birth(sim: Sim, a: Colonist, b: Colonist) {
+type Parent = Pick<Colonist, 'id' | 'name' | 'look' | 'apt' | 'immune'> & { restUntil?: number };
+function birth(sim: Sim, a: Parent, b: Parent) {
   const s = sim.s, g = sim.rng, used = new Set([...s.colonists.map((c) => c.name), ...away(sim).map((c) => c.name), ...Object.values(PEOPLE).map((p) => p.name)]), free = NAMES.filter((n) => !used.has(n));
   s.pop.born++;
   const name = free.length ? g.pick(free) : `${g.pick(NAMES)} ${s.pop.born}`;
@@ -104,9 +110,9 @@ function birth(sim: Sim, a: Colonist, b: Colonist) {
     look: { skin: mixHex(a.look.skin, b.look.skin, g.range(0.25, 0.75)), hair: g.chance(0.75) ? (g.chance(0.5) ? a : b).look.hair : g.pick(HAIRS), style: g.pick(HAIR_STYLES), trim: g.pick(TRIMS), eyes: g.chance(0.8) ? (g.chance(0.5) ? a : b).look.eyes : g.pick(EYES) },
     apt, grow: 0, parents: [a.id, b.id], immune, bday: sim.day % FAMILY.every,
   };
-  const lunar = onMoon(sim, a) && onMoon(sim, b); ensureSoul(sim, c);
-  if (lunar) bornOnMoon(sim, c, a, b); else { s.colonists.push(c); page(sim, 'born', [c.id, a.id, b.id], `${name} chegou à família de ${a.name} e ${b.name}.`); }
-  a.restUntil = b.restUntil = s.time + CHILD.rest;
+  const A = person(sim, a.id), B = person(sim, b.id), lunar = onMoon(sim, A) && onMoon(sim, B); ensureSoul(sim, c);
+  if (lunar) bornOnMoon(sim, c, A!, B!); else { s.colonists.push(c); page(sim, 'born', [c.id, a.id, b.id], `${name} chegou à família de ${a.name} e ${b.name}.`); }
+  for (const x of [A, B]) if (x) x.restUntil = s.time + CHILD.rest;
   s.stats.timeline.push({ t: Math.round(s.time), what: `recebeu ${name}, da família de ${a.name} e ${b.name}` });
   const im = DISEASES.filter((d) => immune[d.id]);
   sim.toast('good', `Nasceu ${name}${lunar ? ' na lua' : ''}! Família de ${a.name} e ${b.name}.${im.length ? ` Já nasceu com imunidade: ${im.map((d) => d.name).join(', ')}.` : ''}`, lunar ? undefined : pos, 'heart');
@@ -137,7 +143,7 @@ export function updatePopulation(sim: Sim, dt: number) {
   for (const e of [...P.expecting]) {
     e.t += dt; if (e.t < CHILD.wait) continue;
     P.expecting = P.expecting.filter((x) => x !== e);
-    const a = person(sim, e.a), b = person(sim, e.b); if (a && b) birth(sim, a, b);
+    const a = kin(sim, e.a), b = kin(sim, e.b); if (a && b && (person(sim, e.a) || person(sim, e.b))) birth(sim, a, b);
   }
   for (const c of s.colonists) growUp(sim, c, dt);
   if (P.auto) autoFamilies(sim);
@@ -146,6 +152,7 @@ export function updatePopulation(sim: Sim, dt: number) {
 export function growUp(sim: Sim, c: Colonist, dt: number) {
   if (c.grow >= GROW) return; const s = sim.s, at = onMoon(sim, c) ? undefined : c.pos;
   const was = stage(c); c.grow = Math.min(GROW, c.grow + dt); const now = stage(c); if (now === was) return;
+  if (now === 'adult') c.years = 18;
   if (now === 'child' || now === 'teen') { c.role = STAGE[now].name; sim.toast('info', `${c.name} cresceu: agora é ${now === 'child' ? 'criança' : 'adolescente'}`, at); if (now === 'teen') { sim.drop(c); sim.once('teen'); } }
   else { settleRole(c); sim.toast('good', `${c.name} chegou à vida adulta e assume qualquer trabalho. Vocação: ${c.role.toLowerCase()}.`, at, 'users'); s.stats.timeline.push({ t: Math.round(s.time), what: `viu ${c.name} chegar à vida adulta` }); sim.once('grown'); }
   sim.bus.emit('person', { id: c.id, how: 'grown' });
@@ -154,8 +161,8 @@ export function growUp(sim: Sim, c: Colonist, dt: number) {
 function autoFamilies(sim: Sim) {
   const s = sim.s, adults = s.colonists.filter(isAdult), n = headcount(sim);
   if (s.stock.food < 20 + n * 1.5 || s.stock.water < 20 + n * 1.5) return;
-  for (const a of adults) if (a.partner && a.id < a.partner && haveChild(sim, a)) return;
-  const free = adults.filter((c) => !c.partner && c.parents); // quem chegou de fora escolhe pelo jogador
+  for (const a of adults) if (a.partner && a.id < a.partner && !isElder(a) && haveChild(sim, a)) return;
+  const free = adults.filter((c) => !c.partner && c.parents && !isElder(c)); // quem chegou de fora escolhe pelo jogador
   for (const a of free) { const b = free.find((x) => !whyNoPair(sim, a, x)); if (b) { pair(sim, a, b); return; } }
 }
 export const orient = (sim: Sim, c: Colonist) => { c.fwd = tangentTo(c.pos, sim.planet.base); };

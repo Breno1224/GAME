@@ -2,8 +2,8 @@ import type { Bag } from './resources';
 import type { CampaignId } from './campaigns/types';
 
 export type CargoId = 'mapper' | 'weather' | 'sunsat' | 'tug' | 'shade' | 'truce' | 'sentinel' | 'crown' | 'core' | 'olab' | 'ogarden' | 'forge' | 'dome' | 'ferry' | 'supply'
-  | 'lander' | 'moonhab' | 'moondrill' | 'moongun' | 'moongreen' | 'moonkit' | 'probe';
-export type CargoKind = 'sat' | 'module' | 'trip' | 'moon' | 'probe';
+  | 'lander' | 'moonhab' | 'moondrill' | 'moongun' | 'moongreen' | 'moonkit' | 'probe' | 'claw' | 'rig';
+export type CargoKind = 'rock' | 'sat' | 'module' | 'trip' | 'moon' | 'probe';
 export interface CargoDef {
   id: CargoId; kind: CargoKind; name: string; short: string; icon: string; color: string;
   desc: string;
@@ -14,7 +14,7 @@ export interface CargoDef {
   time: number; fuel: number;
   /** Quantos podem existir ao mesmo tempo. */
   max: number;
-  tech: 'rocketry' | 'station' | 'lunar' | 'astronomy' | 'mooncity';
+  tech: 'rocketry' | 'station' | 'lunar' | 'astronomy' | 'mooncity' | 'asteroids';
   /** Exige a plataforma no nível 2. */
   heavy?: boolean;
   /** Só faz sentido em um dos planetas. */
@@ -54,6 +54,10 @@ const list: CargoDef[] = [
     effect: 'Leva gente para a estação, com mantimentos para a chegada.', cost: { plates: 12, polymer: 4, food: 18, water: 28 }, time: 30, fuel: 26, max: 1, tech: 'station' },
   { id: 'probe', kind: 'probe', name: 'Sonda do cometa', short: 'Sonda', icon: 'comet', color: '#8ff0e0', desc: 'Leve, rápida e com um pote vazio na ponta. Só pode partir quando o cometa está perto.',
     effect: 'Volta com poeira estelar, gelo e cristais. Quanto mais perto do meio da passagem for o lançamento, mais cheio vem o pote.', cost: { plates: 10, electronics: 8, battery: 3, water: 14 }, time: 30, fuel: 22, max: 1, tech: 'astronomy' },
+  { id: 'claw', kind: 'rock', name: 'Nave Garra', short: 'Garra', icon: 'claw', color: '#ffb35c', desc: 'Quatro dedos de liga, um motor paciente e uma rede. Vai buscar pedra longe para não faltar aqui.',
+    effect: 'Captura asteroides e estaciona em órbita, onde minera sozinha. Leva combustível para seis viagens.', cost: { plates: 14, alloy: 8, electronics: 8, pipes: 6, water: 22 }, time: 42, fuel: 32, max: 1, tech: 'asteroids' },
+  { id: 'rig', kind: 'rock', name: 'Broca orbital', short: 'Broca', icon: 'drill', color: '#cfe6ff', desc: 'Finca os pés no asteroide e não larga até ele virar poeira.',
+    effect: 'Minera asteroides estacionados bem mais rápido que a Garra. Até duas.', cost: { alloy: 6, parts: 14, battery: 4, water: 18 }, time: 36, fuel: 28, max: 2, tech: 'asteroids' },
   { id: 'lander', kind: 'moon', name: 'Nave lunar', short: 'Ida à lua', icon: 'moon', color: '#dfe8ff', heavy: true, desc: 'Duas pessoas, quatro pernas compridas e uma bandeira dobrada. A volta é de cápsula, quando você quiser.',
     effect: 'Leva gente à lua. Na primeira viagem, a própria nave vira a base.', cost: { alloy: 10, electronics: 10, polymer: 6, water: 24, food: 10 }, time: 44, fuel: 36, max: 1, tech: 'lunar' },
   { id: 'moonhab', kind: 'moon', name: 'Casa lunar', short: 'Casa', icon: 'moonhab', color: '#ffe2b0', heavy: true, desc: 'Cúpula enterrada até a metade, com beliches e uma janela para o planeta.',

@@ -23,6 +23,7 @@ export function ModeBar() {
   if (m.k === 'photo') return <PhotoBar />;
   if (m.k === 'shape') return <ShapeBar />;
   if (m.k === 'build') return <BuildBar />;
+  if (m.k === 'giant') return <div class="modebar glass"><b>{game.sim.s.giant.name}</b><span class="why">{m.act === 'build' ? `${tap} na obra: ele leva o material e constrói` : m.act === 'clear' ? `${tap} na jazida, árvore ou sucata para recolher` : m.act === 'sow' ? `${tap} onde ele vai semear` : `${tap} no lugar para onde ele deve ir`}</span>{out()}</div>;
   if (m.k === 'fly') return <FlyBar />;
   if (m.k === 'path') return <div class="modebar glass"><b>Caminho</b><Cost bag={{ stone: Math.max(1, m.n) }} stock={game.sim.s.stock} s={18} /><span class={cx('why', m.why && 'no')}>{m.why ?? (m.lift ? `${tap} em uma laje para retirar` : m.from ? `${tap} no próximo ponto: o caminho se completa` : `${tap} onde o caminho começa`)}</span>{m.from && !m.lift && <Btn small icon="target" onClick={() => { m.from = null; m.n = 1; game.ui(); }}>Outro começo</Btn>}<Btn small icon="trash" on={m.lift} onClick={() => { m.lift = !m.lift; m.from = null; game.ui(); }}>Retirar</Btn>{out('Concluir')}</div>;
   if (m.k === 'link') return <div class="modebar glass"><b>{m.kind === 'belt' ? 'Esteira' : 'Tubulação'}</b><span class={cx('why', m.why && 'no')}>{m.why ?? (m.from === null ? `${tap} na origem` : m.len ? `Ligar: ${num(m.len)} m` : `${tap} no destino`)}</span>{m.len > 0 && <Cost bag={m.cost} stock={game.sim.s.stock} s={18} />}{out()}</div>;

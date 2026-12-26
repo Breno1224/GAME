@@ -1,4 +1,7 @@
+import { PART, PART_IDS } from '../data/giant';
 import type { Game } from '../game/game';
+import { tall, type Walk } from '../game/walk';
+import { R } from '../sim/planet/planet';
 import { BUILDINGS } from '../data/buildings';
 import { RESOURCES } from '../data/resources';
 import { STATUS } from './text';
@@ -20,7 +23,9 @@ import { cometName } from '../sim/systems/heavens';
 import { taleOf } from '../sim/systems/vaults';
 import { deepOf } from '../sim/systems/sub';
 import { CONTACTS } from '../data/trade';
-import { esc } from './text';
+import { esc, span } from './text';
+import { ROCK } from '../data/asteroids';
+import { threatIn } from '../sim/systems/asteroids';
 import { LIKE } from '../data/traits';
 import { DOMES } from '../data/mooncity';
 import { slotDir } from '../sim/systems/mooncity';
@@ -40,9 +45,15 @@ export class Labels {
     let e = this.pool.get(key); if (!e) { e = document.createElement('div'); this.pool.set(key, e); this.root.appendChild(e); } if (e.className !== cls) e.className = cls; if (this.htm.get(e) !== html) { e.innerHTML = html; this.htm.set(e, html); }
     e.style.transform = `translate3d(${p.x.toFixed(1)}px,${(p.y + dy).toFixed(1)}px,0)`; e.style.opacity = String(o); e.style.display = ''; this.used.add(key);
   }
+  /** A pé: nome de quem está perto e uma marca no alvo da ação em destaque. */
+  private walk(g: Game, w: Walk) {
+    const s = g.sim.s, V = g.world.room, W = g.world.canvas.clientWidth, H = g.world.canvas.clientHeight; if (V) { for (const q of g.world.guests.slice(1)) this.place('c' + q.c.id, `lb who ${w.talk?.id === q.c.id ? 'sel' : ''}`, `<b style="--c:${q.c.look.trim}">${q.c.name}</b>`, V.project(q.x, q.y + (q.anim === 'down' ? 0.75 : q.anim === 'sit' ? 1.35 : 0.35 + 1.65 * tall(q.c)), q.z, W, H), 0.95); return; }
+    const me = w.giant ? s.giant.pos : w.who?.pos; if (!me) return; const lim = (w.giant ? 60 : 24) / R; for (const c of s.colonists) { if (c.id === w.id || c.inside > 0) continue; const d = angle(c.pos, me); if (d > lim) continue; const kid = c.grow < GROW, alert = c.crit || c.down > 0 ? '<i class="bad">!</i>' : c.sick ? `<i class="sick" style="background:${DISEASE[c.sick.id].color}">+</i>` : ''; this.put('c' + c.id, `lb who ${w.talk?.id === c.id ? 'sel' : ''}`, `<b style="--c:${c.look.trim}">${c.name}</b>${alert}`, c.pos, 0.3 + 1.75 * tall(c) + (w.giant ? 0.8 : 0), 1 - (d / lim) * 0.6); }
+    const a = w.acts[0]; if (a?.dir && !w.talk) this.put('act', 'lb act', '<i></i>', a.dir, a.lift ?? 1.5, 0.95);
+  }
   update() {
     const g = this.g, s = g.sim.s, d = g.world.rig.view, now = performance.now(); this.used.clear(); const cine = !!g.intro || (!!g.ending && !g.ending.closed) || g.mode?.k === 'photo';
-    if (!cine && g.onMoon) this.moon(g, s); else if (!cine) {
+    if (g.walk) { if (!s.scene && !s.vaultAt && !g.panel) this.walk(g, g.walk); } else if (!cine && g.onMoon) this.moon(g, s); else if (!cine) {
       // Com muita gente, só aparecem os nomes de quem está perto do centro da vista; alertas aparecem sempre.
       const many = s.colonists.length > 8, t = g.world.rig.target, near = many && d < 60 ? new Set([...s.colonists].filter((c) => c.inside <= 0).sort((a, b) => b.pos.x * t.x + b.pos.y * t.y + b.pos.z * t.z - (a.pos.x * t.x + a.pos.y * t.y + a.pos.z * t.z)).slice(0, 9).map((c) => c.id)) : null;
       for (const c of s.colonists) {
@@ -66,10 +77,16 @@ export class Labels {
         if (g.thing?.k === 'junk') { const j = O.junk.find((q) => q.id === g.thing!.id); if (j) sky('junk', { k: 'junk', id: j.id }, JUNK_NAMES[j.kind], '#c3cdd0', true); }
       }
       const on = (k: string, id: string | number) => g.thing?.k === k && g.thing.id === id;
+      // Asteroides: os nossos e os de passagem só com nome lá em cima; o que vai cair, sempre.
+      { const A = s.asters, up = g.world.orbit.shown, name = (key: string, ref: OrbRef, n: string, c: string) => { const at = g.world.orbit.at(ref); if (at) this.place(key, `lb who bot sky ${on(ref.k, ref.id) ? 'sel' : ''}`, `<b style="--c:${c}">${n}</b>`, g.world.projectAt(at), 0.95, -16); };
+        if (up) for (const p of A.pass) name('R' + p.id, { k: 'rock', id: p.id }, p.name, ROCK[p.kind].glow ?? '#d8c3b4'); for (const h of A.held) if (up || on('rock', h.id)) name('R' + h.id, { k: 'rock', id: h.id }, h.name, ROCK[h.kind].glow ?? '#ffcf9a'); if (A.claw && (on('claw', 0) || (up && (A.claw.ph !== 'home' || !A.held.length)))) name('RC', { k: 'claw', id: 0 }, 'Garra', '#ffb35c');
+        if (A.threat) { const left = threatIn(g.sim); name('RT', { k: 'rock', id: A.threat.id }, A.threat.name, '#ff8a6a'); if (d < 330) this.put('RG', 'lb poi volc', `<b>${icon('asteroid', 14)}Impacto em ${span(left)}</b>`, A.threat.d, 2); } }
       for (const v of s.vaults) if (v.known && (d < 150 || on('vault', v.id)) && (v.open < 2 || d < 70)) this.put('u' + v.id, `lb poi ${v.open >= 2 ? 'done' : 'known'} ${on('vault', v.id) ? 'sel' : ''}`, `<b>${taleOf(g.sim, v.id).name}</b>`, v.d, 6);
       if (g.thing?.k === 'deep') { const q = deepOf(g.sim, g.thing.id); if (q) this.put('q' + q.def.id, 'lb poi known sel', `<b>${q.def.name}</b>`, q.d, 1); }
       for (const q of s.springs) if (q.known && (d < 120 || on('spring', q.id)) && !(g.mode && g.mode.k !== 'build')) this.put('y' + q.id, `lb poi done ${on('spring', q.id) ? 'sel' : ''}`, `<b>${q.name}</b>`, q.d, 3, 0.92);
       for (const q of s.fossils.sites) if (q.known && q.left > 0 && d < 210) this.put('x' + q.id, `lb poi known bonep ${on('dig', q.id) ? 'sel' : ''}`, `<b>${icon('bone', 14)}${d < 120 ? 'Fósseis' : ''}</b>`, q.d, 2.6, 0.95);
+      for (const q of s.lang.stones) if (q.known && !s.lang.read.includes(q.id) && d < 190) this.put('w' + q.id, `lb poi known bonep ${on('stone', q.id) ? 'sel' : ''}`, `<b>${icon('glyph', 14)}${d < 100 ? (s.lang.copied.includes(q.id) ? 'Copiada' : 'Pedra escrita') : ''}</b>`, q.d, 3.4, 0.95);
+      { const G = s.giant; if (G.known && G.d) { if (G.ph === 'awake') { if (d < 170 || on('giant', 'body')) this.put('giant', `lb who bot ${on('giant', 'body') ? 'sel' : ''}`, `<b style="--c:#9ff4e6">${esc(G.name)}</b>${G.q < 18 ? '<i class="bad">!</i>' : ''}`, G.pos, G.act === 'sit' ? 9.6 : 13.6, 0.95); } else { if (d < 260) this.put('giant', `lb poi known ${on('giant', 'body') ? 'sel' : ''}`, '<b>Gigante adormecido</b>', G.d, 7); for (const id of PART_IDS) { const p = G.parts[id]; if (p && (p.st === 1 || p.st === 2) && d < 260) this.put('gp' + id, `lb poi known ${on('giant', id) ? 'sel' : ''}`, `<b>${PART[id].name}</b>`, p.d, 2.6, 0.95); } } } }
       const J = s.jeep; if (J && J.ph !== 'build' && (J.ph !== 'dock' ? d < 460 : d < 70 || on('jeep', 0))) this.put('jeep', `lb who bot ${on('jeep', 0) ? 'sel' : ''}`, `<b style="--c:#ff9a4a">${J.name}</b>${J.ph === 'ask' ? '<i class="bad">?</i>' : ''}`, J.pos, 3, 0.95);
       if (d > 90 && d < 480) for (const k of ['n', 's'] as const) if (s.poles[k]) this.put('pole' + k, 'lb poi done', `<b>${POLE_NAME[k]}</b>`, poleDir(k), 5, 0.9);
       const u = s.sub; if (u && u.ph !== 'build' && (d < 90 || on('sub', 0))) this.put('sub', `lb who bot ${on('sub', 0) ? 'sel' : ''}`, `<b style="--c:#ffd166">${u.name}</b>`, u.pos, 2.4, 0.92);

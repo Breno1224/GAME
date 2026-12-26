@@ -16,7 +16,9 @@ export class Input {
   }
   dispose() { clearTimeout(this.long); for (const f of this.off) f(); }
   private get upx() { return this.g.world.rig.unitsPerPx(this.el.clientHeight); }
-  private free() { return !this.g.intro && !(this.g.ending && !this.g.ending.closed) && !this.g.sim.s.scene && !this.g.sim.s.vaultAt; }
+  /** Direção pedida pelo teclado durante o passeio. */
+  axes() { const k = this.keys, on = (...l: string[]) => (l.some((x) => k.has(x)) ? 1 : 0); return { x: on('KeyD') - on('KeyA'), y: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), run: !!on('ShiftLeft', 'ShiftRight'), turn: on('ArrowRight') - on('ArrowLeft') }; }
+  private free() { return !this.g.walk && !this.g.intro && !(this.g.ending && !this.g.ending.closed) && !this.g.sim.s.scene && !this.g.sim.s.vaultAt; }
 
   private down(e: PointerEvent) {
     (document.activeElement as HTMLElement | null)?.blur?.(); if (!this.free()) return;
@@ -66,6 +68,10 @@ export class Input {
     this.keys.add(e.code); if (e.repeat) return;
     const panels: Record<string, Panel> = { KeyB: 'build', KeyT: 'tech', KeyP: 'research', KeyJ: 'missions', KeyM: 'map', KeyI: 'inventory', KeyG: 'planet', KeyL: 'log', KeyO: 'work', KeyN: 'people', KeyV: 'health', KeyK: 'past', KeyU: 'orbit', KeyY: 'museum', Digit5: 'legends', Digit6: 'radio', Digit7: 'flag', Digit8: 'sky', Digit9: 'trade', Digit0: 'moon', Comma: 'jeep', Period: 'guide', Semicolon: 'family', Slash: 'council', F1: 'help' };
     if (g.sim.s.scene) return; if (g.sim.s.vaultAt) { if (e.code === 'Escape') g.escape(); return; }
+    if (g.walk) { // a pé: E age, números escolhem as outras ações
+      if (e.code === 'Escape') return g.escape(); if (e.code === 'KeyE' || e.code === 'Enter') { e.preventDefault(); if (g.dialogue.length && e.code === 'Enter') return g.nextLine(); if (!g.panel) g.walk.act(0); return g.ui(); } if (/^Digit[1-4]$/.test(e.code)) { g.walk.act(+e.code.slice(5) - 1); return g.ui(); }
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space'].includes(e.code)) { e.preventDefault(); return; } if (!g.panel || !panels[e.code]) return;
+    }
     if (panels[e.code]) { e.preventDefault(); return g.toggle(panels[e.code]); }
     switch (e.code) {
       case 'Escape': return g.escape(); case 'Space': e.preventDefault(); return g.togglePause(); case 'Digit1': return g.setSpeed(1); case 'Digit2': return g.setSpeed(2); case 'Digit3': return g.setSpeed(3); case 'Digit4': return g.toggleAuto();

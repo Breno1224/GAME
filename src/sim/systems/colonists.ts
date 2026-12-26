@@ -35,7 +35,14 @@ import { digStep, fossilStep } from './fossils';
 import { shapeStep } from './shape';
 import { soakStep, soakTask } from './springs';
 import { snowSlow } from './poles';
+import { flareProof, shielded } from './shield';
 import { tripTask } from './jeep';
+import { LIFE } from '../../data/life';
+import { collapse, critStep, grieving, listenStep, storyStep, storyTask } from './life';
+import { followStep, meetStep, pilotStep } from './pilot';
+import { copyStep, decodeStep } from './lang';
+import { mendStep, unearthStep } from './giant';
+import { aidStep, callPace, douseStep, drillStep, lostStep, pumpStep, seekStep } from './rescue';
 
 const WALK = 4.5;
 export type Res = 'run' | 'done' | 'fail';
@@ -49,14 +56,17 @@ export function efficiency(c: Colonist): number {
 
 export function updateColonists(sim: Sim, dt: number) {
   for (const c of sim.s.colonists) {
+    if (c.crit) { critStep(sim, c, dt); continue; }
     needs(sim, c, dt);
     if (c.down > 0) { recover(sim, c, dt); continue; }
     if (c.aboard !== undefined) { aboardStep(c); continue; }
     if (c.via?.ph === 2 && riding(sim, c)) continue;
+    if (c.lost) { lostStep(sim, c, dt); continue; }
+    if (sim.pilot?.id === c.id) { pilotStep(sim, c, dt); continue; }
     if (c.inside > 0) c.inside = Math.max(0, c.inside - dt);
     if (c.retry && c.retry > 0) c.retry -= dt;
     // Autocuidado interrompe qualquer coisa quando a necessidade é urgente.
-    if (c.task?.kind !== 'care' && needsCare(sim, c, false)) startCare(sim, c);
+    if (c.task?.kind !== 'care' && c.task?.kind !== 'meet' && needsCare(sim, c, false)) startCare(sim, c);
     if (c.task?.kind === 'stroll' && Math.floor(c.task.t) !== Math.floor((c.task.t += dt))) { const j = c.queue.shift() ?? pickJob(sim, c); if (j) { c.task = j; c.path = undefined; c.pathKey = undefined; } }
     if (!c.task) next(sim, c, dt);
     if (!c.task) { c.anim = 'idle'; c.idle += dt; continue; }
@@ -81,7 +91,7 @@ function next(sim: Sim, c: Colonist, dt: number) {
   if (sim.s.health.auto) { const v = vaccineFor(sim, c), lab = v ? sim.active('medlab')[0] : undefined; if (v && lab) { c.task = { kind: 'vaccine', b: lab.id, poi: v, phase: 0, t: 0 }; return; } }
   if ((c.task = dressTask(sim, c) ?? lessonTask(sim, c) ?? soakTask(sim, c))) return;
   // No fim do dia a conversa vem antes do trabalho; no resto, só quando não há o que fazer.
-  if (sim.dayPhase > 0.6 && sim.dayPhase < 0.8 && (c.task = chatTask(sim, c))) return;
+  if (sim.dayPhase > 0.56 && sim.dayPhase < 0.8 && (c.task = storyTask(sim, c) ?? (sim.dayPhase > 0.6 ? chatTask(sim, c) : null))) return;
   c.task = isKid(c) ? kidNext(sim, c) : pickJob(sim, c) ?? chatTask(sim, c);
   // Sem nada para fazer, dá uma volta pela base em vez de congelar no lugar.
   if (!c.task && c.idle > 7) c.task = strollTask(sim, c);
@@ -108,17 +118,14 @@ function needs(sim: Sim, c: Colonist, dt: number) {
   if (zero) c.health = Math.max(0, c.health - dt * 0.55 * zero);
   else if (c.health < 100) c.health = Math.min(100, c.health + dt * (out ? 0.12 : 1.4) * sim.nurse);
   if (c.health <= 0 && c.down <= 0) {
-    c.down = 28; c.anim = 'down'; c.queue = []; c.task = null; c.path = undefined; c.inv = {}; c.via = undefined; c.up = undefined;
-    sim.toast('bad', `${c.name} desmaiou. A cápsula ativou o resgate de emergência.`, c.pos);
+    const grave = collapse(sim, c); if (!grave) c.down = 28; c.anim = 'down'; c.queue = []; c.task = null; c.path = undefined; c.inv = {}; c.via = undefined; c.up = undefined;
+    if (grave) { sim.toast('bad', `${c.name} está em estado grave! Alguém precisa chegar logo.`, c.pos, 'band'); sim.once('crit'); } else sim.toast('bad', `${c.name} desmaiou. A cápsula ativou o resgate de emergência.`, c.pos);
   }
 }
 /** Radiação sentida no ponto: média global mais zonas contaminadas. */
 export function radAt(sim: Sim, d: V3): number {
   const P = sim.planet, z = sim.def.look.contam * P.contam[P.grid.cellAt(d)];
-  return sim.s.env.rad * (0.35 + z * 1.1) + sim.eventPower('flare') * 30;
-}
-export function shielded(sim: Sim, d: V3): boolean {
-  return sim.s.buildings.some((b) => b.type === 'shieldTower' && b.state === 'active' && b.pw > 0.3 && !b.paused && angle(b.dir, d) * R < BUILDINGS.shieldTower.shield! * (1 + (b.level - 1) * 0.25));
+  return sim.s.env.rad * (0.35 + z * 1.1) + (sim.eventPower('flare') > 0 && !flareProof(sim, d) ? sim.eventPower('flare') * 30 : 0);
 }
 function recover(sim: Sim, c: Colonist, dt: number) {
   c.down -= dt; c.anim = 'down';
@@ -145,7 +152,7 @@ function startCare(sim: Sim, c: Colonist) {
 /** Onde descansar: perto, sem lotar; doentes vão para o laboratório médico. */
 export function restPlace(sim: Sim, c: Colonist): Building | undefined {
   let best: Building | undefined, bs = 1e9;
-  for (const b of sim.s.buildings) if (BUILDINGS[b.type].rest && b.state === 'active' && (b.type !== 'medlab' || c.sick)) {
+  for (const b of sim.s.buildings) if (BUILDINGS[b.type].rest && b.state === 'active' && !b.fire && (b.type !== 'medlab' || c.sick)) {
     let d = angle(b.dir, c.pos) * R + (b.type === 'capsule' ? 22 : b.type === 'medlab' ? -80 : 0);
     for (const o of sim.s.colonists) if (o !== c && o.task?.kind === 'care' && o.task.b === b.id) d += 5;
     if (d < bs) { bs = d; best = b; }
@@ -175,7 +182,7 @@ function go(sim: Sim, c: Colonist, to: V3, reach: number, dt: number, key: strin
   if (!c.path.length) { c.path = undefined; c.pathKey = undefined; return 'there'; }
   const P = sim.planet, cell = P.grid.cellAt(c.pos), wet = P.depth(cell, fill) > 0.05 ? 0.62 : 1;
   const load = 1 - 0.18 * clamp(bagKg(c.inv) / carryKg(sim, c));
-  let step = (isRobot(c) ? ROBOT.walk * (c.bat <= 0 ? 0.35 : 1) : 1) * (sim.paved.size && sim.paved.has(cell) ? 1.3 : 1) * WALK * STAGE[stage(c)].walk * traitWalk(c) * (c.hurt ? HURT[c.hurt.id].walk : 1) * snowSlow(sim, c.pos) * (0.6 + 0.4 * efficiency(c)) * wet * load * (1 - 0.28 * clamp(sim.eventPower('sandstorm') + sim.eventPower('blizzard'))) * dt;
+  let step = (isRobot(c) ? ROBOT.walk * (c.bat <= 0 ? 0.35 : 1) : 1) * (sim.paved.size && sim.paved.has(cell) ? 1.3 : 1) * WALK * STAGE[stage(c)].walk * traitWalk(c) * (c.hurt ? HURT[c.hurt.id].walk : 1) * snowSlow(sim, c.pos) * callPace(sim, c) * (0.6 + 0.4 * efficiency(c)) * wet * load * (1 - 0.28 * clamp(sim.eventPower('sandstorm') + sim.eventPower('blizzard'))) * dt;
   sim.s.stats.walked += step;
   c.anim = bagN(c.inv) ? 'carry' : 'walk';
   while (step > 0 && c.path.length) {
@@ -191,7 +198,7 @@ const gain = (c: Colonist, k: SkillKey, dt: number) => { c.xp[k] += dt * learnin
 
 // ---------------------------------------------------------------- tarefas
 export function run(sim: Sim, c: Colonist, t: Task, dt: number): Res {
-  const eff = efficiency(c) * joy(sim) * pace(sim) * (happy(sim, c) ? FAMILY.boost : 1);
+  const eff = efficiency(c) * joy(sim) * pace(sim) * (happy(sim, c) ? FAMILY.boost : 1) * (grieving(sim, c) ? LIFE.sad : 1);
   switch (t.kind) {
     case 'party': return partyStep(sim, c, t, dt);
     case 'dive': return diveTask(sim, c, t, dt);
@@ -206,6 +213,10 @@ export function run(sim: Sim, c: Colonist, t: Task, dt: number): Res {
     case 'shape': return shapeStep(sim, c, t, dt, eff);
     case 'soak': return soakStep(sim, c, t, dt);
     case 'trip': return tripTask(sim, c, dt);
+    case 'aid': return aidStep(sim, c, t, dt); case 'douse': return douseStep(sim, c, t, dt); case 'pump': return pumpStep(sim, c, t, dt); case 'seek': return seekStep(sim, c, t, dt); case 'drill': return drillStep(sim, c, t, dt);
+    case 'meet': return meetStep(sim, c, t); case 'follow': return followStep(sim, c, t, dt);
+    case 'copy': return copyStep(sim, c, t, dt); case 'decode': return decodeStep(sim, c, t, dt, eff); case 'unearth': return unearthStep(sim, c, t, dt, eff); case 'mend': return mendStep(sim, c, t, dt, eff);
+    case 'story': return storyStep(sim, c, t, dt); case 'listen': return listenStep(sim, c, t, dt);
     case 'move': { const w = walk(sim, c, t.dir!, 1.1, dt); return w === 'moving' ? 'run' : w === 'there' ? 'done' : fail(sim, c, 'Sem caminho até o destino'); }
     case 'deposit': return deposit(sim, c, dt) ;
     case 'gather': return gather(sim, c, t, dt, eff);

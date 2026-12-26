@@ -8,6 +8,7 @@ import type { CampaignId } from '../../data/campaigns/types';
 import { R } from '../planet/planet';
 import type { Sim } from '../sim';
 import type { ActiveEvent, Building, Colonist, JunkS, Orb, OrbitS, SatS } from '../state';
+import { clawUp, rigUp } from './asteroids';
 import { reveal } from './exploration';
 import { doorstep, isAdult } from './population';
 import { addResearch } from './research';
@@ -76,6 +77,8 @@ export function whyNoCargo(sim: Sim, id: CargoId): string | null {
   if (id === 'lander' && moonFolk(sim).length >= moonBeds(sim)) return 'A base lunar está lotada';
   if (c.kind === 'moon' && id !== 'lander') { if (!sim.s.moon.landed) return 'Alguém precisa pisar na lua primeiro'; if (id === 'moonkit') { const w = whyNoKit(sim); if (w) return w; } else if (sim.s.moon.mods.includes(id as MoonMod)) return 'Já está na lua'; }
   if (c.kind === 'moon' && sim.s.moon.ship) return 'Já há uma nave a caminho da lua';
+  if (id === 'claw' && (sim.s.asters.claw?.fuel ?? 0) > 0) return 'Já está em órbita'; if (id === 'claw' && sim.s.asters.claw && sim.s.asters.claw.ph !== 'home') return 'A Garra ainda está em viagem';
+  if (id === 'rig' && sim.s.asters.rigs >= c.max) return `Limite de ${c.max} em órbita`;
   if (c.kind === 'probe' && sim.s.comet.probe) return 'Uma sonda já está voando';
   if (c.heavy && pad.level < 2) return 'Exige a plataforma no nível 2';
   if (O.rocket) return 'Já há um foguete na plataforma';
@@ -208,13 +211,14 @@ function deploy(sim: Sim) {
     else { O.station.mods.push(r.cargo); s.stats.timeline.push({ t: Math.round(s.time), what: `levou à estação: ${c.name}` }); }
     sim.toast('good', `${c.name} encaixado na ${O.station.name}`, up, 'station');
   } else if (c.kind === 'moon') { departMoon(sim, r.aboard ?? [], r.cargo === 'lander' ? undefined : (r.cargo as MoonMod | 'moonkit')); sim.toast('good', r.cargo === 'lander' ? `${listed((r.aboard ?? []).map((x) => x.name))} a caminho da lua` : `${c.name} a caminho da lua`, up, 'moon'); }
+  else if (c.kind === 'rock') { if (r.cargo === 'claw') clawUp(sim, up); else rigUp(sim); sim.toast('good', r.cargo === 'claw' ? 'Nave Garra em órbita. Escolha um asteroide no painel Órbita.' : 'Broca orbital pronta para o próximo asteroide', up, 'asteroid'); s.stats.timeline.push({ t: Math.round(s.time), what: `pôs em órbita: ${c.name}` }); }
   else if (c.kind === 'probe') { sendProbe(sim); sim.toast('good', 'Sonda a caminho do cometa', up, 'comet'); }
   else if (O.station) {
     const S = O.station, was = S.crew.length; S.crew.push(...(r.aboard ?? [])); S.sup = Math.min(K.supply.max, S.sup + (r.cargo === 'ferry' ? K.supply.ferry : K.supply.ship)); S.low = false;
     sim.toast('good', r.cargo === 'ferry' ? `${listed((r.aboard ?? []).map((x) => x.name))} a bordo da ${S.name}` : `Mantimentos entregues na ${S.name}`, up, 'station');
     if (!was && S.crew.length) { s.stats.timeline.push({ t: Math.round(s.time), what: `mandou gente morar na ${S.name}` }); sim.once('crew'); }
   } else comeBack(sim, r.aboard ?? []);
-  sim.bus.emit('launch', { cargo: r.cargo, phase: 'up' }); sim.bus.emit('orbit', { what: c.kind === 'sat' ? 'sat' : c.kind === 'moon' || c.kind === 'probe' ? 'far' : 'station' });
+  sim.bus.emit('launch', { cargo: r.cargo, phase: 'up' }); sim.bus.emit('orbit', { what: c.kind === 'sat' || c.kind === 'rock' ? 'sat' : c.kind === 'moon' || c.kind === 'probe' ? 'far' : 'station' });
   if (O.launches === 1) sim.once('rocket:first');
 }
 

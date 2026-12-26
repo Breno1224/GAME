@@ -40,8 +40,8 @@ export type BId =
   | 'launchPad' | 'museum'
   | 'windBig' | 'waterWheel' | 'hydro' | 'hive' | 'balloonPad' | 'cableStation' | 'antenna'
   | 'harbor' | 'robotBay' | 'seismo' | 'brazier' | 'heatTower' | 'sunMirror'
-  | 'observatory' | 'relay' | 'moonLamp' | 'starGarden' | 'pergola' | 'teapot' | 'chime' | 'sauna'
-  | 'atelier' | 'viveiro' | 'garage' | 'hall' | 'geyserPlant' | 'bath'
+  | 'observatory' | 'relay' | 'moonLamp' | 'starGarden' | 'skyStone' | 'pergola' | 'teapot' | 'chime' | 'sauna'
+  | 'atelier' | 'viveiro' | 'garage' | 'hall' | 'geyserPlant' | 'bath' | 'rescuePost'
   | 'path' | 'garden' | 'bench' | 'lamp' | 'banner' | 'statue' | 'fountain' | 'playground';
 
 export interface BDef {
@@ -116,6 +116,8 @@ const list: BDef[] = [
     cost: { planks: 18, bricks: 12, fiber: 6 }, time: 34, radius: 3.2, height: 4, decor: 12 },
   { id: 'garage', name: 'Garagem', cat: 'basicas', tech: 'offroad', unique: true, maxLevel: 1, desc: 'Aqui se monta o jipe anfíbio. Escolha um destino, a equipe e quantos dias; eles voltam com histórias, achados e, às vezes, arranhões.',
     cost: { plates: 12, bricks: 10, parts: 6 }, time: 34, radius: 3, height: 3.4, use: 3 },
+  { id: 'rescuePost', name: 'Posto de resgate', cat: 'basicas', tech: 'rescue', unique: true, maxLevel: 3, desc: 'Sirene, macas e uma equipe que corre quando todos param. Atende incêndios, alagamentos, feridos graves e gente perdida na tempestade.',
+    cost: { planks: 14, bricks: 8, parts: 4 }, time: 28, radius: 2.8, height: 6.2, use: 1, rest: 0.8, hint: 'Cada nível abre mais vagas na equipe. Treinar deixa todo mundo mais rápido.' },
   { id: 'bath', name: 'Casa de banho', cat: 'basicas', tech: 'hotsprings', maxLevel: 2, desc: 'Deque de madeira, toalhas e silêncio, na beira de uma fonte termal. Descansa quem está cansado e cura machucados três vezes mais rápido.',
     cost: { planks: 14, bricks: 8, pipes: 4 }, time: 28, radius: 2.3, height: 3, rest: 2.2, decor: 12 },
   { id: 'museum', name: 'Museu', cat: 'basicas', unique: true, maxLevel: 1, desc: 'Expõe o que a equipe acha em ruínas, ilhas, vulcões e na órbita. Cada coleção completa ensina algo à colônia para sempre.',
@@ -290,7 +292,7 @@ const list: BDef[] = [
     cost: { wood: 8, stone: 4 }, time: 8, radius: 1, height: 6, maxLevel: 1 },
   { id: 'droneHub', name: 'Estação de drones', cat: 'logistica', tech: 'drones', desc: 'Três drones assumem os transportes da colônia.',
     cost: { plates: 12, electronics: 10, battery: 6, polymer: 4, solarcell: 4 }, time: 40, radius: 3, height: 3.4, use: 10, drones: 3 },
-  { id: 'shieldTower', name: 'Torre de proteção', cat: 'logistica', tech: 'shielding', desc: 'Campo defletor: desvia poeira, raios e pequenos meteoritos em seu raio.',
+  { id: 'shieldTower', name: 'Torre de proteção', cat: 'logistica', tech: 'shielding', desc: 'Cúpula que desvia poeira, raios e pequenos meteoritos. Torres próximas se unem em uma só cúpula, maior e mais forte a cada torre.',
     cost: { plates: 10, electronics: 5, parts: 4 }, time: 26, radius: 1.8, height: 6.4, use: 6, shield: 28 },
 
   { id: 'harbor', name: 'Porto', cat: 'logistica', tech: 'sailing', desc: 'Um barco por nível, com função escolhida por você: pescar, visitar ilhas ou limpar a água.',
@@ -328,6 +330,8 @@ const list: BDef[] = [
     cost: { planks: 10, parts: 3, sand: 6 }, time: 16, radius: 2.3, height: 2.6, decor: 8, maxLevel: 1, hint: 'As crianças vêm brincar aqui.' },
   { id: 'moonLamp', name: 'Lanterna lunar', cat: 'decoracao', tech: 'lunar', desc: 'Um cristal de selenita num pedestal. Bebe luz de dia e brilha a noite inteira, sem gastar energia.',
     cost: { selenite: 2, stone: 4 }, time: 8, radius: 0.8, height: 2.4, decor: 7, maxLevel: 1 },
+  { id: 'skyStone', name: 'Pedra do céu', cat: 'decoracao', tech: 'asteroids', desc: 'Um pedaço de asteroide num pedestal, com veios de irídio. Todo mundo passa a mão nele quando está pensando.',
+    cost: { iridium: 2, stone: 8, bricks: 4 }, time: 14, radius: 1.5, height: 2.4, decor: 13, maxLevel: 1 },
   { id: 'starGarden', name: 'Jardim das estrelas', cat: 'decoracao', tech: 'astronomy', desc: 'Flores regadas com poeira de cometa. Acendem quando escurece, e ninguém sabe explicar por quê.',
     cost: { stardust: 2, seeds: 6, stone: 6 }, time: 14, radius: 1.8, height: 1.4, decor: 12, maxLevel: 1 },
   { id: 'pergola', name: 'Pérgola da Jacira', cat: 'decoracao', gift: 'eden', desc: 'Projeto de EDEN-01: madeira, trepadeira e sombra. O manual tem uma folha só: "ponha uma mesa embaixo".',

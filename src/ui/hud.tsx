@@ -1,3 +1,6 @@
+import { PART_IDS } from '../data/giant';
+import { pendingInsc } from '../sim/systems/lang';
+import { whyNoFetch, whyNoFit } from '../sim/systems/giant';
 import { useEffect, useState } from 'preact/hooks';
 import { game, type Panel } from '../game/game';
 import { RES_IDS, RESOURCES, type ResId } from '../data/resources';
@@ -16,10 +19,12 @@ import { WHO, clock, envVal, listed, num, seasonFx, span, taskText } from './tex
 import { NEED_NAMES, type Colonist, type NeedKey } from '../sim/state';
 import { FOUNDERS, PEOPLE, POP_MAX, RECRUITS, STAGE } from '../data/people';
 import { DISEASE } from '../data/diseases';
-import { canCall, isAdult, stage } from '../sim/systems/population';
+import { canCall, isAdult, isKid, stage } from '../sim/systems/population';
+import { whyNoPilot } from '../sim/systems/pilot';
 import { STEPS } from '../game/tutorial';
 import { lying, phone, touch, upright } from './screen';
-import { forecastText } from './orbit';
+import { RockPill } from './asteroids';
+import { forecastText, openOrbit } from './orbit';
 import { antenna, isNight, newPart } from '../sim/systems/radio';
 import { legendsOf, near } from '../sim/systems/legends';
 import { cometIn, cometName, cometNow, observatory } from '../sim/systems/heavens';
@@ -30,6 +35,8 @@ import { MOON } from '../data/moon';
 import { DiveCard } from './dive';
 import { FeastPill } from './feast';
 import { CouncilPill, FamilyPill } from './folk';
+import { CallPill } from './rescue';
+import { post } from '../sim/systems/rescue';
 import { JeepCard } from './roam';
 import { EXTINCT } from '../data/fossils';
 import { councilReady } from '../sim/systems/council';
@@ -87,25 +94,27 @@ const ACT: Act[] = [
   { p: 'build', icon: 'build', name: 'Construção', key: 'B' }, { p: 'research', icon: 'lab', name: 'Pesquisa', key: 'P' }, { p: 'tech', icon: 'tree', name: 'Tecnologias', key: 'T' }, { p: 'missions', icon: 'flag', name: 'Missões', key: 'J' }, { p: 'map', icon: 'map', name: 'Mapa', key: 'M' }, { p: 'inventory', icon: 'box', name: 'Inventário', key: 'I' }, { p: 'people', icon: 'users', name: 'População', key: 'N' }, { p: 'health', icon: 'cross', name: 'Saúde', key: 'V' }, { p: 'work', icon: 'sliders', name: 'Trabalho', key: 'O' },
 ];
 /** O resto mora em três gavetas. `shape` não é painel: abre o modo de obras de terra. */
-type Item = Omit<Act, 'p'> & { p: Panel | 'shape' };
+type Item = Omit<Act, 'p'> & { p: Panel | 'shape' | 'walk' };
 const DRAWERS: { id: 'vila' | 'mundo' | 'espaco'; icon: string; name: string; list: Item[] }[] = [
-  { id: 'vila', icon: 'heart', name: 'Vila', list: [{ p: 'council', icon: 'council', name: 'Conselho' }, { p: 'family', icon: 'cake', name: 'Álbum' }, { p: 'wear', icon: 'shirt', name: 'Ateliê' }, { p: 'feast', icon: 'music', name: 'Festas' }, { p: 'radio', icon: 'radio', name: 'Rádio', key: '6' }, { p: 'museum', icon: 'museum', name: 'Museu', key: 'Y' }, { p: 'past', icon: 'past', name: 'Evolução', key: 'K' }, { p: 'log', icon: 'log', name: 'Diário', key: 'L' }] },
-  { id: 'mundo', icon: 'globe', name: 'Mundo', list: [{ p: 'jeep', icon: 'jeep', name: 'Jipe', key: ',' }, { p: 'shape', icon: 'shovel', name: 'Terreno' }, { p: 'guide', icon: 'guide', name: 'Guia', key: '.' }, { p: 'fossil', icon: 'egg', name: 'Viveiro' }, { p: 'legends', icon: 'legend', name: 'Lendas', key: '5' }, { p: 'dive', icon: 'sub', name: 'Submarino' }] },
+  { id: 'vila', icon: 'heart', name: 'Vila', list: [{ p: 'walk', icon: 'walk', name: 'Andar' }, { p: 'council', icon: 'council', name: 'Conselho' }, { p: 'tree', icon: 'tree', name: 'Gerações' }, { p: 'rescue', icon: 'rescuePost', name: 'Resgate' }, { p: 'family', icon: 'cake', name: 'Álbum' }, { p: 'wear', icon: 'shirt', name: 'Ateliê' }, { p: 'feast', icon: 'music', name: 'Festas' }, { p: 'radio', icon: 'radio', name: 'Rádio', key: '6' }, { p: 'museum', icon: 'museum', name: 'Museu', key: 'Y' }, { p: 'past', icon: 'past', name: 'Evolução', key: 'K' }, { p: 'log', icon: 'log', name: 'Diário', key: 'L' }] },
+  { id: 'mundo', icon: 'globe', name: 'Mundo', list: [{ p: 'jeep', icon: 'jeep', name: 'Jipe', key: ',' }, { p: 'shape', icon: 'shovel', name: 'Terreno' }, { p: 'guide', icon: 'guide', name: 'Guia', key: '.' }, { p: 'fossil', icon: 'egg', name: 'Viveiro' }, { p: 'lang', icon: 'glyph', name: 'Escrita' }, { p: 'giant', icon: 'giant', name: 'Gigante' }, { p: 'legends', icon: 'legend', name: 'Lendas', key: '5' }, { p: 'dive', icon: 'sub', name: 'Submarino' }] },
   { id: 'espaco', icon: 'rocket', name: 'Espaço', list: [{ p: 'orbit', icon: 'rocket', name: 'Órbita', key: 'U' }, { p: 'sky', icon: 'telescope', name: 'Céu', key: '8' }, { p: 'moon', icon: 'moonhab', name: 'Lua', key: '0' }, { p: 'trade', icon: 'dish', name: 'Colônias', key: '9' }] },
 ];
 /** Um botão só aparece quando o assunto passa a existir para a colônia. */
 const shown = (p: Item['p']): boolean => {
   const S = game.sim, has = (t: string) => S.s.buildings.some((b) => b.type === t); return p === 'orbit' ? S.tech('rocketry') || S.s.orbit.launches > 0 : p === 'museum' ? S.s.relics.length > 0 || has('museum') : p === 'legends' ? S.s.legends.length > 0 || legendsOf(S).some((d) => near(S, d) > 0.7) : p === 'radio' ? !!antenna(S) : p === 'sky' ? !!observatory(S) : p === 'trade' ? !!relay(S) || contactsOf(S).some((d) => knows(S, d.id)) : p === 'moon' ? S.s.moon.landed || !!S.s.moon.ship || S.tech('lunar') : p === 'dive' ? !!S.s.sub : p === 'feast' ? S.s.feast.n > 0 || !!S.s.feast.on || feastIn(S) !== null
-    : p === 'council' ? councilReady(S) || S.s.council.n > 0 || !!S.s.council.open : p === 'wear' ? S.unlocked('atelier') || has('atelier') : p === 'jeep' ? !!S.s.jeep || S.unlocked('garage') : p === 'shape' ? S.tech('earthworks') : p === 'fossil' ? S.unlocked('viveiro') || S.s.fossils.sites.some((q) => q.known) || Object.keys(S.s.fossils.bones).length > 0 : true;
+    : p === 'council' ? councilReady(S) || S.s.council.n > 0 || !!S.s.council.open : p === 'lang' ? S.s.lang.copied.length > 0 || S.s.lang.stones.some((q) => q.known) : p === 'giant' ? S.s.giant.known : p === 'rescue' ? S.tech('rescue') || has('rescuePost') || S.s.rescue.calls.length > 0 : p === 'wear' ? S.unlocked('atelier') || has('atelier') : p === 'jeep' ? !!S.s.jeep || S.unlocked('garage') : p === 'shape' ? S.tech('earthworks') : p === 'fossil' ? S.unlocked('viveiro') || S.s.fossils.sites.some((q) => q.known) || Object.keys(S.s.fossils.bones).length > 0 : true;
 };
 /** Ponto de aviso: há algo novo ou esperando uma resposta. */
 const dot = (p: Item['p']): boolean => {
   const S = game.sim; switch (p) {
     case 'orbit': return S.s.orbit.rocket?.phase === 'ready'; case 'museum': return S.s.relics.length > game.seenRelics; case 'radio': return isNight(S) && newPart(S); case 'trade': return contactsOf(S).some((d) => S.s.trade.who[d.id]?.ask); case 'sky': return !!cometNow(S)?.aim; case 'dive': return S.s.sub?.ph === 'dock' && S.s.sub.air >= 70 && Object.keys(S.s.deep).length === 0; case 'feast': return feastIn(S) === 0;
+    case 'lang': return pendingInsc(S).length > game.seenInsc; case 'giant': return S.s.giant.ph === 'parts' && PART_IDS.some((id) => !whyNoFetch(S, id) || !whyNoFit(S, id));
+    case 'rescue': return S.s.rescue.calls.length > 0 || (!!post(S) && !S.s.rescue.team.length);
     case 'council': return !!S.s.council.open; case 'family': return S.s.colonists.some((c) => isBday(S, c) && c.gift !== S.day); case 'jeep': return game.jeepNews || S.s.jeep?.ph === 'ask'; case 'fossil': return S.s.fossils.pups.some((q) => q.t >= 1) || (!S.s.fossils.egg && EXTINCT.some((d) => !whyNoEgg(S, d.id))); case 'moon': return S.s.moon.city.kits > 0; default: return false;
   }
 };
-const open = (p: Item['p']) => { if (p === 'shape') { game.drawer = null; if (game.mode?.k === 'shape') game.cancelMode(); else game.startShape(); } else game.toggle(p); };
+const open = (p: Item['p']) => { if (p === 'walk') { const S = game.sim, t = game.world.rig.target, k = [...game.colonists][0], d = (c: { pos: { x: number; y: number; z: number } }) => c.pos.x * t.x + c.pos.y * t.y + c.pos.z * t.z, c = S.s.colonists.find((x) => x.id === k) ?? [...S.s.colonists].filter((x) => !whyNoPilot(x) && !isKid(x)).sort((a, b) => d(b) - d(a))[0]; if (c) game.startWalk(c.id); else game.note('Ninguém pode andar agora'); } else if (p === 'shape') { game.drawer = null; if (game.mode?.k === 'shape') game.cancelMode(); else game.startShape(); } else game.toggle(p); };
 export function Actions() {
   const S = game.sim, r = S.s.research, glow = STEPS[S.s.tutorial]?.glow, ill = S.s.colonists.some((c) => c.sick || c.hurt), avail = !r && availableTechs(S).some((t) => S.has(TECHS[t].cost)), dr = DRAWERS.map((d) => ({ ...d, list: d.list.filter((i) => shown(i.p)) })).filter((d) => d.list.length), cur = dr.find((d) => d.id === game.drawer);
   useEffect(() => { if (!game.drawer) return; const f = (e: PointerEvent) => { if (!(e.target as Element).closest?.('.drawer, .grp')) { game.drawer = null; game.ui(); } }; addEventListener('pointerdown', f, true); return () => removeEventListener('pointerdown', f, true); }, [game.drawer]);
@@ -113,7 +122,7 @@ export function Actions() {
     {dr.map((d) => <button type="button" key={d.id} class={cx('grp', (game.drawer === d.id || d.list.some((i) => i.p === game.panel)) && 'on')} aria-expanded={game.drawer === d.id} aria-haspopup="menu" onClick={() => { game.drawer = game.drawer === d.id ? null : d.id; game.chime('tick'); game.ui(); }} data-tip={d.list.map((i) => i.name).join(', ')}><Ic n={d.icon} s={23} /><span>{d.name}</span>{d.list.some((i) => dot(i.p)) && <u class="dot" />}</button>)}</nav></>;
 }
 export function Events() {
-  const S = game.sim, E = S.s.events.active; const f = E.some((e) => e.warn > 0) ? null : forecastText(), soon = f && f.in < 150 && f.name !== 'Tempo firme'; return <div class="events"><MoonPill /><JeepCard /><DiveCard /><CouncilPill /><FamilyPill /><FeastPill /><CometPill />{game.riding && !game.onMoon && <div class="riding glass"><Ic n="eye" s={18} /><b>{game.show ? 'Acompanhando o lançamento' : game.riding ? game.tailName ?? 'Vista da órbita' : ''}</b><Btn small icon={game.tailName ? 'x' : 'home'} onClick={() => game.land()}>{game.tailName ? 'Soltar' : 'Voltar'}</Btn></div>}{soon && <button type="button" class="riding glass soon" onClick={() => game.toggle('orbit')}><Ic n="storm" s={18} /><span><b>{f.name}</b> em cerca de {span(Math.max(10, Math.round(f.in / 10) * 10))}</span></button>}{E.map((e, i) => { const d = eventInfo(e), w = e.warn > 0; return <div key={i} class={cx('event glass', w ? 'warn' : 'now')} data-tip={`${d.desc}\n${d.tip}`}><Ic n={e.id === 'eruption' ? 'volcano' : e.id === 'blizzard' ? 'snow' : 'warn'} s={20} /><span><b>{d.name}</b><small>{w ? `chega em ${span(e.warn)}` : `termina em ${span(e.dur - e.t)}`}</small></span><Bar v={w ? 1 - e.warn / d.warn0 : 1 - e.t / e.dur} h={3} c={w ? '#ffb648' : '#ff6a55'} /><p>{d.tip}</p></div>; })}{S.s.core.on && !S.s.ended && <div class="event glass core"><Ic n="planet" s={20} /><span><b>Sincronizando o planeta</b><small>{num(S.s.core.wave * 100)}%</small></span><Bar v={S.s.core.wave} h={4} c="#6ff0d8" /></div>}</div>;
+  const S = game.sim, E = S.s.events.active; const f = E.some((e) => e.warn > 0) ? null : forecastText(), soon = f && f.in < 150 && f.name !== 'Tempo firme'; return <div class="events"><RockPill open={() => openOrbit('rocks')} /><CallPill /><MoonPill /><JeepCard /><DiveCard /><CouncilPill /><FamilyPill /><FeastPill /><CometPill />{game.riding && !game.onMoon && <div class="riding glass"><Ic n="eye" s={18} /><b>{game.show ? 'Acompanhando o lançamento' : game.riding ? game.tailName ?? 'Vista da órbita' : ''}</b><Btn small icon={game.tailName ? 'x' : 'home'} onClick={() => game.land()}>{game.tailName ? 'Soltar' : 'Voltar'}</Btn></div>}{soon && <button type="button" class="riding glass soon" onClick={() => game.toggle('orbit')}><Ic n="storm" s={18} /><span><b>{f.name}</b> em cerca de {span(Math.max(10, Math.round(f.in / 10) * 10))}</span></button>}{E.map((e, i) => { const d = eventInfo(e), w = e.warn > 0; return <div key={i} class={cx('event glass', w ? 'warn' : 'now')} data-tip={`${d.desc}\n${d.tip}`}><Ic n={e.id === 'eruption' ? 'volcano' : e.id === 'blizzard' ? 'snow' : 'warn'} s={20} /><span><b>{d.name}</b><small>{w ? `chega em ${span(e.warn)}` : `termina em ${span(e.dur - e.t)}`}</small></span><Bar v={w ? 1 - e.warn / d.warn0 : 1 - e.t / e.dur} h={3} c={w ? '#ffb648' : '#ff6a55'} /><p>{d.tip}</p></div>; })}{S.s.core.on && !S.s.ended && <div class="event glass core"><Ic n="planet" s={20} /><span><b>Sincronizando o planeta</b><small>{num(S.s.core.wave * 100)}%</small></span><Bar v={S.s.core.wave} h={4} c="#6ff0d8" /></div>}</div>;
 }
 /** Na lua: quem está lá, o ar que resta e o caminho de volta. */
 function MoonPill() {
@@ -127,7 +136,7 @@ function CometPill() {
 }
 export function Toasts() { return <div class="toasts" role="status">{game.toasts.map((t) => <button type="button" key={t.id} class={cx('toast glass', t.kind)} onClick={() => { if (t.dir) game.focus(t.dir, 50); game.toasts = game.toasts.filter((x) => x !== t); game.ui(); }}><Ic n={t.icon ? t.icon : t.kind === 'good' ? 'check' : t.kind === 'find' ? 'star' : t.kind === 'info' ? 'help' : 'warn'} s={16} />{t.text}{t.n > 1 && <em>×{t.n}</em>}</button>)}</div>; }
 export function Dialogue() {
-  const l = game.dialogue[0]; if (!l || (game.sim.s.scene)) return null; return <div class={cx('dlg glass', l.who)} onClick={() => game.nextLine()} role="button" tabIndex={0} aria-label="Avançar diálogo"><Portrait who={l.who} s={66} helmet={!game.sim.helmetsOff} /><div><b>{WHO[l.who]}</b><p>{l.text}</p></div><footer>{game.dialogue.length > 1 && <button type="button" onClick={(e) => { e.stopPropagation(); game.skipDialogue(); }}>Pular</button>}<Ic n="chev" s={18} /></footer></div>;
+  const l = game.dialogue[0]; if (!l || (game.sim.s.scene)) return null; return <div class={cx('dlg glass', l.who)} onClick={() => game.nextLine()} role="button" tabIndex={0} aria-label="Avançar diálogo"><Portrait who={l.who} s={66} helmet={!game.sim.helmetsOff} /><div><b>{l.past ? 'Diário de ' : ''}{WHO[l.who]}</b><p>{l.text}</p></div><footer>{game.dialogue.length > 1 && <button type="button" onClick={(e) => { e.stopPropagation(); game.skipDialogue(); }}>Pular</button>}<Ic n="chev" s={18} /></footer></div>;
 }
 export function BannerV() { const b = game.banner; if (!b) return null; return <div class={cx('banner', b.kind)} key={b.title + b.sub}><small>{b.title}</small><h2>{b.sub}</h2>{b.bag && <div class="rew">Suprimentos recebidos <Cost bag={b.bag} s={20} /></div>}</div>; }
 export function Diag() { const p = game.perf, w = game.world, s = game.sim.s; return <pre class="diag glass">{`${num(p.fps)} fps   quadro ${num(w.frameMs, 1)} ms\nsimulação ${num(p.sim, 2)} ms   desenho ${num(p.render, 2)} ms\nchamadas ${p.calls}   triângulos ${num(p.tris / 1000)} mil\nresolução ${num(w.scaleK * 100)}%   câmera ${num(w.rig.dist)} m (máx ${num(w.rig.max)})\nconstruções ${s.buildings.length}   ligações ${s.links.length}   drones ${s.drones.length}\nredes ${game.sim.nets.length}   plantio ${s.plants.length}   tempo ${span(s.time)}`}</pre>; }

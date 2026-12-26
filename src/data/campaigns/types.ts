@@ -3,7 +3,7 @@ import type { BId, EnvKey } from '../buildings';
 
 export type CampaignId = 'eden' | 'nexus' | 'helios' | 'boreas';
 export type Who = 'alex' | 'maya' | 'lia' | 'teo' | 'iris' | 'log' | 'jacira' | 'baltazar' | 'sefa' | 'runa';
-export interface Line { who: Who; text: string }
+export interface Line { who: Who; text: string; /** Escrito antes de partir: lido do diário de quem não está mais aqui. */ past?: true }
 
 export type NodeType =
   | 'tree' | 'bush' | 'rock' | 'sand' | 'soil' | 'iron' | 'copper' | 'aluminum' | 'silicon' | 'coal' | 'crystal' | 'scrap' | 'puddle' | 'ice';
@@ -96,7 +96,7 @@ export interface Mission {
   tip?: string;
 }
 
-export type EventId = 'sandstorm' | 'heatwave' | 'lightning' | 'acid' | 'meteors' | 'flare' | 'leak' | 'blackout' | 'blizzard' | 'eruption';
+export type EventId = 'sandstorm' | 'heatwave' | 'lightning' | 'acid' | 'meteors' | 'flare' | 'leak' | 'blackout' | 'blizzard' | 'eruption' | 'flood';
 
 export interface CampaignDef {
   id: CampaignId; name: string; difficulty: 'Fácil' | 'Normal' | 'Difícil';

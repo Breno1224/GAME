@@ -1,3 +1,4 @@
+import { PART, type PartId } from '../data/giant';
 import type { Who } from '../data/campaigns/types';
 import type { Sim } from '../sim/sim';
 import type { Building, BStatus, Colonist, Task } from '../sim/state';
@@ -31,6 +32,7 @@ export const span = (s: number) => { s = Math.max(0, Math.round(s)); return s >=
 export const bagText = (b?: Bag) => (Object.entries(b ?? {}) as [ResId, number][]).filter(([, n]) => n > 0).map(([r, n]) => `${num(n)} ${RESOURCES[r].name.toLowerCase()}`).join(', ');
 
 export const STATUS: Record<BStatus, { t: string; c: 'ok' | 'idle' | 'warn' | 'bad' | 'build'; icon: string; help: string }> = {
+  fire: { t: 'Em chamas', c: 'bad', icon: 'fire', help: 'Tudo parou lá dentro. Cada pessoa com água apaga um pouco; a equipe de resgate apaga muito mais.' }, wet: { t: 'Alagada', c: 'warn', icon: 'drop', help: 'Alguém precisa bombear a água. Terreno mais alto não alaga.' },
   site: { t: 'Em construção', c: 'build', icon: 'wrench', help: 'Aguardando materiais e trabalho.' }, ok: { t: 'Funcionando', c: 'ok', icon: 'check', help: '' }, idle: { t: 'Em espera', c: 'idle', icon: 'pause', help: '' },
   paused: { t: 'Pausada', c: 'idle', icon: 'pause', help: 'Você pausou esta máquina.' }, noPower: { t: 'Sem energia', c: 'bad', icon: 'bolt', help: 'A rede não tem energia. Construa ou abasteça geradores, ou aproxime com um poste.' },
   noInput: { t: 'Faltam insumos', c: 'warn', icon: 'box', help: 'Esperando matéria-prima.' }, full: { t: 'Saída cheia', c: 'warn', icon: 'box', help: 'Ninguém retirou a produção. Ligue uma esteira ou amplie o armazém.' },
@@ -55,8 +57,11 @@ export function describe(sim: Sim, t: Task, c?: Colonist): string {
     case 'party': return t.phase ? { dance: 'Dançando na festa', stories: 'Ouvindo histórias na fogueira', sparks: 'Vendo os fogos' }[sim.s.feast.on?.show ?? 'dance'] : 'Indo para a festa'; case 'dive': return 'Embarcando no submarino'; case 'enter': return 'Indo entrar na ruína';
     case 'chat': return `Conversando com ${person(sim, t.who)?.name ?? 'alguém'}${t.phase && t.topic ? ` sobre ${LIKE[t.topic as LikeId].name}` : ''}`;
     case 'lesson': { const o = person(sim, t.who)?.name ?? 'alguém', k = SKILL_NAMES[t.topic as keyof typeof SKILL_NAMES].toLowerCase(); return t.how === 'inspect' ? `Aula de ${k} com ${o}` : `Ensinando ${k} a ${o}`; }
-    case 'attend': return { wed: 'No casamento', bday: 'Na festa de aniversário', council: 'Na assembleia' }[sim.s.family.on?.k ?? 'bday']; case 'sew': return 'Costurando no ateliê'; case 'dress': return 'Indo buscar a roupa nova';
+    case 'attend': return { wed: 'No casamento', bday: 'Na festa de aniversário', council: 'Na assembleia', bye: 'Em uma despedida' }[sim.s.family.on?.k ?? 'bday']; case 'sew': return 'Costurando no ateliê'; case 'dress': return 'Indo buscar a roupa nova';
     case 'excavate': return t.phase ? 'Escavando fósseis' : 'Indo ao sítio de fósseis'; case 'fossil': return 'Estudando fósseis no viveiro'; case 'shape': { const o = sim.s.shapes.find((x) => x.id === t.node); return `Obra de terra: ${o ? SHAPES[o.k].name.toLowerCase() : 'terreno'}`; }
+    case 'meet': return 'Conversando'; case 'follow': return 'Passeando com você';
+    case 'copy': return 'Copiando uma pedra escrita'; case 'decode': return 'Comparando sinais antigos'; case 'unearth': return `Trazendo ${PART[t.poi as PartId].the} do gigante`; case 'mend': return `Instalando ${PART[t.poi as PartId].the} do gigante`;
+    case 'aid': return `Socorrendo ${person(sim, t.who)?.name ?? 'alguém'}`; case 'douse': return `Apagando o fogo: ${BUILDINGS[sim.b(t.b)?.type ?? 'depot'].name}`; case 'pump': return `Bombeando água: ${BUILDINGS[sim.b(t.b)?.type ?? 'depot'].name}`; case 'seek': return `Procurando ${person(sim, t.who)?.name ?? 'alguém'}`; case 'drill': return 'Treinando resgate'; case 'story': return t.phase ? 'Contando uma história' : 'Reunindo as crianças'; case 'listen': return `Ouvindo uma história de ${person(sim, t.who)?.name ?? 'alguém'}`;
     case 'trip': return 'Embarcando no jipe'; case 'soak': return t.phase ? 'De molho na água quente' : 'Indo às termas';
     case 'fly': return 'Embarcando no balão'; case 'greet': return `Indo ao encontro de ${LEGEND[t.poi as LegendId]?.name ?? 'um animal lendário'}`; case 'charge': return 'Recarregando a bateria';
   }
@@ -66,7 +71,7 @@ export const envFx = (fx?: EnvFx, k = 1) => (Object.entries(fx ?? {}) as [keyof 
 /** Resumo do que uma construção faz, para o menu e o painel. */
 export function effects(type: Building['type']): string[] {
   const d = BUILDINGS[type], o: string[] = [];
-  if (d.gen) o.push(`Gera ${d.gen} kW`); if (d.storeKJ) o.push(`Guarda ${num(d.storeKJ)} kJ`); if (d.cap) o.push(`+${d.cap} de armazém`); if (d.capFluid) o.push(`+${d.capFluid} de líquidos`); if (d.shield) o.push(`Protege ${d.shield} m`); if (d.drones) o.push(`${d.drones} drones`); if (d.cooling) o.push(`${d.warm ? 'Aquece quem está a' : 'Refresca'} ${d.cooling} m`); if (d.heal) o.push(`Recupera solo em ${d.heal} m`); if (d.beds) o.push(`${d.beds} camas`); if (d.research) o.push('Pesquisa');
+  if (d.gen) o.push(`Gera ${d.gen} kW`); if (d.storeKJ) o.push(`Guarda ${num(d.storeKJ)} kJ`); if (d.cap) o.push(`+${d.cap} de armazém`); if (d.capFluid) o.push(`+${d.capFluid} de líquidos`); if (d.shield) o.push(`Cúpula de ${d.shield} m, que se une às vizinhas`); if (d.drones) o.push(`${d.drones} drones`); if (d.cooling) o.push(`${d.warm ? 'Aquece quem está a' : 'Refresca'} ${d.cooling} m`); if (d.heal) o.push(`Recupera solo em ${d.heal} m`); if (d.beds) o.push(`${d.beds} camas`); if (d.research) o.push('Pesquisa');
   if (d.warm) o.push(`${game.sim?.ice ? 'Derrete' : 'Aquece'} ${d.warm} m`); if (d.boats) o.push(`${d.boats} ${d.boats > 1 ? 'barcos' : 'barco'}, mais um por nível`); if (type === 'robotBay') o.push(`${ROBOT.cap} robôs, mais ${ROBOT.capLevel} por nível`); if (d.decor && type !== 'path') o.push(`+${num(d.decor)} de aconchego`); if (type === 'launchPad') o.push('Lança satélites', 'Nível 2: estação espacial'); if (type === 'museum') o.push('Coleções completas dão bônus'); if (type === 'seismo') o.push(`Vigia ${VOLCANO.station} m`);
   if (d.pollen) o.push(`Poliniza ${d.pollen} m`); if (type === 'balloonPad') o.push(`${BALLOON.seats} lugares, mais um por nível`); if (type === 'cableStation') o.push(`Cabos de até ${CABLE.max} m`); if (d.offshore) o.push('Cabe no mar raso');
   const e = d.recipes?.find((r) => r.env)?.env; for (const x of envFx(e)) o.push(x.text); return o;

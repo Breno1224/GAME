@@ -1,3 +1,4 @@
+import { GiantP, StoneP } from './ancient';
 import { game, type Thing } from '../game/game';
 import { BUILDINGS } from '../data/buildings';
 import { RESOURCES, type Bag, type ResId } from '../data/resources';
@@ -37,7 +38,7 @@ export function ThingP({ t }: { t: Thing }) {
   const S = game.sim;
   if (t.k === 'robot') { const r = S.s.robots.find((x) => x.id === t.id); return r ? <RobotP r={r} /> : null; }
   if (t.k === 'boat') { const b = S.s.boats.find((x) => x.id === t.id); return b ? <BoatP b={b} /> : null; }
-  if (t.k === 'sat' || t.k === 'junk' || t.k === 'station') return <SkyP t={t} />;
+  if (t.k === 'sat' || t.k === 'junk' || t.k === 'station' || t.k === 'rock' || t.k === 'claw') return <SkyP t={t} />;
   if (t.k === 'legend') return <LegendP id={t.id} />;
   if (t.k === 'balloon') { const b = S.s.balloons.find((x) => x.id === t.id); return b ? <BalloonP b={b} /> : null; }
   if (t.k === 'cable') { const l = S.s.lines.find((x) => x.id === t.id); return l ? <CableP l={l} /> : null; }
@@ -48,7 +49,7 @@ export function ThingP({ t }: { t: Thing }) {
   if (t.k === 'vault') return <VaultP id={t.id} />;
   if (t.k === 'spring') return <SpringP id={t.id} />;
   if (t.k === 'dig') return <DigP id={t.id} />;
-  if (t.k === 'jeep') return <JeepP />;
+  if (t.k === 'jeep') return <JeepP />; if (t.k === 'stone') return <StoneP id={t.id} />; if (t.k === 'giant') return <GiantP id={t.id} />;
   if (t.k === 'comet') return <><Head pic={<Pic n="comet" c="#c9e6ff" />} title={cometName(S)} sub="Gelo e poeira mais velhos que o planeta" /><CometInfo /></>;
   return t.k === 'fall' ? <FallP i={t.id} /> : t.k === 'isle' ? <IsleP i={t.id} /> : <VolcanoP i={t.id} />;
 }

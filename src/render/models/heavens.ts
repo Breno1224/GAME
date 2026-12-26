@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Model, Part } from './buildings';
+import { rockKit } from './asteroids';
 import { Kit, PAL as P } from './kit';
 
 /** Observatório, antena de longo alcance, enfeites do céu e presentes das outras colônias; e tudo o que fica na lua. */
@@ -44,6 +45,11 @@ export const MAKE5 = {
     k.pipe([[0, 1.5, 0], [0.05, 2.0, 0], [0.32, 2.28, 0], [0.58, 2.12, 0]], 0.045, { c: '#4d5670', metal: 0.5 }); k.torus(0.3, 0.04, { x: 0.02, y: 1.98, rx: 0, arc: PI * 1.25, rz: PI * 0.62, c: '#d9c98f', metal: 0.7, seg: 24 });
     const l = K(); l.cyl(0.014, 0.014, 0.16, 4, { y: -0.16, c: '#d9c98f' }); l.at(0, -0.44, 0, 0, () => { l.cone(0.17, 0.26, 6, { y: 0.02, c: '#eaf5ff', glow: 0.98, night: true, rough: 0.1 }); l.cyl(0.17, 0.02, 0.26, 6, { y: -0.24, c: SEL, glow: 0.98, night: true, rough: 0.1 }); l.torus(0.19, 0.018, { y: 0.02, c: '#d9c98f', metal: 0.8, seg: 18 }); });
     return M(k, [{ kit: l, at: [0.58, 2.12, 0], anim: 'rock', speed: 1.1, amp: 0.09, always: true }], [0.5, 1.8, 0]);
+  },
+  skyStone: () => {
+    const k = K(); k.cyl(1.4, 1.5, 0.55, 8, { y: -0.35, c: '#7d7682', rough: 0.95 }); k.cyl(1.12, 1.2, 0.2, 8, { y: 0.2, c: '#a59daa', rough: 0.85 }); k.cyl(0.42, 0.58, 0.75, 8, { y: 0.38, c: '#8d8593', rough: 0.8 }); k.torus(0.5, 0.05, { y: 1.12, c: '#d9c98f', metal: 0.8, seg: 24 });
+    k.at(0, 1.78, 0, 0.6, () => rockKit('noble', 4102, k, 8), 0.72);
+    k.box(0.62, 0.26, 0.05, { y: 0.66, z: 0.53, c: '#d9c98f', metal: 0.7 }); return M(k, [], [0, 1.8, 0]);
   },
   starGarden: () => {
     const k = K(); k.cyl(1.8, 1.9, 0.6, 14, { y: -0.36, c: '#6f6a80', rough: 0.95 }); k.ring(14, 1.74, () => k.box(0.72, 0.26, 0.24, { y: 0.05, c: '#a7a1b8', rough: 0.85 })); k.cyl(1.62, 1.62, 0.06, 20, { y: 0.24, c: '#33304a', rough: 1 });
