@@ -41,7 +41,7 @@ export type BId =
   | 'windBig' | 'waterWheel' | 'hydro' | 'hive' | 'balloonPad' | 'cableStation' | 'antenna'
   | 'harbor' | 'robotBay' | 'seismo' | 'brazier' | 'heatTower' | 'sunMirror'
   | 'observatory' | 'relay' | 'moonLamp' | 'starGarden' | 'skyStone' | 'pergola' | 'teapot' | 'chime' | 'sauna'
-  | 'atelier' | 'viveiro' | 'garage' | 'hall' | 'geyserPlant' | 'bath' | 'rescuePost' | 'cityhall' | 'mangrove' | 'canoeDock'
+  | 'atelier' | 'viveiro' | 'garage' | 'hall' | 'geyserPlant' | 'bath' | 'rescuePost' | 'cityhall' | 'command' | 'mangrove' | 'canoeDock'
   | 'path' | 'garden' | 'bench' | 'lamp' | 'banner' | 'statue' | 'fountain' | 'playground';
 
 export interface BDef {
@@ -116,6 +116,8 @@ const list: BDef[] = [
     cost: { planks: 18, bricks: 12, fiber: 6 }, time: 34, radius: 3.2, height: 4, decor: 12 },
   { id: 'cityhall', name: 'Prefeitura', cat: 'basicas', unique: true, maxLevel: 1, desc: 'Relógio na torre, urna na entrada e uma faixa esperando dono. A vila elege quem lidera, e cada pessoa muda o jeito de viver.',
     cost: { planks: 20, bricks: 18, glass: 6, parts: 4 }, time: 40, radius: 3.3, height: 7.6, use: 1, decor: 14, hint: 'Com três pessoas adultas, a campanha começa assim que as portas abrem.' },
+  { id: 'command', name: 'Central de comando', cat: 'basicas', tech: 'command', unique: true, maxLevel: 1, desc: 'Seis telas que filmam a vila de verdade. Escolha quem ou o que acompanhar e mande ajuda sem sair da cadeira. Tempestades são avisadas 60% mais cedo, e oficinas e coletas rendem 6% mais.',
+    cost: { plates: 14, glass: 10, electronics: 10, planks: 8 }, time: 40, radius: 3.2, height: 6.4, use: 6 },
   { id: 'garage', name: 'Garagem', cat: 'basicas', tech: 'offroad', unique: true, maxLevel: 1, desc: 'Aqui se monta o jipe anfíbio. Escolha um destino, a equipe e quantos dias; eles voltam com histórias, achados e, às vezes, arranhões.',
     cost: { plates: 12, bricks: 10, parts: 6 }, time: 34, radius: 3, height: 3.4, use: 3 },
   { id: 'rescuePost', name: 'Posto de resgate', cat: 'basicas', tech: 'rescue', unique: true, maxLevel: 3, desc: 'Sirene, macas e uma equipe que corre quando todos param. Atende incêndios, alagamentos, feridos graves e gente perdida na tempestade.',

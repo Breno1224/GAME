@@ -47,7 +47,7 @@ void main() {
     if (src) { m.uniforms.t.value = src.texture; m.uniforms.px.value.set(1 / src.width, 1 / src.height); }
     this.tri.material = m; this.r.setRenderTarget(to); this.r.render(this.scene, this.cam);
   }
-  render(scene: THREE.Scene, cam: THREE.Camera) {
+  render(scene: THREE.Scene, cam: THREE.Camera, to: THREE.WebGLRenderTarget | null = null) {
     const r = this.r, ac = r.autoClear;
     r.setRenderTarget(this.rt); r.clear(); r.render(scene, cam);
     r.autoClear = false;
@@ -57,7 +57,7 @@ void main() {
       for (let i = 4; i > 0; i--) this.draw(this.up, this.mips[i - 1], this.mips[i]);
     } else { r.setRenderTarget(this.mips[0]); r.clear(); }
     this.u.tScene.value = this.rt.texture; this.u.tBloom.value = this.mips[0].texture;
-    this.draw(this.final, null); r.autoClear = ac;
+    this.draw(this.final, to); r.setRenderTarget(null); r.autoClear = ac;
   }
   dispose() { this.rt.dispose(); this.mips.forEach((m) => m.dispose()); }
 }

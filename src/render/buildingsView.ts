@@ -1,3 +1,4 @@
+import { HUES } from '../data/homes';
 import { CROP_KIT, strawKit } from './models/town';
 import * as THREE from 'three';
 import type { Sim } from '../sim/sim';
@@ -23,12 +24,14 @@ import { flagMesh } from './flag';
 
 const geoCache = new Map<string, THREE.BufferGeometry>();
 const geoOf = (key: string, k: Kit) => { let g = geoCache.get(key); if (!g) geoCache.set(key, (g = k.geo())); return g; };
-export const bodyGeo = (id: BId) => geoOf(id, buildingModel(id).body);
-export const partGeo = (id: BId, i: number) => geoOf(`${id}#${i}`, buildingModel(id).parts[i].kit);
+export const bodyGeo = (id: BId, n = 0, face = '') => geoOf(`${id}+${n}${face}`, buildingModel(id, n, face).body);
+/** Fachada pintada pelos moradores. */
+const faceOf = (b: Building) => (b.type === 'home' && b.decor && b.decor.front !== 'sand' ? HUES.find((h) => h.id === b.decor!.front)?.front ?? '' : '');
+export const partGeo = (id: BId, i: number, n = 0) => geoOf(`${id}+${n}#${i}`, buildingModel(id, n).parts[i].kit);
 
 interface View { b: Building; root: THREE.Group; body: THREE.Mesh; parts: { o: THREE.Group; p: Part; t: number }[]; site?: ModelMat; level: number; rings: THREE.Mesh[]; crops?: THREE.InstancedMesh; stage?: string; born: number; run: number; model: Model; green?: THREE.Mesh; flag?: THREE.Mesh; show?: THREE.Mesh[] }
 
-interface View { straw?: THREE.InstancedMesh }
+interface View { straw?: THREE.InstancedMesh; floors: number; face: string }
 const cropKit = () => { const k = new Kit(); for (let i = 0; i < 5; i++) { const a = i * 1.257; k.cone(0.07, 0.62, 4, { x: Math.cos(a) * 0.09, z: Math.sin(a) * 0.09, rx: Math.sin(a) * 0.4, rz: -Math.cos(a) * 0.4, y: 0.28, c: i % 2 ? '#7fb84a' : '#5f9a3a', rough: 0.9 }); } k.ball(0.12, { d: 1, y: 0.56, c: '#f0b63c', rough: 0.6 }); return k; };
 
 /** Aparência no desenho: cada estágio ocupa uma faixa fixa, seja qual for o limite dele nos dados. */
@@ -66,10 +69,10 @@ export class BuildingsView {
     sim.bus.on('linked', ({ l }) => this.addLink(l)); sim.bus.on('unlinked', ({ l }) => { const v = this.links.get(l.id); if (v) { this.group.remove(v.o); this.links.delete(l.id); } });
   }
   private add(b: Building) {
-    const model = buildingModel(b.type), root = new THREE.Group(); stand(root, this.sim.planet, b.dir, b.rot, b.lift ?? 0);
-    const body = new THREE.Mesh(bodyGeo(b.type), this.on); body.castShadow = body.receiveShadow = true; root.add(body);
-    const v: View = { b, root, body, parts: [], level: 0, rings: [], born: 9, run: 0, model };
-    model.parts.forEach((p, i) => { const o = new THREE.Group(), m = new THREE.Mesh(partGeo(b.type, i), this.on); m.castShadow = true; o.position.set(...p.at); o.add(m); root.add(o); v.parts.push({ o, p, t: hash01(b.id, i) * 9 }); });
+    const fl = b.floors ?? 0, model = buildingModel(b.type, fl), root = new THREE.Group(); stand(root, this.sim.planet, b.dir, b.rot, b.lift ?? 0);
+    const body = new THREE.Mesh(bodyGeo(b.type, fl, faceOf(b)), this.on); body.castShadow = body.receiveShadow = true; root.add(body);
+    const v: View = { b, root, body, floors: fl, face: faceOf(b), parts: [], level: 0, rings: [], born: 9, run: 0, model };
+    model.parts.forEach((p, i) => { const o = new THREE.Group(), m = new THREE.Mesh(partGeo(b.type, i, fl), this.on); m.castShadow = true; o.position.set(...p.at); o.add(m); root.add(o); v.parts.push({ o, p, t: hash01(b.id, i) * 9 }); });
     if (b.state === 'site') { v.site = modelMaterial({ site: true }); v.site.u.uH.value = model.body.height; body.material = v.site; for (const p of v.parts) p.o.visible = false; }
     if (b.type === 'banner') { const f = flagMesh(2.4); f.position.set(0.06, 3.78, 0); root.add(f); v.flag = f; f.visible = b.state !== 'site'; }
     if (b.type === 'field') { v.crops = new THREE.InstancedMesh(geoOf('crop', cropKit()), this.on, 60); v.crops.castShadow = true; v.crops.count = 0; root.add(v.crops); }
@@ -83,7 +86,7 @@ export class BuildingsView {
   /** Trepadeiras e horta: nascem na metade do caminho e crescem com a idade. */
   private leaves(v: View) {
     const b = v.b, look = vis(b.look ?? 0), on = this.near && look > 0.34 && ages(b); if (!on) { if (v.green) v.green.visible = false; return; }
-    if (!v.green) { const g = greenery(b.type, v.body.geometry); v.green = new THREE.Mesh(g, growMaterial()); v.green.receiveShadow = true; v.root.add(v.green); }
+    if (!v.green) { const g = greenery(b.type, v.body.geometry, v.floors); v.green = new THREE.Mesh(g, growMaterial()); v.green.receiveShadow = true; v.root.add(v.green); }
     v.green.visible = v.green.geometry.attributes.position.count > 0; const k = Math.round(look * 60); let m = this.grown.get(k); if (!m) { m = growMaterial(); m.u.uAge.value = k / 60; this.grown.set(k, m); } v.green.material = m;
   }
   /** Peças em exposição no pátio do museu: uma a cada parte do acervo encontrada. */
@@ -163,8 +166,13 @@ export class BuildingsView {
         case 'sun': { const inv = v.root.quaternion.clone().invert(), d = U.uSun.value.clone().applyQuaternion(inv); if (d.y > 0.1) { o.rotation.y = Math.atan2(d.x, d.z); (o.children[0] as THREE.Mesh).rotation.x = Math.min(0.95, Math.acos(Math.min(1, d.y))); } break; }
       }
     }
+    if ((b.floors ?? 0) !== v.floors || (b.type === 'home' && faceOf(b) !== v.face)) this.grow(v);
     if (b.level !== v.level) { v.level = b.level; for (const r of v.rings) v.root.remove(r); v.rings = []; for (let i = 1; i < b.level; i++) { const k = new Kit(); k.torus(def.radius * 1.0 + 0.1, 0.07, { y: 0.1 + i * 0.16, seg: 40, c: PAL.amber, glow: 0.85 }); const r = new THREE.Mesh(k.geo(), this.on); v.root.add(r); v.rings.push(r); } }
     if (v.crops) this.crops(v);
+  }
+  /** Um andar a mais: troca a malha e sobe o que fica no telhado. */
+  private grow(v: View) {
+    const b = v.b, n = (v.floors = b.floors ?? 0); v.model = buildingModel(b.type, n); v.body.geometry = bodyGeo(b.type, n, (v.face = faceOf(b))); v.model.parts.forEach((p, i) => { const q = v.parts[i]; q.p = p; q.o.position.set(...p.at); (q.o.children[0] as THREE.Mesh).geometry = partGeo(b.type, i, n); }); v.born = 0; if (v.green) { v.root.remove(v.green); v.green = undefined; }
   }
   private crops(v: View) {
     const b = v.b, st = b.stage ?? 'empty', g = st === 'ready' ? 1 : st === 'growing' ? b.cycle : 0, crop = b.land?.crop ?? 'wheat', straw = (b.land?.straw ?? 0) > this.sim.s.time, key = `${st}${Math.floor(g * 24)}${crop}${straw}`; if (key === v.stage) return; v.stage = key;

@@ -1,3 +1,4 @@
+import { homeCalm } from './homes';
 import { angle, offsetBearing } from '../../core/math';
 import { hash01 } from '../../core/rng';
 import { FIGHT, FIGHTS, FIGHT_OF, type FightDef } from '../../data/mayor';
@@ -20,7 +21,7 @@ export const fightText = (f: FightS): FightDef => FIGHT_OF[f.k];
 /** Quem combina menos se estranha mais; amigos do peito quase nunca. */
 function clash(sim: Sim, a: Colonist, b: Colonist): number {
   const A = a.soul, B = b.soul; if (!A || !B) return -1; const v = bondOf(sim, a.id, b.id); if (a.partner === b.id) return 0.2; if (v > 85) return -1; const has = (c: Colonist, t: string) => traitsOf(c).some((x) => x.id === t);
-  return 0.6 + (A.not === B.like ? 1.3 : 0) + (B.not === A.like ? 1.3 : 0) + ((has(a, 'owl') && has(b, 'early')) || (has(b, 'owl') && has(a, 'early')) ? 1.2 : 0) + ((has(a, 'cheer') && has(b, 'shy')) || (has(b, 'cheer') && has(a, 'shy')) ? 0.6 : 0) - (has(a, 'calm') || has(b, 'calm') ? 0.5 : 0) - v / 90;
+  return 0.6 + (A.not === B.like ? 1.3 : 0) + (B.not === A.like ? 1.3 : 0) + ((has(a, 'owl') && has(b, 'early')) || (has(b, 'owl') && has(a, 'early')) ? 1.2 : 0) + ((has(a, 'cheer') && has(b, 'shy')) || (has(b, 'cheer') && has(a, 'shy')) ? 0.6 : 0) - (has(a, 'calm') || has(b, 'calm') ? 0.5 : 0) - homeCalm(sim, a, b) - v / 90;
 }
 export function startFight(sim: Sim, a?: Colonist, b?: Colonist, k?: string): boolean {
   const P = sim.s.peace, l = sim.s.colonists.filter((c) => grown(c) && c.down <= 0 && !c.crit && !madAt(sim, c.id)); if (!a || !b) { let bs = -1; for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const v = clash(sim, l[i], l[j]) + hash01(P.n * 31 + i, j) * 1.5; if (v > bs && angle(l[i].pos, l[j].pos) * R < 70) { bs = v; a = l[i]; b = l[j]; } } if (!a || !b || bs <= 0) return false; }

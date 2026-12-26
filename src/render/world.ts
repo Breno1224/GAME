@@ -1,3 +1,10 @@
+import { CENTRAL } from '../data/central';
+import type { CamView } from '../sim/systems/central';
+import { CentralView } from './centralView';
+import type { FurnId } from '../data/homes';
+import { FURN_KIT } from './models/homely';
+import { Kit } from './models/kit';
+import { heightOf } from '../sim/systems/floors';
 import * as THREE from 'three';
 import type { Sim } from '../sim/sim';
 import { R } from '../sim/planet/planet';
@@ -163,7 +170,7 @@ export class World {
     pu.uHaze.value.set(U.uDust.value.r * 0.9 * (0.25 + 0.75 * day), U.uDust.value.g * 0.9 * (0.25 + 0.75 * day), U.uDust.value.b * 0.9 * (0.25 + 0.75 * day), storm * 0.46 * (1 - o)); pu.uHeat.value = clamp(sim.eventPower('heatwave') + smoothstep(44, 60, e.temp) * 0.35) * day * (1 - o);
     // Reflexos dos metais: refeitos só quando o céu muda de verdade.
     const key = `${Math.round(air * 8)}|${Math.round(day * 5)}|${Math.round(low * 3)}`;
-    if (key !== this.envKey) {
+    if (key !== this.envKey && !(this.central && this.envKey)) {
       this.envKey = key; const u = this.envMat.uniforms;
       u.a.value.copy(sky.uSkyTop.value).multiplyScalar(0.12 + 0.88 * day); u.b.value.copy(sky.uSkyHor.value).multiplyScalar(0.12 + 0.88 * day); u.c.value.copy(this.hemi.groundColor).multiplyScalar(0.6); u.k.value = day;
       const rt = this.pmrem.fromScene(this.envScene, 0.03); this.scene.environment = rt.texture; this.envRT?.dispose(); this.envRT = rt;
@@ -174,7 +181,13 @@ export class World {
 
   /** `dt` move a câmera; `sdt` move o mundo (0 em pausa). */
   frame(dt: number, sdt = dt) {
-    this.time += sdt; U.uTime.value = this.time % 1000; if (this.room) { this.indoors(sdt); return; } if (this.far) { this.away(dt); return; } const foot = !!this.rig.foot; if (foot) { this.people.update(sdt); this.giant.update(sdt, this.time, this.rig.view, this.fx.pt); } // a pé, a câmera precisa da posição deste quadro
+    this.time += sdt; U.uTime.value = this.time % 1000; if (this.central) { this.filming(dt, sdt); if (this.panelOpen) return; } if (this.room) { this.indoors(sdt); return; } if (this.far) { this.away(dt); return; }
+    this.live(dt, sdt); this.renderer.info.reset();
+    this.post.render(this.scene, this.rig.cam);
+  }
+  /** Atualiza tudo o que aparece no planeta, menos a imagem final. */
+  private live(dt: number, sdt: number) {
+    const foot = !!this.rig.foot; if (foot) { this.people.update(sdt); this.giant.update(sdt, this.time, this.rig.view, this.fx.pt); } // a pé, a câmera precisa da posição deste quadro
     const t = this.rig.target;
     this.balloons.update(sdt, this.time, this.fx.pt); this.legends.update(sdt, this.time, this.rig.view, this.rig.cam.position, this.fx.pt, this.quality.effects);
     this.orbit.update(sdt, this.rig.cam.position, this.rig.space); this.moon.update(sdt, this.rig.cam.position, tmp.setFromMatrixColumn(this.rig.cam.matrixWorld, 2).negate().clone(), this.rig.bodyK, this.fx.pt); this.comet.update(sdt, this.rig.cam); // antes da câmera, que pode estar acompanhando um satélite
@@ -191,14 +204,27 @@ export class World {
     const core = this.sim.s.core; if (core.on) { const b = this.sim.s.buildings.find((x) => x.type === 'planetCore'); if (b) U.uWaveDir.value.set(b.dir.x, b.dir.y, b.dir.z); U.uWave.value = core.wave; } else U.uWave.value = -1;
     this.weather(); this.flash *= Math.exp(-dt * 7); this.post.u.uFlash.value.w = this.flash < 0.01 ? 0 : this.flash;
     this.buildings.overlay.visible = this.rig.space < 0.2; this.sky.shell.visible = this.sky.u.uShell.value > 0.01;
-    this.renderer.info.reset();
-    this.post.render(this.scene, this.rig.cam);
   }
   /** Dentro de um prédio: só a sala é desenhada. Quem conduz a visita preenche `guests` e `inAt`. */
   private rocks: NodeS[] = []; private readonly rockAt = new THREE.Vector3(9, 9, 9);
   room: RoomView | null = null; guests: Guest[] = []; inAt = { x: 0, z: 0 };
   enterRoom(kind: RoomKind, ctx: RoomCtx) { this.leaveRoom(); this.room = new RoomView(kind, ctx, this.modelMat, this.scene.environment); }
   leaveRoom() { this.room?.dispose(); this.room = null; this.guests = []; }
+  /** Telas da Central: ligadas no painel ou nos monitores da sala. */
+  central: CentralView | null = null; private filmT = 0; private camsOf: (() => (CamView | null)[]) | null = null; private panelOpen = false;
+  openCentral(views: () => (CamView | null)[], panel: boolean) { if (!this.central) this.central = new CentralView(this.renderer, CENTRAL.cams); this.camsOf = views; this.panelOpen = panel; if (this.room?.kind === 'central') this.room.monitors(this.central); }
+  livePhoto() { return this.central?.photo(this.renderer) ?? ''; }
+  closeCentral() { this.central?.dispose(); this.central = null; this.camsOf = null; this.panelOpen = false; this.envKey = ''; }
+  /** Um lugar por quadro: a câmera do jogo vai até lá, filma e volta para onde estava. */
+  private filming(dt: number, sdt: number) {
+    const C = this.central!, small = this.quality.effects <= 0.3; this.filmT += sdt; const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight, big = C.rects.find((r) => r.i < 0);
+    C.step(dt, this.camsOf!(), (v, sway, to, post) => {
+      const back = this.rig.hold(), cam = this.rig.cam, asp = cam.aspect, fov = cam.fov, gone = this.filmT; this.filmT = 0; const u = new THREE.Vector3(v.d.x, v.d.y, v.d.z).normalize(), e = new THREE.Vector3(0, 1, 0); if (Math.abs(u.y) > 0.9) e.set(1, 0, 0); e.addScaledVector(u, -e.dot(u)).normalize().applyAxisAngle(u, Math.sin(sway) * 0.55 + (v.dist > 200 ? sway : 0.7));
+      this.rig.lookAt(u, e); this.rig.dist = this.rig.want = v.dist; cam.aspect = 16 / 9; this.rig.fitting = 30; this.live(0.0001, gone); this.rig.fitting = 0; const a = this.post.u, b = post.u; b.uExp.value = a.uExp.value; b.uSat.value = a.uSat.value; b.uTint.value.copy(a.uTint.value); b.uVig.value = 0.1; b.uHaze.value.copy(a.uHaze.value); b.uHeat.value = 0; b.uTime.value = a.uTime.value; b.uFlash.value.copy(a.uFlash.value); post.bloom = !small; post.render(this.scene, cam, to);
+      back(); cam.aspect = asp; cam.fov = fov; cam.updateProjectionMatrix();
+    }, this.panelOpen, big ? Math.round(Math.min(960, big.w * Math.min(1.5, this.renderer.getPixelRatio()))) : 0);
+    if (this.panelOpen) { C.flat(cw, ch); this.renderer.setRenderTarget(null); this.renderer.render(C.scene, C.cam); }
+  }
   /** De onde vem o sol agora. */
   get sunDir() { return U.uSun.value; }
   /** Cena de uma sonda distante, no lugar do planeta. */
@@ -275,7 +301,7 @@ export class World {
     for (const q of this.springs.targets()) { const t = near(q.p, Math.max(q.r, px * 18)); if (t > 0 && t < best) { best = t; out = { spring: q.id }; } }
     for (const q of this.freight.list.values()) { const t = near(q.o.position, Math.max(3, px * 18)); if (t > 0 && t < best) { best = t; out = { ship: q.x.id }; } }
     for (const q of this.vaults.targets()) { const t = near(q.p, Math.max(q.r, px * 18)); if (t > 0 && t < best) { best = t; out = { vault: q.id }; } }
-    for (const w of this.buildings.views.values()) { const b = BUILDINGS[w.b.type]; v.copy(surf(this.sim.planet, w.b.dir, b.height * 0.35)); if (near(v, Math.max(b.radius, b.height * 0.55) + 0.5) < 0) continue; const h = this.ray.intersectObject(w.body, false)[0]; const t = h ? h.distance : near(surf(this.sim.planet, w.b.dir, 0.3), b.radius); if (t > 0 && t < best) { best = t; out = { building: w.b.id }; } }
+    for (const w of this.buildings.views.values()) { const b = BUILDINGS[w.b.type]; const bh = heightOf(w.b); v.copy(surf(this.sim.planet, w.b.dir, bh * 0.4)); if (near(v, Math.max(b.radius, bh * 0.6) + 0.5) < 0) continue; const h = this.ray.intersectObject(w.body, false)[0]; const t = h ? h.distance : near(surf(this.sim.planet, w.b.dir, 0.3), b.radius); if (t > 0 && t < best) { best = t; out = { building: w.b.id }; } }
     for (const p of this.sim.planet.pois) { if (this.sim.s.pois[p.def.id] === 'hidden') continue; const t = near(surf(this.sim.planet, p.dir, 1), Math.max((p.def.radius ?? 5) * 0.85, px * 18)); if (t > 0 && t < best) { best = t; out = { poi: p.def.id }; } }
     this.sim.isles.forEach((q, i) => { if (!this.sim.explored[this.sim.planet.grid.cellAt(q.shore)]) return; const t = near(surf(this.sim.planet, q.center, 0.6), Math.max(4, px * 18)); if (t > 0 && t < best) { best = t; out = { isle: i }; } });
     for (const q of this.falls.targets()) { const t = near(q.p, Math.max(q.r, px * 18)); if (t > 0 && t < best) { best = t; out = { fall: q.i }; } }
@@ -325,6 +351,11 @@ export class World {
     // Enquadra pelos cantos da caixa vistos da câmera.
     let mx = 0, my = 0; const q = new THREE.Vector3(); for (let i = 0; i < 8; i++) { q.set(i & 1 ? s.x : 0, i & 2 ? s.y : 0, i & 4 ? s.z : 0).add(box.min).applyMatrix4(cam.matrixWorldInverse); mx = Math.max(mx, Math.abs(q.x)); my = Math.max(my, Math.abs(q.y)); } const h = Math.max(my, (mx * H) / W) * 0.94; cam.top = h; cam.bottom = -h; cam.right = (h * W) / H; cam.left = -cam.right; cam.updateProjectionMatrix();
     const url = this.shoot(sc, cam, W, H, 0.3); this.thumbCache.set('leg:' + id, url); return url;
+  }
+  /** Miniatura de um móvel das casas. */
+  furnThumb(id: FurnId): string {
+    const hit = this.thumbCache.get('fu:' + id); if (hit) return hit; const k = new Kit(), sc = new THREE.Scene(); FURN_KIT[id](k); const g = k.geo(), m = new THREE.Mesh(g, this.modelMat); sc.add(m); const l = new THREE.DirectionalLight('#fff3e0', 2.6); l.position.set(3, 6, 6); sc.add(l, new THREE.HemisphereLight('#cfe6ff', '#6a5a4a', 1.7)); sc.environment = this.scene.environment; sc.environmentIntensity = 0.6;
+    g.computeBoundingBox(); const b = g.boundingBox!, c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() * 0.46, cam = new THREE.OrthographicCamera(-r, r, r, -r, 0.1, 40); cam.position.set(c.x + 6, c.y + 5, c.z + 11); cam.lookAt(c); cam.updateMatrixWorld(); const url = this.shoot(sc, cam, 120, 120, 0.15); g.dispose(); this.thumbCache.set('fu:' + id, url); return url;
   }
   /** Miniatura 3D de uma construção, renderizada com o mesmo modelo do jogo. */
   thumb(id: BId): string {

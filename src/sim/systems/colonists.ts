@@ -1,3 +1,5 @@
+import { homeRest } from './homes';
+import { floorSpeed, floorView } from './floors';
 import { gazeStep, gazeTask } from './wonders';
 import { FROST } from '../../data/waters';
 import { iced, skateNow, skateStep } from './frost';
@@ -158,7 +160,7 @@ function startCare(sim: Sim, c: Colonist) {
 export function restPlace(sim: Sim, c: Colonist): Building | undefined {
   let best: Building | undefined, bs = 1e9;
   for (const b of sim.s.buildings) if (BUILDINGS[b.type].rest && b.state === 'active' && !b.fire && (b.type !== 'medlab' || c.sick)) {
-    let d = angle(b.dir, c.pos) * R + (b.type === 'capsule' ? 22 : b.type === 'medlab' ? -80 : 0);
+    let d = angle(b.dir, c.pos) * R + (b.type === 'capsule' ? 22 : b.type === 'medlab' ? -80 : 0) - (c.home === b.id ? 14 : 0);
     for (const o of sim.s.colonists) if (o !== c && o.task?.kind === 'care' && o.task.b === b.id) d += 5;
     if (d < bs) { bs = d; best = b; }
   }
@@ -234,7 +236,7 @@ export function run(sim: Sim, c: Colonist, t: Task, dt: number): Res {
       if (t.phase === 0) { const w = walk(sim, c, b.dir, reachOf(b), dt); if (w === 'blocked') return 'fail'; if (w === 'there') t.phase = 1; return 'run'; }
       c.anim = 'work'; face(c, b.dir); t.t += dt;
       if (BUILDINGS[b.type].use && b.pw < 0.1 && t.t > 1.5) { b.status = 'noPower'; return 'done'; }
-      addResearch(sim, dt * BUILDINGS[b.type].research! * (1 + (b.level - 1) * 0.4) * sim.skill(c, 'research') * eff);
+      addResearch(sim, dt * BUILDINGS[b.type].research! * (1 + (b.level - 1) * 0.4) * floorSpeed(b) * sim.skill(c, 'research') * eff);
       gain(c, 'research', dt);
       return !t.order && t.t > 45 ? 'done' : 'run';
     }
@@ -455,7 +457,7 @@ function care(sim: Sim, c: Colonist, t: Task, dt: number): Res {
   const b = sim.b(t.b); if (!b) return 'done';
   if (t.phase === 0) { const w = walk(sim, c, b.dir, reachOf(b), dt); if (w === 'blocked') return 'fail'; if (w === 'there') { if (bagN(c.inv) && sim.isStore(b)) unload(sim, c, b); t.phase = 1; } return 'run'; }
   c.anim = 'rest'; c.inside = 0.4; t.t += dt;
-  const k = (BUILDINGS[b.type].rest ?? 0.5) * (1 + (b.level - 1) * 0.35) * (1 + 0.4 * comfort(sim)) * sim.mult('rest'), n = c.needs, s = sim.s.stock;
+  const k = (BUILDINGS[b.type].rest ?? 0.5) * (1 + (b.level - 1) * 0.35) * floorView(b) * homeRest(c, b) * (1 + 0.4 * comfort(sim)) * sim.mult('rest'), n = c.needs, s = sim.s.stock;
   const up = (key: NeedKey, v: number) => { n[key] = Math.min(100, n[key] + v * dt * k); };
   const eat = (key: 'food' | 'water', per: number) => { if (n[key] < 94 && s[key] >= 1) { const use = Math.min(s[key], dt * 1.3 * k); s[key] -= use; n[key] = Math.min(100, n[key] + use * per); return true; } return false; };
   const hungry = n.food < 90, e = eat('food', 13), d = eat('water', 14);

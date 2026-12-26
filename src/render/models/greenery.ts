@@ -1,3 +1,4 @@
+import { TALL } from '../../data/floors';
 import * as THREE from 'three';
 import { BUILDINGS, type BId } from '../../data/buildings';
 import { hash01 } from '../../core/rng';
@@ -18,9 +19,9 @@ const STEPS: Partial<Record<BId, [number, number, number][]>> = { home: [[-1.35,
 const cache = new Map<BId, THREE.BufferGeometry>(), c = new THREE.Color(), n = new THREE.Vector3(), t1 = new THREE.Vector3(), t2 = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3();
 
 /** Monta (uma vez por tipo) a folhagem de um modelo, sorteando pontos da superfície dele. */
-export function greenery(id: BId, body: THREE.BufferGeometry): THREE.BufferGeometry {
-  const hit = cache.get(id); if (hit) return hit;
-  const def = BUILDINGS[id], P = body.attributes.position, B = body.attributes.pbr, H = Math.min(def.height, 4.6), N = P.count / 3, seed = [...id].reduce((s, x) => s * 31 + x.charCodeAt(0), 7) % 9973;
+export function greenery(id: BId, body: THREE.BufferGeometry, fl = 0): THREE.BufferGeometry {
+  const key = (fl ? `${id}+${fl}` : id) as BId, up = fl * TALL.h, hit = cache.get(key); if (hit) return hit;
+  const def = BUILDINGS[id], P = body.attributes.position, B = body.attributes.pbr, H = Math.min(def.height, 4.6) + up, N = P.count / 3, seed = [...id].reduce((s, x) => s * 31 + x.charCodeAt(0), 7) % 9973;
   const pos: number[] = [], nor: number[] = [], rgb: number[] = [], ga: number[] = []; let k = 0; const rnd = () => hash01(seed, k++);
   // Área acumulada dos triângulos que servem de parede ou de telhado.
   const wall: [number, number][] = [], roof: [number, number][] = []; let wa = 0, ra = 0;
@@ -45,11 +46,11 @@ export function greenery(id: BId, body: THREE.BufferGeometry): THREE.BufferGeome
   // Horta das casas: caixas de madeira nos pontos mais planos e altos ou, sem eles, encostadas na parede.
   if (def.beds && id !== 'capsule') {
     // Telhado inclinado: as caixas ficam em degraus sobre as duas águas, com a base entrando na telha.
-    const fixed = STEPS[id], drop = fixed ? 0.22 : 0, spots: THREE.Vector3[] = (fixed ?? []).map((s) => new THREE.Vector3(...s)); for (let i = 0; i < 260 && spots.length < 3 && roof.length; i++) { pick(roof, ra); if (n.y < 0.975 || spots.some((s) => s.distanceTo(p) < 1.15)) continue; spots.push(p.clone()); }
+    const fixed = STEPS[id], drop = fixed ? 0.22 : 0, spots: THREE.Vector3[] = (fixed ?? []).map((s) => new THREE.Vector3(s[0], s[1] + up, s[2])); for (let i = 0; i < 260 && spots.length < 3 && roof.length; i++) { pick(roof, ra); if (n.y < 0.975 || spots.some((s) => s.distanceTo(p) < 1.15)) continue; spots.push(p.clone()); }
     for (let i = 0; spots.length < 3 && i < 9; i++) { const w = i * 2.1 + 0.7; spots.push(new THREE.Vector3(Math.sin(w) * def.radius * 0.93, 0.3, Math.cos(w) * def.radius * 0.93)); }
     spots.forEach((s, j) => { const w = fixed ? 0 : Math.atan2(s.x, s.z), cx = Math.cos(w), sx = Math.sin(w), at = (x: number, y: number, z: number) => [s.x + x * cx + z * sx, s.y + y, s.z - x * sx + z * cx], thr = 0.58 + j * 0.03; const quad = (v: number[][], nn: number[], col: string) => { c.set(col); for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...v[i]); nor.push(...nn); rgb.push(c.r, c.g, c.b); ga.push(s.x, s.y, s.z, thr); } };
       const X = 0.55, Z = 0.27, Y = 0.24; quad([at(-X, -drop, Z), at(X, -drop, Z), at(X, Y, Z), at(-X, Y, Z)], [sx, 0.2, cx], '#a97a50'); quad([at(X, -drop, -Z), at(-X, -drop, -Z), at(-X, Y, -Z), at(X, Y, -Z)], [-sx, 0.2, -cx], '#8a5f3e'); quad([at(X, -drop, Z), at(X, -drop, -Z), at(X, Y, -Z), at(X, Y, Z)], [cx, 0.2, -sx], '#94683f'); quad([at(-X, -drop, -Z), at(-X, -drop, Z), at(-X, Y, Z), at(-X, Y, -Z)], [-cx, 0.2, sx], '#94683f'); quad([at(-X, Y * 0.85, Z), at(X, Y * 0.85, Z), at(X, Y * 0.85, -Z), at(-X, Y * 0.85, -Z)], [0, 1, 0], '#4a3222');
       n.set(0, 1, 0); for (let i = 0; i < 7; i++) { const v = at(-X * 0.8 + i * X * 0.27, Y * 0.85, (i % 2 ? 1 : -1) * Z * 0.42); p.set(v[0], v[1], v[2]); clump(thr + 0.05 + i * 0.008, 0.2 + (i % 3) * 0.05, [VEG[i % 3], VEG[(i + 1) % 3]], 0); if (i % 2) { p.y += 0.12; clump(thr + 0.12, 0.08, [VEG[3 + ((i >> 1) + j) % 2]], 0); } } });
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3)); g.setAttribute('ga', new THREE.Float32BufferAttribute(ga, 4)); if (pos.length) g.computeBoundingSphere(); cache.set(id, g); return g;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3)); g.setAttribute('ga', new THREE.Float32BufferAttribute(ga, 4)); if (pos.length) g.computeBoundingSphere(); cache.set(key, g); return g;
 }

@@ -71,7 +71,7 @@ export interface Colonist {
   prio: Record<JobCat, number>;
   xp: Record<SkillKey, number>;
   /** Animação corrente, lida pelo visual. */
-  /** Último dia em que foi patinar. */ skated?: number; /** Último fenômeno que parou para ver. */ gazed?: number;
+  /** Último dia em que foi patinar. */ skated?: number; /** Último fenômeno que parou para ver. */ gazed?: number; /** Casa onde mora. */ home?: number;
   anim: 'idle' | 'walk' | 'chop' | 'mine' | 'dig' | 'build' | 'work' | 'plant' | 'carry' | 'rest' | 'down' | 'inspect' | 'jump' | 'ball' | 'sit' | 'crawl' | 'pick' | 'wave' | 'dance' | 'talk' | 'clap' | 'soak' | 'bear' | 'spray' | 'tell' | 'skate' | 'spin' | 'paddle';
   inside: number;
   down: number;
@@ -228,7 +228,11 @@ export interface Building {
   progress: number;
   got: Bag; cost: Bag;
   /** Melhoria em andamento: a construção segue funcionando. */
-  up?: { got: Bag; cost: Bag; progress: number; /** Na plataforma, o foguete em montagem e o tempo que ele pede. */ cargo?: CargoId; time?: number };
+  up?: { got: Bag; cost: Bag; progress: number; /** Na plataforma, o foguete em montagem e o tempo que ele pede. */ cargo?: CargoId; time?: number; /** Obra de mais um andar. */ floor?: boolean };
+  /** Cores, móveis e quadros de dentro. */
+  decor?: HomeDecor;
+  /** Andares acima do térreo. */
+  floors?: number;
   hp: number;
   recipe: string | null; paused: boolean; prio: 1 | 2 | 3;
   limit: number;
@@ -324,6 +328,9 @@ export interface RunnerS { id: string; k: import('../data/mayor').LeadId; vow: i
 export interface TermS { id: string; k: import('../data/mayor').LeadId; since: number; until: number; app: number; row: number; vow: { k: import('../data/mayor').VowId; from: number; done: boolean }; /** A partir de quando cabe outro decreto. */ decree: number; share: number }
 export interface MayorS { n: number; on: TermS | null; race: { t: number; list: RunnerS[]; back: number | null } | null; past: { id: string; name: string; k: import('../data/mayor').LeadId; from: number; to: number; app: number; kept: boolean; sad: boolean }[]; fx: { k: import('../data/mayor').LeadId; until: number } | null; next: number; habit: number }
 /** Brigas em aberto e as últimas que terminaram. */
+/** Uma casa por dentro. `own` guarda o que já foi feito, para trocar sem pagar de novo. */
+export interface HomeDecor { wall: string; front: string; floor: string; rug: string; lamp: string; a: import('../data/homes').FurnId | null; b: import('../data/homes').FurnId | null; art: (string | null)[]; own: string[] }
+export interface HomesS { list: { who: string; b: number; s: import('./systems/homes').Slot; id: string; t: number }[]; next: number; /** Pedidos atendidos. */ n: number; made: number }
 export interface FightS { a: string; b: string; k: string; t: number }
 export interface PeaceS { list: FightS[]; next: number; n: number; solved: number; log: { k: string; a: string; b: string; t: number; how: 'fair' | 'fine' | 'unfair' | 'cold'; end: string }[] }
 export interface GameState {
@@ -373,7 +380,7 @@ export interface GameState {
   feast: FeastS; sky: HeavenS; comet: CometS; moon: MoonS; trade: TradeS; sub: SubS | null;
   /** Fundo do mar: salas já vistas e coral crescido (0 a 1) em cada lugar. */
   deep: Record<string, { rooms: number; coral: number; d: V3; rot: number }>;
-  mayor: MayorS; peace: PeaceS; /** Rodízio automático nos campos. */ turns: boolean; frost: { k: number; firm: boolean; n: number; skated: number }; canoe: CanoeS | null; wonder: WonderS; eye: EyeS; far: { list: FarS[]; found: string[]; n: number; last: string | null };
+  mayor: MayorS; peace: PeaceS; homes: HomesS; central: { cams: string[]; /** Pessoas mandadas pela Central. */ helped: number }; /** Rodízio automático nos campos. */ turns: boolean; frost: { k: number; firm: boolean; n: number; skated: number }; canoe: CanoeS | null; wonder: WonderS; eye: EyeS; far: { list: FarS[]; found: string[]; n: number; last: string | null };
   life: LifeS; rescue: RescueS; lang: LangS; giant: GiantS; asters: AsterS;
   social: SocialS; family: FamilyS; wear: WearS; council: CouncilS;
   fossils: FossilS; springs: SpringS[]; shapes: ShapeOp[]; jeep: JeepS | null;

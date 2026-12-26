@@ -1,9 +1,13 @@
-import { ROOMS, type RoomKind } from '../../data/rooms';
+import { ROOMS, type RoomDef, type RoomKind } from '../../data/rooms';
+import { FLOORS_IN, HUES, LAMPS_IN, RUGS } from '../../data/homes';
+import type { HomeDecor } from '../../sim/state';
+import { plainDecor } from '../../sim/systems/homes';
+import { FURN_KIT, artKit } from './homely';
 import { hash01 } from '../../core/rng';
 import { Kit, PAL } from './kit';
 
 /** O que a sala mostra do estado real da vila. */
-export interface RoomCtx { /** Estoque de 0 a 1 por tipo de caixa. */ fill: number[]; relics: string[]; photos: number; grow: number; busy: boolean; seed: number; ice: boolean; flag: string }
+export interface RoomCtx { /** Estoque de 0 a 1 por tipo de caixa. */ fill: number[]; relics: string[]; photos: number; grow: number; busy: boolean; seed: number; ice: boolean; flag: string; /** Cores, móveis e quadros da casa. */ decor?: HomeDecor }
 export const ROOM_H = 2.95;
 const PI = Math.PI, W1 = '#8a5f3e', W2 = '#a97a50', W3 = '#6d4a31', CREAM = '#efe6d2', INK = '#2b3338';
 type F = (k: Kit) => void;
@@ -29,14 +33,19 @@ const relic = (k: Kit, set: string, x: number, y: number, z: number, s = 1) => k
 
 const BUILD: Record<RoomKind, (k: Kit, c: RoomCtx) => void> = {
   casa(k, c) {
-    rug(k, 0.5, 0.35, 1.35, '#a4553f', '#e6c27c'); bed(k, 2.15, -1.98, c.seed % 2 ? '#4f8f8a' : '#b8674f'); table(k, 0.5, 0.3, 0.52); chair(k, -0.55, 0.3, PI / 2, '#b98a58'); chair(k, 1.55, 0.3, -PI / 2, '#b98a58'); k.cyl(0.09, 0.07, 0.1, 12, { x: 0.36, y: 0.75, z: 0.22, c: CREAM }).cyl(0.07, 0.06, 0.09, 12, { x: 0.72, y: 0.75, z: 0.42, c: '#e0956a' }); pot(k, 0.56, 0.75, 0.12, 0.55, 3);
+    const h = c.decor ?? plainDecor(), rg = RUGS.find((q) => q.id === h.rug); if (rg?.a) rug(k, 0.5, 0.35, 1.35, rg.a, rg.b); bed(k, 2.15, -1.98, c.seed % 2 ? '#4f8f8a' : '#b8674f'); table(k, 0.5, 0.3, 0.52); chair(k, -0.55, 0.3, PI / 2, '#b98a58'); chair(k, 1.55, 0.3, -PI / 2, '#b98a58'); k.cyl(0.09, 0.07, 0.1, 12, { x: 0.36, y: 0.75, z: 0.22, c: CREAM }).cyl(0.07, 0.06, 0.09, 12, { x: 0.72, y: 0.75, z: 0.42, c: '#e0956a' }); pot(k, 0.56, 0.75, 0.12, 0.55, 3);
     // Cozinha: fogão, panela e prateleira de potes.
     k.box(2.4, 0.86, 0.66, { x: -2.45, z: -2.38, c: '#5f7f7a' }).box(2.5, 0.06, 0.72, { x: -2.45, y: 0.86, z: -2.37, c: W2 }).box(0.62, 0.5, 0.04, { x: -2.9, y: 0.2, z: -2.04, c: INK }).box(0.44, 0.24, 0.03, { x: -2.9, y: 0.32, z: -2.025, c: '#ff9a4a', glow: 0.6 }).lathe([[0.15, 0], [0.19, 0.05], [0.19, 0.2], [0.2, 0.22]], 18, { x: -2.9, y: 0.93, z: -2.36, c: '#c2553c', metal: 0.3 }).cyl(0.2, 0.2, 0.025, 18, { x: -2.9, y: 1.14, z: -2.36, c: '#7a3527' }).box(0.5, 0.05, 0.36, { x: -1.9, y: 0.92, z: -2.36, c: '#d9c69a' }).ball(0.09, { x: -1.84, y: 1.02, z: -2.34, s: [1.6, 0.8, 0.9], c: '#d59a55' });
     shelf(k, -2.45, 1.62, -2.72, 2.1); for (let i = 0; i < 6; i++) k.cyl(0.085, 0.085, 0.17, 12, { x: -3.3 + i * 0.32, y: 1.665, z: -2.58, c: ['#d98b4a', '#7fa65a', '#c44f3a', '#e2c66a', '#7d6aa0', '#e8dcc0'][i], rough: 0.25 });
     // Fotos na parede: uma por página do álbum da vila.
-    for (let i = 0; i < 6; i++) { const on = i < c.photos; frame(k, -0.62 + (i % 3) * 0.6, 1.95 - Math.floor(i / 3) * 0.52, -2.76, 0.42, 0.32, on ? ['#8fc7d8', '#e8b27a', '#9ccf8a', '#d9a0a8', '#b7a6dd', '#f0d58a'][i] : '#cbbd9f'); if (on) k.ball(0.055, { x: -0.7 + (i % 3) * 0.6, y: 2.1 - Math.floor(i / 3) * 0.52, z: -2.7, c: '#5a4636', d: 1 }).ball(0.055, { x: -0.55 + (i % 3) * 0.6, y: 2.08 - Math.floor(i / 3) * 0.52, z: -2.7, c: '#8a5a3c', d: 1 }); }
+    if (h.art[0] === 'album') for (let i = 0; i < 6; i++) { const on = i < c.photos; frame(k, -0.62 + (i % 3) * 0.6, 1.95 - Math.floor(i / 3) * 0.52, -2.76, 0.42, 0.32, on ? ['#8fc7d8', '#e8b27a', '#9ccf8a', '#d9a0a8', '#b7a6dd', '#f0d58a'][i] : '#cbbd9f'); if (on) k.ball(0.055, { x: -0.7 + (i % 3) * 0.6, y: 2.1 - Math.floor(i / 3) * 0.52, z: -2.7, c: '#5a4636', d: 1 }).ball(0.055, { x: -0.55 + (i % 3) * 0.6, y: 2.08 - Math.floor(i / 3) * 0.52, z: -2.7, c: '#8a5a3c', d: 1 }); }
     k.box(0.5, 0.62, 0.72, { x: -3.45, z: 0.9, c: W1 }).box(0.34, 0.3, 0.52, { x: -3.45, y: 0.62, z: 0.9, c: '#b5493a' }).cyl(0.1, 0.1, 0.03, 16, { rz: PI / 2, x: -3.27, y: 0.77, z: 1.0, c: CREAM }).box(0.02, 0.06, 0.2, { x: -3.27, y: 0.72, z: 0.76, c: PAL.amber, glow: 0.7 }).cyl(0.008, 0.008, 0.5, 5, { x: -3.5, y: 0.92, z: 1.1, rz: 0.2, c: PAL.steel });
-    pot(k, 3.3, 0, 1.4, 1.3, 5); shelf(k, 2.2, 1.55, -2.72, 1.3); books(k, 1.65, 1.595, -2.76, 15, c.seed); lampOn(k, 0.5, 0.2, '#ffd9a0');
+    if (h.art[0] && h.art[0] !== 'album') artKit(k, h.art[0], -0.02, 1.3, -2.77, 1.25, 0.86, 0); if (h.art[1]) artKit(k, h.art[1], -3.77, 1.32, 0.95, 0.95, 0.72, PI / 2); if (h.art[2]) artKit(k, h.art[2], 3.77, 1.5, 0.2, 0.95, 0.72, -PI / 2);
+    if (h.a) k.at(3.42, 0, 0.2, -PI / 2, () => FURN_KIT[h.a!](k)); if (h.b) k.at(-3.42, 0, 2.06, PI / 2, () => FURN_KIT[h.b!](k)); shelf(k, 2.2, 1.55, -2.72, 1.3); books(k, 1.65, 1.595, -2.76, 15, c.seed);
+    if (h.lamp === 'paper') { for (const [x, z, r, y] of [[0.5, 0.2, 0.3, 2.1], [-2.3, -1.2, 0.2, 2.35], [2.6, 0.9, 0.22, 2.3]]) { k.cyl(0.008, 0.008, ROOM_H - y, 5, { x, z, y, c: INK }).ball(r, { x, z, y, c: '#ffe2b0', glow: 0.72, s: [1, 0.86, 1], d: 3 }); for (let i = 0; i < 3; i++) k.torus(r * (i === 1 ? 1 : 0.84), 0.006, { x, z, y: y + (i - 1) * r * 0.45, c: '#c9a878', seg: 24 }); } }
+    else if (h.lamp === 'string') { for (let j = 0; j < 2; j++) for (let i = 0; i <= 14; i++) { const t = i / 14, x = -3.6 + t * 7.2, z = j ? 1.1 - t * 2.4 : -1.5 + t * 2.4, y = 2.86 - Math.sin(((t * 2) % 1) * PI) * 0.34; k.cyl(0.006, 0.006, 0.52, 4, { x: x + 0.1, z, y: y - 0.02, rz: PI / 2, c: INK }).ball(0.045, { x, z, y: y - 0.06, c: ['#ffd98a', '#ffb86a', '#ffe9c4'][i % 3], glow: 0.95, d: 1 }); } lampOn(k, 0.5, 0.2, '#ffd9a0'); }
+    else if (h.lamp === 'brass') { k.cyl(0.018, 0.018, 0.6, 8, { x: 0.5, z: 0.2, y: ROOM_H - 0.6, c: PAL.brass, metal: 0.9 }).torus(0.42, 0.022, { x: 0.5, z: 0.2, y: 2.28, c: PAL.brass, metal: 0.95, rough: 0.2, seg: 34 }).ball(0.07, { x: 0.5, z: 0.2, y: 2.36, c: PAL.brass, metal: 0.95, rough: 0.2 }); for (let i = 0; i < 6; i++) { const a = i * 1.0472; k.pipe([[0.5, 2.36, 0.2], [0.5 + Math.sin(a) * 0.42, 2.28, 0.2 + Math.cos(a) * 0.42]], 0.012, { c: PAL.brass, metal: 0.9, len: 2, seg: 5 }).cyl(0.03, 0.025, 0.09, 10, { x: 0.5 + Math.sin(a) * 0.42, y: 2.29, z: 0.2 + Math.cos(a) * 0.42, c: CREAM }).ball(0.034, { x: 0.5 + Math.sin(a) * 0.42, y: 2.41, z: 0.2 + Math.cos(a) * 0.42, s: [0.8, 1.4, 0.8], c: '#ffc76a', glow: 0.98, d: 2 }); } }
+    else lampOn(k, 0.5, 0.2, '#ffd9a0');
   },
   lab(k, c) {
     k.box(3.8, 0.84, 0.82, { z: -2.08, c: '#8fa3a9' }).box(3.94, 0.06, 0.9, { y: 0.84, z: -2.07, c: '#f1f6f6', rough: 0.25 }); for (let i = 0; i < 5; i++) k.box(0.62, 0.05, 0.03, { x: -1.5 + i * 0.75, y: 0.56, z: -1.65, c: INK });
@@ -124,6 +133,14 @@ const BUILD: Record<RoomKind, (k: Kit, c: RoomCtx) => void> = {
     table(k, -4.0 + 0.2, 0.5, 0.42); chair(k, -3.8, -0.45, 0, '#5f8f8a'); chair(k, -3.8, 1.45, PI, '#c98a5f'); for (const s of [-1, 1]) k.cyl(0.05, 0.045, 0.09, 10, { x: -3.8, y: 0.75, z: 0.5 + s * 0.24, c: s > 0 ? '#e0956a' : '#7fb0a8' }); k.lathe([[0.07, 0], [0.1, 0.05], [0.1, 0.14], [0.06, 0.17]], 14, { x: -3.66, y: 0.75, z: 0.5, c: '#d9b56a' }); frame(k, -4.46, 1.35, 0.5, 0.9, 0.62, '#f0d6a0', PI / 2); pot(k, 4.0, 0, 2.3, 1.6, 4); pot(k, -4.0, 0, 2.5, 1.5, 8);
     lampOn(k, 0, -1.2, '#ffe2ae', 0.6); lampOn(k, -3.6, 0.5, '#ffd9a0', 0.75); lampOn(k, 3.4, 0.6, '#ffd9a0', 0.75); for (let i = 0; i < 10; i++) { const x = -4.1 + i * 0.91; k.plate([[-0.13, 0], [0.13, 0], [0, -0.28]], 0.01, { rx: 0, x, y: 2.8 - Math.sin((i / 9) * PI) * 0.18, z: -2.5, c: ['#ffcf5c', '#2f8f88', '#ff8a6a', '#f4f0df'][i % 4] }); }
   },
+  central(k, c) {
+    // Seis monitores na parede (a imagem é viva e entra depois), bancada em curva e um globo da vila no meio.
+    for (const q of MONITORS) k.box(q.w + 0.14, q.h + 0.14, 0.1, { x: q.x, y: q.y - 0.07, z: q.z - 0.06, c: INK, metal: 0.4 }).box(0.05, 0.03, 0.03, { x: q.x + q.w / 2 - 0.05, y: q.y - 0.05, z: q.z + 0.01, c: '#ff6a55', glow: 0.9 });
+    k.box(7.2, 0.72, 0.62, { z: -1.95, c: '#43525c' }).box(7.3, 0.06, 0.78, { y: 0.72, z: -1.9, rx: 0.22, c: '#2b363d' }); for (let i = 0; i < 42; i++) k.box(0.09, 0.035, 0.07, { x: -3.35 + (i % 21) * 0.335, y: 0.81 - Math.floor(i / 21) * 0.05, z: -2.0 + Math.floor(i / 21) * 0.22, rx: 0.22, c: ['#ff6a55', '#ffd15c', '#6ff0d8', '#8fb4ff'][(i * 7) % 4], glow: 0.7 });
+    for (const x of [-2.4, 0, 2.4]) { chair(k, x, -1.05, PI, '#5f7f8a'); k.cyl(0.05, 0.045, 0.1, 12, { x: x + 0.6, y: 0.8, z: -1.82, c: x ? CREAM : '#e0956a' }); } k.cyl(0.02, 0.02, 0.26, 6, { x: -0.75, y: 0.78, z: -1.95, rz: 0.3, c: INK }).ball(0.045, { x: -0.83, y: 1.05, z: -1.95, c: INK, d: 1 });
+    k.cyl(0.95, 1.05, 0.62, 24, { x: 0, z: 1.15, c: '#43525c' }).torus(0.96, 0.03, { z: 1.15, y: 0.62, c: '#6ff0d8', glow: 0.8, seg: 40 }).cyl(0.88, 0.88, 0.03, 24, { z: 1.15, y: 0.61, c: '#12323a', glow: 0.2 }).ball(0.42, { z: 1.15, y: 1.2, c: '#3fa7a0', glow: 0.42, d: 3 }); for (let i = 0; i < 9; i++) { const a = i * 2.4, e = (hash01(i, 5) - 0.45) * 1.6, q = Math.cos(e) * 0.38; k.ball(0.12 + hash01(i, 6) * 0.08, { x: Math.sin(a) * q, y: 1.2 + Math.sin(e) * 0.38, z: 1.15 + Math.cos(a) * q, c: '#9ccf5a', glow: 0.35, d: 2 }); } k.torus(0.6, 0.008, { z: 1.15, y: 1.2, rx: 1.2, c: '#dffaff', glow: 0.8, seg: 44 }).ball(0.03, { x: 0.5, z: 1.35, y: 1.44, c: '#ffd15c', glow: 0.9, d: 1 });
+    for (const s of [-1, 1]) { k.box(0.6, 2.2, 1.6, { x: s * 4.15, z: -1.2, c: '#2b363d', metal: 0.3 }); for (let r = 0; r < 5; r++) for (let j = 0; j < 4; j++) k.box(0.03, 0.05, 0.22, { x: s * 3.84, y: 0.4 + r * 0.36, z: -1.75 + j * 0.36, c: ['#6ff0d8', '#ffd15c', '#8fb4ff', '#43525c'][(r * 3 + j) % 4], glow: (r * 3 + j) % 4 === 3 ? 0 : 0.7 }); } pot(k, -4.1, 0, 0.6, 1.2, 4); lampOn(k, -2.2, 0.2, '#c8f4ff', 0.4); lampOn(k, 2.2, 0.2, '#c8f4ff', 0.4); void c;
+  },
   controle(k, c) {
     k.box(5, 0.8, 0.8, { z: -1.95, c: '#43525c' }).box(5, 0.08, 0.9, { y: 0.8, z: -1.9, rx: 0.2, c: '#2b363d' }); for (let i = 0; i < 24; i++) k.box(0.09, 0.035, 0.07, { x: -2.2 + (i % 12) * 0.4, y: 0.87 - Math.floor(i / 12) * 0.045, z: -2.0 + Math.floor(i / 12) * 0.24, rx: 0.2, c: ['#ff6a55', '#ffd15c', '#6ff0d8', '#8fb4ff'][(i * 7) % 4], glow: 0.7 }); for (let i = 0; i < 3; i++) screen(k, -1.7 + i * 1.7, 1.3, -2.85, 1.3, 0.85, ['#1f8f7a', '#2f6fae', '#a8662a'][i]);
     k.cyl(0.62, 0.7, 0.3, 22, { x: -3.4, z: 0.4, c: '#43525c' }).cyl(0.4, 0.4, 1.7, 20, { x: -3.4, y: 0.3, z: 0.4, c: c.busy ? '#8ff4ff' : '#4a6a74', glow: c.busy ? 0.75 : 0.15 }).cyl(0.66, 0.6, 0.3, 22, { x: -3.4, y: 2.0, z: 0.4, c: '#43525c' }); for (let i = 0; i < 4; i++) k.torus(0.46, 0.035, { x: -3.4, y: 0.6 + i * 0.36, z: 0.4, c: PAL.steel, metal: 0.8 }); k.pipe([[-3.4, 2.3, 0.4], [-3.4, 2.75, 0.4], [-1.5, 2.75, -1.6], [2.5, 2.75, -2.6]], 0.08, { c: PAL.copper, metal: 0.7, len: 40 });
@@ -143,8 +160,10 @@ const BUILD: Record<RoomKind, (k: Kit, c: RoomCtx) => void> = {
   },
 };
 /** Paredes, piso e móveis em uma malha só. A frente fica aberta para a câmera. */
+/** Sala com as cores que a casa escolheu. */
+export function tinted(kind: RoomKind, d?: HomeDecor): RoomDef { const D = ROOMS[kind]; if (kind !== 'casa' || !d) return D; const h = HUES.find((x) => x.id === d.wall) ?? HUES[0]; return { ...D, wall: h.wall, low: h.low, floor: (FLOORS_IN.find((x) => x.id === d.floor) ?? FLOORS_IN[0]).c, lamp: (LAMPS_IN.find((x) => x.id === d.lamp) ?? LAMPS_IN[0]).light }; }
 export function roomKit(kind: RoomKind, c: RoomCtx): Kit {
-  const D = ROOMS[kind], k = new Kit(), w = D.w / 2, d = D.d / 2, H = ROOM_H, wood = !['lab', 'enfermaria', 'maquinas', 'controle', 'robos', 'doca', 'garagem', 'resgate'].includes(kind);
+  const D = tinted(kind, c.decor), k = new Kit(), w = D.w / 2, d = D.d / 2, H = ROOM_H, wood = !['lab', 'enfermaria', 'maquinas', 'controle', 'robos', 'doca', 'garagem', 'resgate', 'central'].includes(kind);
   // Piso em tábuas ou placas, com um tom diferente em cada uma.
   const nx = wood ? 12 : 8, nz = wood ? 4 : 6; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const sh = 0.9 + hash01(i * 7 + j, 11) * 0.2, col = `#${[1, 3, 5].map((q) => Math.min(255, Math.round(parseInt(D.floor.slice(q, q + 2), 16) * sh)).toString(16).padStart(2, '0')).join('')}`; k.box(D.w / nx - 0.012, 0.05, D.d / nz - 0.012, { x: -w + (i + 0.5) * (D.w / nx), y: -0.05, z: -d + (j + 0.5) * (D.d / nz), c: col, rough: wood ? 0.7 : 0.55, b: 0.008 }); }
   k.box(D.w + 0.5, 0.2, D.d + 0.4, { y: -0.26, z: -0.05, c: '#2a2f33' });
@@ -154,6 +173,8 @@ export function roomKit(kind: RoomKind, c: RoomCtx): Kit {
   k.at(w - 0.03, 0, d - 0.75, -PI / 2, () => k.box(1.1, 2.15, 0.08, { c: W3 }).box(0.94, 2.05, 0.1, { c: '#4f8f8a', rough: 0.6 }).cyl(0.2, 0.2, 0.12, 20, { rx: PI / 2, y: 1.55, c: '#cfe9ee', glow: 0.25, rough: 0.1 }).ball(0.04, { x: 0.36, y: 1.0, z: 0.09, c: PAL.brass, metal: 0.9, d: 1 }));
   BUILD[kind](k, c); return k;
 }
+/** Onde ficam as telas da Central: centro, base e tamanho de cada uma. */
+export const MONITORS = [0, 1, 2, 3, 4, 5].map((i) => ({ x: -2.35 + (i % 3) * 2.35, y: i < 3 ? 1.72 : 0.92 - 0.0, z: -2.9, w: 2.1, h: 1.02 })).map((q, i) => (i < 3 ? q : { ...q, y: 0.6 }));
 /** Janelas: o vidro é desenhado à parte, com a cor do céu daquela hora. */
 export const windowsOf = (kind: RoomKind): { x: number; y: number; z: number; w: number; h: number; ry: number }[] => { const D = ROOMS[kind], w = D.w / 2, d = D.d / 2; return kind === 'observatorio' ? [{ x: 0, y: 2.2, z: -d + 0.03, w: 2.4, h: 1.2, ry: 0 }] : [{ x: -w + 0.03, y: 1.75, z: kind === 'museu' || kind === 'conselho' ? 1.7 : -1.1, w: 1.25, h: 1.0, ry: PI / 2 }, { x: w - 0.03, y: 1.75, z: -d + 1.1, w: 1.1, h: 1.0, ry: -PI / 2 }]; };
 export const windowFrame = (k: Kit, q: ReturnType<typeof windowsOf>[number]) => k.at(q.x, q.y - q.h / 2, q.z, q.ry, () => k.box(q.w + 0.16, 0.08, 0.09, { y: -0.08, c: W2 }).box(q.w + 0.16, 0.08, 0.09, { y: q.h, c: W2 }).box(0.08, q.h, 0.09, { x: -q.w / 2 - 0.04, c: W2 }).box(0.08, q.h, 0.09, { x: q.w / 2 + 0.04, c: W2 }).box(0.04, q.h, 0.05, { c: W2 }).box(q.w, 0.04, 0.05, { y: q.h / 2, c: W2 }).box(q.w + 0.24, 0.05, 0.2, { y: -0.12, z: 0.06, c: W2 }));

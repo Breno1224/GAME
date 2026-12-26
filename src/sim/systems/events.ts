@@ -1,3 +1,6 @@
+import { centralWarn } from './central';
+import { TALL } from '../../data/floors';
+import { floorSway, tallest } from './floors';
 import { angle, offsetBearing } from '../../core/math';
 import { BUILDINGS } from '../../data/buildings';
 import type { EventId } from '../../data/campaigns/types';
@@ -41,7 +44,7 @@ function draw(sim: Sim): EventId {
   return (pool.find((p) => (r -= p.w) <= 0) ?? spec.pool[0]).id;
 }
 export function trigger(sim: Sim, id: EventId) {
-  const def = EVENTS[id], warn = Math.round(def.warn * (sky(sim) ? SKY_WARN : 1));
+  const def = EVENTS[id], warn = Math.round(def.warn * (sky(sim) ? SKY_WARN : 1) * centralWarn(sim));
   const e = { id, t: 0, dur: def.dur, warn, warn0: warn, dir: id === 'leak' ? offsetBearing(sim.planet.base, sim.rng.range(0, 6.28), sim.rng.range(9, 22) / R) : undefined, hit: 3 };
   sim.s.events.active.push(e);
   sim.bus.emit('event', { e, phase: 'warn' });
@@ -71,14 +74,14 @@ export function updateEvents(sim: Sim, dt: number) {
   }
 }
 export function hurt(sim: Sim, b: import('../state').Building, n: number) {
-  const was = b.hp; b.hp = Math.max(b.type === 'capsule' ? 30 : 0, b.hp - n * spared(b));
+  const was = b.hp; b.hp = Math.max(b.type === 'capsule' ? 30 : 0, b.hp - n * spared(b) * floorSway(b));
   if (was >= 40 && b.hp < 40) sim.toast('warn', `${BUILDINGS[b.type].name} está danificada`, b.dir, b.type);
   if (was > 0 && b.hp <= 0) { sim.toast('bad', `${BUILDINGS[b.type].name} parou de funcionar. Mande alguém reparar.`, b.dir, b.type); sim.netDirty = true; }
 }
 function strike(sim: Sim, kind: 'lightning' | 'meteor') {
   const bs = sim.s.buildings.filter((b) => b.state === 'active');
   const direct = kind === 'lightning' ? sim.rng.chance(0.75) : sim.rng.chance(0.4);
-  const tgt = direct ? sim.rng.pick(bs) : null;
+  const rod = kind === 'lightning' && direct ? tallest(sim) : null, tgt = direct ? (rod && sim.rng.chance(TALL.rod) ? rod : sim.rng.pick(bs)) : null;
   const dir = tgt ? tgt.dir : offsetBearing(sim.planet.base, sim.rng.range(0, 6.28), sim.rng.range(6, 40) / R);
   const high = guard(sim, kind), field = shieldOver(sim, dir), blocked = (high > 0 && sim.rng.chance(high)) || !!field;
   sim.bus.emit('strike', { dir, kind, blocked, field: !!field });

@@ -1,3 +1,4 @@
+import { heightOf } from './floors';
 import { angle, cross, moveAlong, slerp, smoothstep, tangentTo, type V3 } from '../../core/math';
 import { CABLE, cableCost } from '../../data/cable';
 import { BUILDINGS } from '../../data/buildings';
@@ -25,7 +26,7 @@ const shapes = new WeakMap<Sim, { key: string; m: Map<number, CableShape> }>();
 export const shapeKey = (sim: Sim) => `${sim.s.buildings.length}:${sim.s.buildings[sim.s.buildings.length - 1]?.id}`;
 export function shapeOf(sim: Sim, l: CableLine): CableShape {
   const key = shapeKey(sim); let q = shapes.get(sim); if (!q || q.key !== key) shapes.set(sim, (q = { key, m: new Map() })); let s = q.m.get(l.id); if (s) return s;
-  const roof = (d: V3) => { let h = 0; for (const b of sim.s.buildings) { const D = BUILDINGS[b.type]; if (b.type !== 'cableStation' && D.height > 1 && Math.abs(b.dir.x - d.x) < 0.08 && angle(b.dir, d) * R < D.radius + 1.8) h = Math.max(h, D.height + (b.lift ?? 0) - 1.2); } return Math.min(h, 11); };
+  const roof = (d: V3) => { let h = 0; for (const b of sim.s.buildings) { const D = BUILDINGS[b.type]; if (b.type !== 'cableStation' && D.height > 1 && Math.abs(b.dir.x - d.x) < 0.08 && angle(b.dir, d) * R < D.radius + 1.8) h = Math.max(h, heightOf(b) + (b.lift ?? 0) - 1.2); } return Math.min(h, 11); };
   q.m.set(l.id, (s = cableShape(sim.planet, sim.b(l.a)!.dir, sim.b(l.b)!.dir, roof))); return s;
 }
 export const cableH = (s: CableShape, t: number) => { const x = Math.max(0, Math.min(1, t)) * (s.h.length - 1), i = Math.min(s.h.length - 2, Math.floor(x)); return s.h[i] + (s.h[i + 1] - s.h[i]) * (x - i); };

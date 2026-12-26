@@ -1,3 +1,4 @@
+import { TALL } from '../../data/floors';
 import type { BId } from '../../data/buildings';
 import { Kit, PAL as P } from './kit';
 import { MAKE2 } from './buildings2';
@@ -10,7 +11,8 @@ import { MAKE8 } from './town';
 export type Anim = 'spin' | 'spinX' | 'spinZ' | 'pump' | 'bob' | 'sun' | 'wind' | 'swing' | 'pulse' | 'rock' | 'sway' | 'flame';
 export interface Part { kit: Kit; at: [number, number, number]; anim: Anim; speed?: number; amp?: number; ry?: number; always?: boolean }
 export interface Model { body: Kit; parts: Part[]; /** Boca de onde saem partículas. */ vent?: [number, number, number] }
-type Make = () => Model;
+/** `n` é o número de andares acima do térreo. */
+type Make = (n?: number) => Model;
 const PI = Math.PI;
 
 const pad = (k: Kit, r: number, o: { c?: string; trim?: string; sides?: number; h?: number; lights?: string } = {}) => {
@@ -20,7 +22,8 @@ const pad = (k: Kit, r: number, o: { c?: string; trim?: string; sides?: number; 
   if (o.lights) k.ring(n, r * 0.965, () => k.box(0.16, 0.1, 0.16, { y: h - 0.02, c: o.lights, glow: 0.8 }), PI / n);
 };
 const door = (k: Kit, r: number, a: number, c = P.dark) => k.at(Math.sin(a) * r, 0, Math.cos(a) * r, a, () => { k.box(1.1, 1.75, 0.24, { y: 0.26, c, metal: 0.4, rough: 0.5 }); k.box(0.78, 1.42, 0.3, { y: 0.28, c: P.steel, metal: 0.5, rough: 0.4 }); k.box(0.5, 0.16, 0.32, { y: 1.42, c: P.amber, glow: 0.7 }); });
-const win = (k: Kit, w: number, h: number, o: { x?: number; y?: number; z?: number; ry?: number; c?: string }) => k.box(w, h, 0.08, { c: '#ffd9a0', glow: 0.8, night: true, rough: 0.1, metal: 0.2, ...o });
+/** Prédio alto tem muita janela: cada uma brilha menos. */ let dim = 1; /** Cor da fachada escolhida na decoração. */ let front = '';
+const win = (k: Kit, w: number, h: number, o: { x?: number; y?: number; z?: number; ry?: number; c?: string }) => k.box(w, h, 0.08, { c: '#ffd9a0', glow: 0.8 * dim, night: true, rough: 0.1, metal: 0.2, ...o });
 const tank = (k: Kit, x: number, z: number, r: number, h: number, c: string, band = P.dark) => { k.cyl(r, r, h, 16, { x, z, y: 0.3, c, rough: 0.4, metal: 0.35 }); k.dome(r, { x, z, y: 0.3 + h, s: [1, 0.45, 1], c, rough: 0.4, metal: 0.35 }); for (const t of [0.2, 0.75]) k.torus(r * 1.02, 0.045, { x, z, y: 0.3 + h * t, c: band, metal: 0.6, seg: 18 }); };
 const stack = (k: Kit, x: number, z: number, r: number, h: number, c: string, top = P.dark) => { k.cyl(r * 0.8, r, h, 12, { x, z, y: 0.2, c, rough: 0.8 }); k.torus(r * 0.84, r * 0.17, { x, z, y: 0.2 + h, c: top, metal: 0.5, seg: 14 }); };
 const vents = (k: Kit, x: number, y: number, z: number, ry: number, n = 4) => k.at(x, y, z, ry, () => { for (let i = 0; i < n; i++) k.box(0.9, 0.07, 0.12, { y: i * 0.16, c: P.darker, metal: 0.4 }); });
@@ -52,60 +55,70 @@ const MAKE: Record<BId, Make> = {
     k.box(0.6, 0.5, 0.6, { x: 2.2, z: 1.9, y: 0.25, ry: 0.7, c: P.wood2 }); k.cyl(0.26, 0.26, 0.6, 12, { x: 2.6, z: 1.2, y: 0.25, c: P.cyan, rough: 0.5 });
     return M(k, [], [-1, 3.1, -0.8]);
   },
-  home: () => {
-    const k = K(); pad(k, 3.45, { c: '#8a7a68', sides: 10, trim: '#7d8f63' });
+  home: (n = 0) => {
+    const u = n * TALL.h, k = K(); pad(k, 3.45, { c: '#8a7a68', sides: 10, trim: '#7d8f63' });
     // Casa de dois volumes, telhado de duas águas, varanda e quintal.
-    k.box(3.5, 1.9, 2.7, { x: -0.35, z: -0.55, y: 0.3, c: '#f1ead9', rough: 0.85 }); k.box(3.6, 0.32, 2.8, { x: -0.35, z: -0.55, y: 0.28, c: P.brick, rough: 0.95 });
-    for (const s of [-1, 1]) k.box(4.1, 0.14, 1.95, { x: -0.35, z: -0.55 + s * 0.8, y: 2.6, rx: s * 0.62, c: '#b9563f', rough: 0.8 });
-    k.cyl(0.09, 0.09, 4.15, 8, { x: -0.35, z: -0.55, y: 3.21, rz: PI / 2, c: '#8f4130' });
-    for (const s of [-1, 1]) k.plate([[-1.32, 0], [1.32, 0], [0, 0.95]], 0.08, { x: -0.35 + s * 1.7, z: -0.55, y: 2.18, ry: PI / 2, c: '#f1ead9', rough: 0.85 });
+    k.box(3.5, 1.9 + u, 2.7, { x: -0.35, z: -0.55, y: 0.3, c: front || '#f1ead9', rough: 0.85 }); k.box(3.6, 0.32, 2.8, { x: -0.35, z: -0.55, y: 0.28, c: P.brick, rough: 0.95 });
+    for (const s of [-1, 1]) k.box(4.1, 0.14, 1.95, { x: -0.35, z: -0.55 + s * 0.8, y: 2.6 + u, rx: s * 0.62, c: '#b9563f', rough: 0.8 });
+    k.cyl(0.09, 0.09, 4.15, 8, { x: -0.35, z: -0.55, y: 3.21 + u, rz: PI / 2, c: '#8f4130' });
+    for (const s of [-1, 1]) k.plate([[-1.32, 0], [1.32, 0], [0, 0.95]], 0.08, { x: -0.35 + s * 1.7, z: -0.55, y: 2.18 + u, ry: PI / 2, c: front || '#f1ead9', rough: 0.85 });
     k.box(1.7, 1.45, 1.4, { x: 1.55, z: 0.75, y: 0.3, c: '#dfe7df', rough: 0.85 }); k.box(1.95, 0.12, 1.65, { x: 1.55, z: 0.75, y: 1.78, rx: 0.12, c: P.wood, rough: 0.9 }); k.box(1.3, 0.05, 0.95, { x: 1.55, z: 0.75, y: 1.9, rx: 0.12, c: '#24405c', rough: 0.2, metal: 0.5 });
     k.at(-0.9, 0, 0.82, 0, () => { k.box(0.86, 1.45, 0.12, { y: 0.3, c: P.wood, rough: 0.8 }); k.box(0.68, 1.3, 0.16, { y: 0.32, c: '#4d8f86', rough: 0.6 }); k.ball(0.045, { x: 0.24, y: 0.95, z: 0.1, c: P.brass, metal: 0.8, d: 1 }); k.box(1.5, 0.08, 1.0, { y: 1.85, z: 0.42, rx: 0.2, c: '#e8b04e', rough: 0.9 }); for (const x of [-0.66, 0.66]) k.cyl(0.04, 0.04, 1.62, 6, { x, z: 0.86, y: 0.22, c: P.wood2 }); k.box(1.3, 0.08, 0.6, { y: 0.26, z: 0.35, c: P.wood2 }); });
     win(k, 0.85, 0.62, { x: 0.42, z: 0.83, y: 1.05 }); win(k, 0.7, 0.55, { x: 1.55, z: 1.47, y: 0.85 }); for (const z of [-1.1, 0]) win(k, 0.6, 0.6, { x: -2.13, z, y: 1.05, ry: PI / 2 }); win(k, 0.85, 0.6, { x: -0.9, z: -1.93, y: 1.05 }); win(k, 0.85, 0.6, { x: 0.5, z: -1.93, y: 1.05 });
     k.box(0.95, 0.12, 0.2, { x: 0.42, z: 0.93, y: 0.88, c: P.wood }); for (let i = 0; i < 5; i++) k.ball(0.09, { x: 0.06 + i * 0.18, z: 0.95, y: 1.04, c: ['#ff8fb1', '#ffd86b', '#fff3f0'][i % 3], d: 1 });
-    k.box(0.42, 1.1, 0.42, { x: -1.35, z: -1.1, y: 2.75, c: P.brick, rough: 0.95 }); k.box(0.52, 0.1, 0.52, { x: -1.35, z: -1.1, y: 3.85, c: P.dark });
+    k.box(0.42, 1.1, 0.42, { x: -1.35, z: -1.1, y: 2.75 + u, c: P.brick, rough: 0.95 }); k.box(0.52, 0.1, 0.52, { x: -1.35, z: -1.1, y: 3.85 + u, c: P.dark });
+    // Andares: varanda na frente, escada do lado e floreira em cada janela.
+    for (let f = 1; f <= n; f++) { const y = 0.3 + f * TALL.h, cx = f % 2 ? 0.45 : -1.05, ox = f % 2 ? -1.15 : 0.55;
+      k.box(3.64, 0.14, 2.84, { x: -0.35, z: -0.55, y: y - 0.1, c: P.wood2, rough: 0.9 }); k.box(0.78, 1.35, 0.08, { x: cx, z: 0.83, y: y + 0.08, c: '#9fd9e6', rough: 0.1, metal: 0.3 }); win(k, 0.62, 1.1, { x: cx, z: 0.86, y: y + 0.16 }); win(k, 0.8, 0.62, { x: ox, z: 0.83, y: y + 0.6 }); for (const z of [-1.1, 0]) { win(k, 0.6, 0.6, { x: -2.13, z, y: y + 0.6, ry: PI / 2 }); win(k, 0.6, 0.6, { x: 1.43, z, y: y + 0.6, ry: PI / 2 }); } for (const x of [-0.9, 0.5]) win(k, 0.85, 0.6, { x, z: -1.93, y: y + 0.6 });
+      k.box(1.5, 0.1, 0.85, { x: cx, z: 1.2, y: y - 0.02, c: P.wood, rough: 0.9 }); for (const s of [-1, 1]) { k.box(0.06, 0.55, 0.06, { x: cx + s * 0.7, z: 1.58, y: y + 0.08, c: P.wood2 }); k.box(0.05, 0.05, 0.8, { x: cx + s * 0.7, z: 1.2, y: y + 0.6, c: P.wood2 }); k.pipe([[cx + s * 0.6, y - 0.05, 1.5], [cx + s * 0.6, y - 0.55, 0.84]], 0.035, { c: P.wood2, len: 2, seg: 5 }); } k.box(1.46, 0.06, 0.06, { x: cx, z: 1.58, y: y + 0.6, c: P.wood2 }); for (let i = 0; i < 6; i++) k.box(0.05, 0.5, 0.04, { x: cx - 0.55 + i * 0.22, z: 1.58, y: y + 0.09, c: '#e9e0cc' });
+      k.box(0.85, 0.14, 0.2, { x: ox, z: 0.94, y: y + 0.42, c: P.brick }); for (let i = 0; i < 4; i++) k.ball(0.1, { x: ox - 0.3 + i * 0.2, z: 0.96, y: y + 0.62, c: ['#ff8fb1', '#ffd86b', '#8fd0ff'][(i + f) % 3], d: 1 });
+      for (let i = 0; i < 7; i++) k.box(0.55, 0.06, 0.3, { x: -2.46, z: f % 2 ? 0.75 - i * 0.36 : -1.45 + i * 0.36, y: y - TALL.h + 0.18 + i * 0.27, c: P.wood, rough: 0.9 }); k.pipe([[-2.72, y - TALL.h + 0.75, f % 2 ? 0.85 : -1.55], [-2.72, y + 0.62, f % 2 ? -1.45 : 0.75]], 0.035, { c: P.steel, len: 2, seg: 5, metal: 0.6 }); for (const z of [0.85, -1.5]) k.cyl(0.04, 0.04, TALL.h + 0.5, 6, { x: -2.72, z, y: y - TALL.h, c: P.steel, metal: 0.6 }); }
     // Balanço das crianças.
     k.at(-1.55, 0, 2.15, 0.35, () => { for (const x of [-0.7, 0.7]) for (const z of [-0.32, 0.32]) k.pipe([[x, 0.25, z], [x, 1.5, 0]], 0.035, { c: P.wood, len: 4, seg: 6 }); k.cyl(0.04, 0.04, 1.6, 6, { y: 1.5, rz: PI / 2, c: P.wood }); });
     k.ring(9, 3.2, (i) => { if (i !== 0 && i !== 8 && i !== 1) k.box(2.0, 0.09, 0.05, { y: 0.62, c: '#e9e0cc' }); if (i > 1) for (const x of [-0.5, 0, 0.5]) k.box(0.1, 0.5, 0.05, { x, y: 0.26, c: '#e9e0cc' }); }, 0.0);
     k.cyl(0.24, 0.2, 0.3, 10, { x: 0.35, z: 2.3, y: 0.26, c: P.brick }); k.ball(0.32, { x: 0.35, z: 2.3, y: 0.78, c: P.leaf, d: 1 });
     const g = K(); for (const x of [-0.16, 0.16]) g.cyl(0.012, 0.012, 1.0, 4, { x, y: -1.0, c: P.canvas }); g.box(0.42, 0.04, 0.2, { y: -1.02, c: '#e8b04e' });
-    return M(k, [{ kit: g, at: [-1.55, 1.5, 2.15], anim: 'swing', speed: 1.6, amp: 0.35, ry: 0.35, always: true }], [-1.35, 3.95, -1.1]);
+    return M(k, [{ kit: g, at: [-1.55, 1.5, 2.15], anim: 'swing', speed: 1.6, amp: 0.35, ry: 0.35, always: true }], [-1.35, 3.95 + u, -1.1]);
   },
-  medlab: () => {
-    const k = K(), red = '#ff6f7d', mint = '#bfe9df'; pad(k, 3.25, { lights: red, sides: 8 });
-    k.cyl(2.2, 2.3, 1.7, 20, { x: -0.4, y: 0.3, c: '#f4f7f6', rough: 0.4, metal: 0.1 }); k.torus(2.24, 0.07, { x: -0.4, y: 1.18, c: red, glow: 0.35, seg: 36 }); k.torus(2.24, 0.1, { x: -0.4, y: 2.0, c: P.hull2, seg: 36 });
-    k.dome(2.2, { x: -0.4, y: 2.0, s: [1, 0.52, 1], seg: 24, c: mint, rough: 0.12, metal: 0.4, glow: 0.1 }); k.ring(6, 0, () => k.pipe([[0, 3.14, 0], [0, 2.92, 1.1], [0, 2.02, 2.2]], 0.045, { x: -0.4, c: P.hull, len: 8, seg: 6 }));
+  medlab: (n = 0) => {
+    const u = n * TALL.h, k = K(), red = '#ff6f7d', mint = '#bfe9df'; pad(k, 3.25, { lights: red, sides: 8 });
+    k.cyl(2.2, 2.3, 1.7 + u, 20, { x: -0.4, y: 0.3, c: '#f4f7f6', rough: 0.4, metal: 0.1 }); k.torus(2.24, 0.07, { x: -0.4, y: 1.18, c: red, glow: 0.35, seg: 36 }); k.torus(2.24, 0.1, { x: -0.4, y: 2.0 + u, c: P.hull2, seg: 36 });
+    k.dome(2.2, { x: -0.4, y: 2.0 + u, s: [1, 0.52, 1], seg: 24, c: mint, rough: 0.12, metal: 0.4, glow: 0.1 }); k.ring(6, 0, () => k.pipe([[0, 3.14 + u, 0], [0, 2.92 + u, 1.1], [0, 2.02 + u, 2.2]], 0.045, { x: -0.4, c: P.hull, len: 8, seg: 6 }));
     // Cruz no alto, visível de qualquer lado.
-    for (const ry of [0, PI / 2]) { k.box(0.26, 0.86, 0.14, { x: -0.4, y: 3.25, ry, c: red, glow: 0.75 }); k.box(0.86, 0.26, 0.14, { x: -0.4, y: 3.55, ry, c: red, glow: 0.75 }); }
+    for (const ry of [0, PI / 2]) { k.box(0.26, 0.86, 0.14, { x: -0.4, y: 3.25 + u, ry, c: red, glow: 0.75 }); k.box(0.86, 0.26, 0.14, { x: -0.4, y: 3.55 + u, ry, c: red, glow: 0.75 }); }
     k.box(1.7, 1.55, 1.9, { x: 2.0, z: -0.3, y: 0.3, c: P.hull, rough: 0.45 }); k.box(1.8, 0.12, 2.0, { x: 2.0, z: -0.3, y: 1.85, c: P.hull2 }); k.box(0.5, 0.3, 1.2, { x: 2.0, z: -0.3, y: 1.97, c: P.panel, metal: 0.4 }); vents(k, 2.86, 0.7, -0.3, PI / 2, 5);
     k.at(-0.4, 0, 2.22, 0, () => { k.box(1.35, 1.65, 0.3, { y: 0.28, c: P.hull2 }); for (const x of [-0.29, 0.29]) k.box(0.54, 1.4, 0.36, { x, y: 0.3, c: '#9fd9e6', rough: 0.08, metal: 0.4, glow: 0.12 }); k.box(1.55, 0.1, 0.9, { y: 1.95, z: 0.32, c: red, rough: 0.6 }); });
     for (const a of [-1.15, -0.72, 0.72, 1.15, 2.2, 2.75, 3.5, 4.1]) k.at(-0.4 + Math.sin(a) * 2.22, 0, Math.cos(a) * 2.22, a, () => win(k, 0.66, 0.5, { y: 1.35 }));
+    for (let f = 1; f <= n; f++) { const y = f * TALL.h; k.torus(2.27, 0.09, { x: -0.4, y: 0.2 + y, c: P.hull2, seg: 36 }); k.torus(2.25, 0.06, { x: -0.4, y: 1.18 + y - 0.35, c: mint, glow: 0.3, seg: 36 }); for (const a of [-1.8, -1.15, -0.55, 0, 0.55, 1.15, 1.8, 2.4, 3.1, 3.8]) k.at(-0.4 + Math.sin(a) * 2.24, 0, Math.cos(a) * 2.24, a, () => win(k, 0.72, 0.62, { y: 1.05 + y })); }
+    if (n) { k.box(0.95, u + 1.7, 0.95, { x: 1.95, z: -1.3, y: 0.3, c: '#9fd9e6', rough: 0.08, metal: 0.4 }); k.box(1.05, 0.12, 1.05, { x: 1.95, z: -1.3, y: 2.0 + u, c: P.hull2 }); for (const [x, z] of [[1.45, -0.8], [2.45, -0.8], [1.45, -1.8], [2.45, -1.8]]) k.box(0.08, u + 1.75, 0.08, { x, z, y: 0.3, c: P.hull2 }); k.box(0.7, 0.95, 0.7, { x: 1.95, z: -1.3, y: 0.4 + u * 0.6, c: red, rough: 0.6 }); }
     // Reservatórios de cultura das vacinas.
     [[1.45, '#7fe0c8'], [2.0, '#ffd27a'], [2.55, '#ff9aa6']].forEach(([x, c]) => { k.cyl(0.21, 0.21, 0.85, 14, { x: x as number, z: 1.05, y: 0.42, c: c as string, rough: 0.12, metal: 0.2, glow: 0.4 }); k.cyl(0.24, 0.24, 0.13, 14, { x: x as number, z: 1.05, y: 0.28, c: P.dark }); k.cyl(0.24, 0.24, 0.12, 14, { x: x as number, z: 1.05, y: 1.27, c: P.dark }); }); k.pipe([[1.45, 1.4, 1.05], [2, 1.62, 1.0], [2.55, 1.4, 1.05]], 0.035, { c: P.steel, metal: 0.7 });
     const r = K(); r.torus(0.62, 0.05, { rx: 0, c: P.white, metal: 0.5, seg: 26 }); r.ball(0.1, { x: 0.62, c: red, glow: 0.8, d: 1 }); r.ball(0.1, { x: -0.62, c: mint, glow: 0.8, d: 1 });
     return M(k, [{ kit: r, at: [2.0, 2.95, -0.3], anim: 'spin', speed: 1.1 }], [2.0, 2.3, -0.3]);
   },
-  depot: () => {
-    const k = K(); pad(k, 2.95, { c: '#8f8577', sides: 4 });
-    k.box(4.3, 1.7, 3.1, { y: 0.28, c: P.hull2, rough: 0.7 });
-    for (let i = 0; i < 6; i++) k.box(0.12, 1.75, 3.2, { x: -2 + i * 0.8, y: 0.27, c: P.steel, metal: 0.4 });
-    k.cyl(1.72, 1.72, 4.45, 14, { rz: PI / 2, y: 1.85, s: [0.62, 1, 1], c: '#c96f4a', rough: 0.75 }); 
+  depot: (n = 0) => {
+    const u = n * TALL.h, k = K(); pad(k, 2.95, { c: '#8f8577', sides: 4 });
+    k.box(4.3, 1.7 + u, 3.1, { y: 0.28, c: P.hull2, rough: 0.7 });
+    for (let i = 0; i < 6; i++) k.box(0.12, 1.75 + u, 3.2, { x: -2 + i * 0.8, y: 0.27, c: P.steel, metal: 0.4 });
+    k.cyl(1.72, 1.72, 4.45, 14, { rz: PI / 2, y: 1.85 + u, s: [0.62, 1, 1], c: '#c96f4a', rough: 0.75 }); 
     k.box(1.9, 1.5, 0.2, { z: 1.52, y: 0.28, c: P.dark, metal: 0.5 }); for (let i = 0; i < 4; i++) k.box(1.7, 0.09, 0.26, { z: 1.52, y: 0.5 + i * 0.32, c: P.steel, metal: 0.5 });
     k.box(0.5, 0.12, 0.25, { z: 1.62, y: 1.86, c: P.amber, glow: 0.8 });
+    for (let f = 1; f <= n; f++) { const y = 0.28 + f * TALL.h; k.box(4.42, 0.14, 3.24, { y: y - 0.16, c: P.dark, metal: 0.4 }); k.box(1.5, 1.2, 0.16, { z: 1.56, y: y + 0.12, c: P.dark, metal: 0.5 }); for (let i = 0; i < 3; i++) k.box(1.34, 0.08, 0.22, { z: 1.56, y: y + 0.3 + i * 0.34, c: P.steel, metal: 0.5 }); k.box(1.7, 0.08, 0.5, { z: 1.8, y: y, c: P.wood2 }); for (const x of [-1.5, 1.5]) win(k, 0.7, 0.42, { x, z: 1.6, y: y + 0.6 }); }
+    if (n) { const y = 1.95 + u; k.box(0.2, 0.2, 2.3, { z: 1.7, y: y + 0.5, c: P.amber, metal: 0.4 }); k.pipe([[0, y + 0.5, 1.5], [0, y - 0.15, 1.5]], 0.05, { c: P.amber, len: 2, seg: 5 }); k.cyl(0.02, 0.02, 1.3, 4, { z: 2.7, y: y - 0.8, c: P.dark }); k.box(0.62, 0.55, 0.62, { z: 2.7, y: y - 1.35, c: P.wood, rough: 0.9 }); for (const z of [-0.5, 0.5]) k.box(0.1, 2.1 + u, 0.1, { x: 2.75, z, y: 0.26, c: P.steel, metal: 0.6 }); k.box(0.8, 0.1, 1.2, { x: 2.62, y: 0.3 + u * 0.55, c: P.amber, metal: 0.4 }); k.box(0.6, 0.6, 0.7, { x: 2.62, y: 0.4 + u * 0.55, c: P.wood2 }); k.box(0.3, 0.14, 1.2, { x: 2.7, y: 2.3 + u, c: P.dark }); }
     [[1.7, 2.35, 0.75, P.wood2], [0.95, 2.45, 0.55, P.wood], [-1.8, 2.3, 0.7, P.amber], [-1.1, 2.4, 0.5, P.hull]].forEach(([x, z, s, c], i) => k.box(s as number, s as number, s as number, { x: x as number, z: z as number, y: 0.26, ry: i * 0.4, c: c as string, rough: 0.8 }));
     k.box(0.5, 0.5, 0.5, { x: 1.6, z: 2.35, y: 1.02, ry: 0.3, c: P.wood });
     return M(k);
   },
-  workshop: () => {
-    const k = K(); pad(k, 3.1, { c: '#8f8577', sides: 6 });
-    k.box(3.5, 1.9, 2.5, { z: -0.7, y: 0.28, c: P.brick, rough: 0.9 }); k.box(3.9, 0.18, 3.1, { z: -0.6, y: 2.2, rx: 0.1, c: P.steel, metal: 0.55, rough: 0.55 });
+  workshop: (n = 0) => {
+    const u = n * TALL.h, k = K(); pad(k, 3.1, { c: '#8f8577', sides: 6 });
+    k.box(3.5, 1.9 + u, 2.5, { z: -0.7, y: 0.28, c: P.brick, rough: 0.9 }); k.box(3.9, 0.18, 3.1, { z: -0.6, y: 2.2 + u, rx: 0.1, c: P.steel, metal: 0.55, rough: 0.55 });
     for (const x of [-1.75, 1.75]) k.box(0.18, 2.1, 0.18, { x, z: 1.6, y: 0.26, c: P.wood }); k.box(3.9, 0.12, 1.7, { z: 1.25, y: 2.25, rx: 0.12, c: P.canvas, rough: 0.95 });
     k.box(2.3, 0.14, 0.8, { z: 1.1, y: 1.0, c: P.wood2 }); for (const x of [-1, 1]) k.box(0.14, 0.75, 0.6, { x, z: 1.1, y: 0.27, c: P.wood });
     k.cyl(0.18, 0.18, 0.3, 10, { x: -0.6, z: 1.1, y: 1.13, c: P.steel, metal: 0.8 }); k.box(0.4, 0.2, 0.26, { x: 0.5, z: 1.1, y: 1.13, c: P.red, rough: 0.5 }); win(k, 1.0, 0.6, { x: -0.8, z: 0.57, y: 1.15 }); win(k, 1.0, 0.6, { x: 0.9, z: 0.57, y: 1.15 });
-    stack(k, 1.2, -1.4, 0.3, 3.1, P.brick); k.box(0.8, 0.7, 0.8, { x: -2.35, z: 0.4, y: 0.26, c: P.wood, ry: 0.3 });
+    stack(k, 1.2, -1.4, 0.3, 3.1 + u, P.brick); for (let f = 1; f <= n; f++) { const y = 0.28 + f * TALL.h; k.box(3.62, 0.14, 2.62, { z: -0.7, y: y - 0.14, c: P.wood2, rough: 0.9 }); for (const x of [-1.15, 0, 1.15]) win(k, 0.85, 0.72, { x, z: 0.57, y: y + 0.5 }); for (const z of [-1.4, -0.3]) for (const s of [-1, 1]) win(k, 0.7, 0.6, { x: s * 1.77, z, y: y + 0.55, ry: PI / 2 }); for (const x of [-0.8, 0.8]) win(k, 0.9, 0.6, { x, z: -1.97, y: y + 0.55 }); k.box(3.4, 0.08, 0.12, { z: 0.62, y: y + 0.36, c: P.steel, metal: 0.5 }); } if (n) { for (const x of [-1.95, -2.3]) k.box(0.06, u + 2.3, 0.06, { x, z: 0.45, y: 0.26, c: P.steel, metal: 0.6 }); for (let i = 0; i < (u + 2.1) / 0.32; i++) k.box(0.35, 0.05, 0.05, { x: -2.12, z: 0.45, y: 0.5 + i * 0.32, c: P.steel, metal: 0.6 }); k.box(0.16, 0.16, 1.6, { x: 0, z: 1.0, y: 2.05 + u, c: P.dark, metal: 0.5 }); k.cyl(0.02, 0.02, 1.1, 4, { x: 0, z: 1.7, y: 1.0 + u, c: P.dark }); k.torus(0.3, 0.07, { x: 0, z: 1.7, y: 0.75 + u, rx: 0, c: P.brass, metal: 0.8, seg: 14 }); } k.box(0.8, 0.7, 0.8, { x: -2.35, z: 0.4, y: 0.26, c: P.wood, ry: 0.3 });
     const g = K(); g.cyl(0.42, 0.42, 0.12, 12, { rx: PI / 2, c: P.brass, metal: 0.8, rough: 0.35 }); g.ring(8, 0.44, () => g.box(0.12, 0.12, 0.12, { c: P.brass, metal: 0.8 })); 
     const g2 = K(); g2.cyl(0.44, 0.44, 0.12, 12, { rx: PI / 2, y: 0, c: P.brass, metal: 0.8, rough: 0.35 }); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; g2.box(0.13, 0.13, 0.12, { x: Math.cos(a) * 0.48, y: Math.sin(a) * 0.48 - 0.065, rz: 0, c: P.brass, metal: 0.8 }); }
-    return M(k, [{ kit: g2, at: [0, 1.75, 0.66], anim: 'spinZ', speed: 1.4 }], [1.2, 3.4, -1.4]);
+    return M(k, [{ kit: g2, at: [0, 1.75, 0.66], anim: 'spinZ', speed: 1.4 }], [1.2, 3.4 + u, -1.4]);
   },
   collector: () => {
     const k = K(); pad(k, 2.0, { c: '#8f8577', sides: 6 });
@@ -121,15 +134,16 @@ const MAKE: Record<BId, Make> = {
     k.cyl(0.045, 0.045, 1.4, 6, { x: 2.6, y: 0.1, c: P.steel, metal: 0.6 }); k.ball(0.12, { x: 2.6, y: 1.55, c: P.amber, glow: 0.8, night: true });
     return M(k);
   },
-  lab: () => {
-    const k = K(); pad(k, 3.3, { lights: P.teal });
-    k.cyl(2.45, 2.65, 1.75, 8, { y: 0.3, ry: PI / 8, c: P.hull, rough: 0.45, metal: 0.15 }); k.cyl(2.72, 2.72, 0.2, 8, { y: 1.98, ry: PI / 8, c: P.dark, metal: 0.4 }); k.cyl(1.75, 2.3, 0.6, 8, { y: 2.18, ry: PI / 8, c: P.hull2, metal: 0.2, rough: 0.5 });
-    k.dome(1.45, { y: 2.75, c: P.glass, rough: 0.06, metal: 0.55, glow: 0.12, s: [1, 0.85, 1] }); k.torus(1.48, 0.09, { y: 2.78, c: P.dark, metal: 0.6 });
+  lab: (n = 0) => {
+    const u = n * TALL.h, k = K(); pad(k, 3.3, { lights: P.teal });
+    k.cyl(2.45, 2.65, 1.75 + u, 8, { y: 0.3, ry: PI / 8, c: P.hull, rough: 0.45, metal: 0.15 }); k.cyl(2.72, 2.72, 0.2, 8, { y: 1.98 + u, ry: PI / 8, c: P.dark, metal: 0.4 }); k.cyl(1.75, 2.3, 0.6, 8, { y: 2.18 + u, ry: PI / 8, c: P.hull2, metal: 0.2, rough: 0.5 });
+    k.dome(1.45, { y: 2.75 + u, c: P.glass, rough: 0.06, metal: 0.55, glow: 0.12, s: [1, 0.85, 1] }); k.torus(1.48, 0.09, { y: 2.78 + u, c: P.dark, metal: 0.6 });
     k.ring(8, 2.5, (i) => { if (i % 2) win(k, 1.1, 0.55, { y: 1.1 }); else k.box(1.2, 0.1, 0.1, { y: 0.75, c: P.teal, glow: 0.6 }); }); door(k, 2.48, 0);
-    k.box(0.9, 0.6, 0.7, { x: -2.3, z: -1.5, y: 0.3, ry: 0.9, c: P.panel, metal: 0.4 }); k.cyl(0.05, 0.05, 1.6, 6, { x: 1.6, z: -1.2, y: 2.1, c: P.steel, metal: 0.7 });
+    k.box(0.9, 0.6, 0.7, { x: -2.3, z: -1.5, y: 0.3, ry: 0.9, c: P.panel, metal: 0.4 }); k.cyl(0.05, 0.05, 1.6, 6, { x: 1.6, z: -1.2, y: 2.1 + u, c: P.steel, metal: 0.7 });
+    for (let f = 1; f <= n; f++) { const y = f * TALL.h; k.cyl(2.7, 2.7, 0.14, 8, { y: y + 0.14, ry: PI / 8, c: P.dark, metal: 0.4 }); k.ring(8, 2.47, (i) => { if ((i + f) % 2) win(k, 1.15, 0.62, { y: 0.95 + y }); else { k.box(1.2, 0.1, 0.1, { y: 0.62 + y, c: P.teal, glow: 0.6 }); win(k, 0.5, 0.5, { y: 1.0 + y }); } }); if (f === n) k.at(-2.3, 0, 1.2, -1.1, () => { k.box(1.1, 0.1, 0.9, { y: y + 0.24, c: P.hull2 }); k.cyl(0.07, 0.07, 0.6, 8, { y: y + 0.3, z: 0.15, c: P.dark }); k.cyl(0.13, 0.09, 0.8, 12, { y: y + 0.8, z: 0.15, rx: -0.9, c: P.brass, metal: 0.7 }); }); }
     const d = K(); d.dome(0.75, { rx: 2.15, c: P.hull, rough: 0.4 }); d.cyl(0.03, 0.03, 0.8, 5, { rx: 0.6, z: 0.18, y: 0.2, c: P.dark }); d.ball(0.08, { z: 0.42, y: 0.55, c: P.amber, glow: 0.9 }); d.cyl(0.09, 0.09, 0.5, 8, { y: -0.6, c: P.dark });
     const h = K(); h.torus(0.62, 0.035, { c: P.teal, glow: 0.9 }); h.torus(0.42, 0.03, { rx: 1.1, c: P.cyan, glow: 0.9 }); h.ball(0.2, { c: P.white, glow: 0.8 });
-    return M(k, [{ kit: d, at: [1.6, 4, -1.2], anim: 'spin', speed: 0.35, always: true }, { kit: h, at: [0, 3.25, 0], anim: 'spin', speed: 1.6 }], [0, 4, 0]);
+    return M(k, [{ kit: d, at: [1.6, 4 + u, -1.2], anim: 'spin', speed: 0.35, always: true }, { kit: h, at: [0, 3.25 + u, 0], anim: 'spin', speed: 1.6 }], [0, 4 + u, 0]);
   },
   sawmill: () => {
     const k = K(); pad(k, 3.1, { c: '#8f8577', sides: 6 });
@@ -223,9 +237,9 @@ const MAKE: Record<BId, Make> = {
     const d = K(); d.cyl(0.68, 0.68, 1.4, 10, { rz: PI / 2, c: P.leaf, rough: 0.7 }); for (const x of [-0.6, 0, 0.6]) d.cyl(0.71, 0.71, 0.09, 10, { rz: PI / 2, x, c: P.dark, metal: 0.4 }); d.box(0.6, 0.1, 0.5, { y: 0.62, c: P.dark });
     return M(k, [{ kit: d, at: [0, 1.3, 0], anim: 'spinX', speed: 0.6 }], [0, 1.9, 0]);
   },
-  greenhouse: () => {
-    const k = K(); pad(k, 3.3, { c: '#8f8577', sides: 8 }); k.box(3.4, 0.5, 4.5, { y: 0.28, c: P.hull, rough: 0.6 });
-    k.add(new Kit().cyl(1.62, 1.62, 4.3, 18, { rx: PI / 2 }).geo(), { y: 0.75, s: [1, 1.15, 1], c: '#bff0ea', rough: 0.05, metal: 0.5, glow: 0.1 }); for (let i = 0; i < 6; i++) k.add(new Kit().torus(1.66, 0.055, { rx: 0, seg: 22 }).geo(), { z: -2.1 + i * 0.84, y: 0.75, s: [1, 1.15, 1], c: P.hull, metal: 0.4 }); k.box(0.09, 0.09, 4.4, { y: 2.58, c: P.hull });
+  greenhouse: (n = 0) => {
+    const u = n * TALL.h, k = K(); pad(k, 3.3, { c: '#8f8577', sides: 8 }); k.box(3.4, 0.5, 4.5, { y: 0.28, c: P.hull, rough: 0.6 });
+    k.add(new Kit().cyl(1.62, 1.62, 4.3, 18, { rx: PI / 2 }).geo(), { y: 0.75 + u, s: [1, 1.15, 1], c: '#bff0ea', rough: 0.05, metal: 0.5, glow: 0.1 }); for (let i = 0; i < 6; i++) k.add(new Kit().torus(1.66, 0.055, { rx: 0, seg: 22 }).geo(), { z: -2.1 + i * 0.84, y: 0.75 + u, s: [1, 1.15, 1], c: P.hull, metal: 0.4 }); for (let f = 0; f < n; f++) { const y = 0.78 + f * TALL.h; k.box(3.1, TALL.h - 0.14, 4.2, { y, c: '#bff0ea', rough: 0.05, metal: 0.5, glow: 0.1 }); k.box(3.4, 0.14, 4.5, { y: y + TALL.h - 0.14, c: P.hull, rough: 0.6 }); for (const x of [-1.6, 1.6]) { for (let i = 0; i < 6; i++) k.box(0.09, TALL.h - 0.1, 0.09, { x, z: -2.1 + i * 0.84, y, c: P.hull, metal: 0.4 }); k.box(0.34, 0.2, 4.1, { x: x * 1.09, y: y + 0.12, c: P.wood2 }); for (let i = 0; i < 6; i++) k.ball(0.27, { d: 1, x: x * 1.1, z: -1.85 + i * 0.74, y: y + 0.46, c: (i + f) % 2 ? P.leaf : '#9cc25a', rough: 0.9 }); } for (const x of [-0.8, 0.8]) k.ball(0.3, { d: 1, x, z: 2.2, y: y + 0.9 + (f ? 0 : 0.5), c: P.leaf, rough: 0.9 }); } k.box(0.09, 0.09, 4.4, { y: 2.58 + u, c: P.hull });
     k.box(0.95, 1.6, 0.16, { z: 2.24, y: 0.35, c: P.dark, metal: 0.4 }); for (let i = 0; i < 5; i++) for (const x of [-1.55, 1.55]) k.ball(0.34, { d: 1, x, z: -1.8 + i * 0.9, y: 0.95, c: i % 2 ? P.leaf : '#86b14a', rough: 0.9 }); tank(k, -2.5, -0.6, 0.42, 0.9, P.cyan); k.pipe([[-2.4, 0.9, -0.3], [-2.1, 0.7, 0.2], [-1.7, 0.6, 0.3]], 0.06, { c: P.steel });
     return M(k, [], [0, 3, 0]);
   },
@@ -328,4 +342,4 @@ const MAKE: Record<BId, Make> = {
   },
 };
 const cache = new Map<BId, Model>();
-export function buildingModel(id: BId): Model { let m = cache.get(id); if (!m) cache.set(id, (m = MAKE[id]())); return m; }
+export function buildingModel(id: BId, n = 0, face = ''): Model { const key = `${id}+${n}${face}` as BId; let m = cache.get(key); if (!m) { dim = n ? 0.5 : 1; front = face; cache.set(key, (m = MAKE[id](n))); } return m; }

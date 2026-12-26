@@ -19,7 +19,7 @@ export class CameraRig {
   readonly target = new THREE.Vector3(0, 1, 0);
   readonly heading = new THREE.Vector3(1, 0, 0);
   /** Câmera baixa, rente ao chão, para o céu aparecer na imagem. `floor` diz a altura do terreno embaixo dela. */
-  low = false; /** Quanto o olhar sobe com a câmera baixa. */ skyward = 0.12; private lowK = 0; floor: ((p: THREE.Vector3) => number) | null = null; get lowered() { return this.lowK; }
+  low = false; /** Lente fixa das câmeras da Central (graus), ou 0. */ fitting = 0; /** Quanto o olhar sobe com a câmera baixa. */ skyward = 0.12; private lowK = 0; floor: ((p: THREE.Vector3) => number) | null = null; get lowered() { return this.lowK; }
   /** `whole` é a distância em que o planeta inteiro cabe na tela; `max` vai além, até a lua aparecer junto. */
   dist = 46; want = 46; whole = DIST_ORBIT; max = DIST_ORBIT; ground = 2;
   /** Acompanha algo que voa: direção e altitude a cada quadro. `lift` é a altitude atual da câmera acima do chão. */
@@ -105,7 +105,7 @@ export class CameraRig {
   get view() { return lerp(this.dist + this.lift * 4.6, 700, this.bodyK); }
 
   update(dt: number, groundH: number) {
-    this.wide = clamp(this.wide + (this.body && this.gaze ? dt : -dt) / 1.4); this.footK = clamp(this.footK + (this.foot ? dt : -dt) / 1.2); this.cam.fov = lerp(lerp(this.fov0, 62, smoothstep(0, 1, this.wide)), this.cam.aspect < 1 ? 66 : 52, smoothstep(0, 1, this.footK)); this.bodyK = clamp(this.bodyK + (this.body ? dt : -dt) / 1.5); if (this.body) return this.onBody(dt); if (this.foot) return this.onFoot(this.foot, dt);
+    this.wide = clamp(this.wide + (this.body && this.gaze ? dt : -dt) / 1.4); this.footK = clamp(this.footK + (this.foot ? dt : -dt) / 1.2); this.cam.fov = this.fitting || lerp(lerp(this.fov0, 62, smoothstep(0, 1, this.wide)), this.cam.aspect < 1 ? 66 : 52, smoothstep(0, 1, this.footK)); this.bodyK = clamp(this.bodyK + (this.body ? dt : -dt) / 1.5); if (this.body) return this.onBody(dt); if (this.foot) return this.onFoot(this.foot, dt);
     const k = 1 - Math.exp(-dt * 7);
     this.dist = Math.exp(lerp(Math.log(this.dist), Math.log(this.want), k));
     this.ground = lerp(this.ground, groundH, 1 - Math.exp(-dt * 5));

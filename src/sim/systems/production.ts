@@ -1,3 +1,4 @@
+import { floorPower } from './floors';
 import { groveK } from './grove';
 import { cropTime, harvest } from './soil';
 import { RECIPES, BUILDINGS, levelPower, levelSpeed, type Recipe } from '../../data/buildings';
@@ -72,11 +73,11 @@ export function demandOf(sim: Sim, b: Building): number {
   const def = BUILDINGS[b.type];
   if (!def.use || b.state !== 'active') return 0;
   const rc = b.recipe ? RECIPES[b.recipe] : null;
-  if (b.type === 'medlab') return !b.paused && b.hp > 0 ? def.use * levelPower(b.level) * (sim.s.colonists.some((c) => c.task?.b === b.id && c.task.phase === 1) ? 1 : 0.1) : 0;
+  if (b.type === 'medlab') return !b.paused && b.hp > 0 ? def.use * levelPower(b.level) * floorPower(b) * (sim.s.colonists.some((c) => c.task?.b === b.id && c.task.phase === 1) ? 1 : 0.1) : 0;
   if (!wantsToRun(sim, b)) return 0;
   // Bancadas só gastam enquanto alguém trabalha nelas.
   if ((rc?.manual || (def.research && !def.drones && b.type !== 'workshop')) && !sim.s.colonists.some((c) => c.task?.b === b.id && c.task.phase === 1)) return def.use * 0.1;
-  return def.use * levelPower(b.level);
+  return def.use * levelPower(b.level) * floorPower(b);
 }
 
 export function startCycle(b: Building) {

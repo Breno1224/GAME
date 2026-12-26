@@ -1,3 +1,4 @@
+import { floorBeds } from './floors';
 import { clamp, copy, offsetBearing, tangentTo } from '../../core/math';
 import { BUILDINGS } from '../../data/buildings';
 import { CHILD, EYES, GROW, HAIRS, HAIR_STYLES, INHERIT, NAMES, PEOPLE, POP_MAX, RECRUITS, RECRUIT_COST, ROLE_BY_SKILL, STAGE, TRAVEL, TRIMS, stageOf, type Stage } from '../../data/people';
@@ -11,7 +12,7 @@ import { ensureSoul } from './social';
 import { FAMILY } from '../../data/family';
 import { LIFE } from '../../data/life';
 import { gone, kin } from './life';
-import type { Colonist, JobCat, SkillKey } from '../state';
+import type { Building, Colonist, JobCat, SkillKey } from '../state';
 
 export const stage = (c: Colonist): Stage => (c.grow >= GROW && (c.years ?? 0) >= LIFE.elder ? 'elder' : stageOf(c.grow));
 export const isElder = (c: Colonist) => stage(c) === 'elder';
@@ -22,7 +23,9 @@ export const person = (sim: Sim, id: string | undefined) => (id === undefined ? 
 
 /** Pessoas na colônia, contando quem está a caminho: pousando ou por nascer. */
 export const headcount = (sim: Sim) => sim.s.colonists.length + away(sim).length + sim.s.pop.arrivals.length + sim.s.pop.expecting.length;
-export function beds(sim: Sim): number { let n = 0; for (const b of sim.s.buildings) if (b.state === 'active') n += Math.floor((BUILDINGS[b.type].beds ?? 0) * (1 + (b.level - 1) * 0.5)); return n + cityBeds(sim); }
+/** Camas de uma construção, com o nível e os andares. */
+export const bedsOf = (b: Building) => (b.state === 'active' ? Math.floor((BUILDINGS[b.type].beds ?? 0) * (1 + (b.level - 1) * 0.5)) + floorBeds(b) : 0);
+export function beds(sim: Sim): number { let n = 0; for (const b of sim.s.buildings) n += bedsOf(b); return n + cityBeds(sim); }
 function noRoom(sim: Sim): string | null {
   if (headcount(sim) >= POP_MAX) return `Limite de ${POP_MAX} pessoas`;
   if (headcount(sim) >= beds(sim)) return 'Faltam camas: construa ou melhore moradias';
