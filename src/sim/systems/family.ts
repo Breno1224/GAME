@@ -1,3 +1,4 @@
+import { LEAD, MAYOR } from '../../data/mayor';
 import { listed } from '../../core/text';
 import { angle, offsetBearing, type V3 } from '../../core/math';
 import { hash01 } from '../../core/rng';
@@ -28,7 +29,7 @@ export const ageOf = (c: Colonist) => (c.grow < GROW ? Math.floor((c.grow / GROW
 export const bdayIn = (sim: Sim, c: Colonist) => { const d = (((bdayOf(c) - sim.day) % FAMILY.every) + FAMILY.every) % FAMILY.every; return d === 0 && sim.s.family.day >= sim.day ? FAMILY.every : d; };
 export const isBday = (sim: Sim, c: Colonist) => sim.day % FAMILY.every === bdayOf(c) && sim.day > 2;
 export const happy = (sim: Sim, c: Colonist) => (c.joy ?? 0) > sim.s.time;
-const cheer = (sim: Sim, c: Colonist, days: number) => { c.joy = Math.max(c.joy ?? 0, sim.s.time + days * 480 * wearFx(c, 'joy')); c.needs.rest = Math.min(100, c.needs.rest + 20); };
+export const cheer = (sim: Sim, c: Colonist, days: number) => { c.joy = Math.max(c.joy ?? 0, sim.s.time + days * 480 * wearFx(c, 'joy')); c.needs.rest = Math.min(100, c.needs.rest + 20); };
 
 export const rejoice = (sim: Sim, l: Colonist[], days: number) => { for (const c of l) cheer(sim, c, days); };
 
@@ -126,7 +127,7 @@ export function updateFamily(sim: Sim, dt: number) {
     if (on.k === 'wed' && hit(FAMILY.vows)) sim.bus.emit('family', { what: 'vows', at: on.at });
     if (on.k === 'wed' && hit(FAMILY.petals) && a && b) { const g = page(sim, 'wed', [a.id, b.id], `Casamento de ${a.name} e ${b.name}. ${VOWS[Math.floor(hash01(n, 7) * VOWS.length) % VOWS.length]}`); sim.bus.emit('family', { what: 'petals', at: on.at, page: g }); }
     if (on.k === 'bday' && hit(15) && a) { const l = on.who.slice(0, on.n ?? 1).map((id) => person(sim, id)).filter((c): c is Colonist => !!c), g = page(sim, 'bday', l.map((c) => c.id), l.map((c) => `${c.name} fez ${ageOf(c) < 1 ? 'o primeiro aniversário' : `${ageOf(c)} anos`} e ${WISHES[Math.floor(hash01(code(c.id), n) * WISHES.length) % WISHES.length]}`).join('. ') + '.'); if (on.rich) addRelic(sim, 'k_candle'); sim.bus.emit('family', { what: 'cake', at: on.at, page: g }); }
-    if (on.t >= (on.k === 'wed' ? FAMILY.wed : on.k === 'bye' ? LIFE.farewell : FAMILY.bday)) { if (on.k === 'council') F.on = null; else close(sim); } return;
+    if (on.t >= (on.k === 'wed' ? FAMILY.wed : on.k === 'bye' ? LIFE.farewell : on.k === 'habit' ? MAYOR.habit : FAMILY.bday)) { if (on.k === 'habit') { for (let i = 0; i < on.who.length; i++) for (let j = i + 1; j < on.who.length; j++) { const p = person(sim, on.who[i]), q = person(sim, on.who[j]); if (p && q) befriend(sim, p, q, on.rich ? 1.5 : 0.8); } F.on = null; } else if (on.k === 'council') F.on = null; else close(sim); } return;
   }
   const bye = wakeReady(sim); if (bye) { sim.s.life.wake.shift(); openBye(sim, bye); return; }
   if (F.plan) { F.plan.t += dt; if (F.plan.t > 6 && !wedWait(sim)) { openWed(sim); return; } }
@@ -151,5 +152,6 @@ export function attendStep(sim: Sim, c: Colonist, t: Task, dt: number): Res {
   }
   if (on.k === 'bye') { face(c, on.at); c.anim = on.t > 8 && on.t < 14 && i % 3 === 0 ? 'pick' : on.t > LIFE.farewell - 8 && h < 0.5 ? 'wave' : 'idle'; return 'run'; }
   if (on.k === 'council') { face(c, on.at); c.anim = i === 0 ? (on.t % 9 < 6 ? 'talk' : 'idle') : h < 0.2 ? 'talk' : h < 0.75 ? 'sit' : h < 0.88 ? 'clap' : 'idle'; return 'run'; }
+  if (on.k === 'habit') { const d = sim.s.mayor.on ? LEAD[sim.s.mayor.on.k].habit : null; if (i === 0) { if (on.seats[1]) face(c, on.at); c.anim = on.rich ? (on.t % 10 < 7 ? 'talk' : 'wave') : d?.lead ?? 'talk'; } else { face(c, on.at); c.anim = on.rich ? (h < 0.55 ? 'clap' : isKid(c) ? 'jump' : 'idle') : d?.anims[(i + (beat % 2)) % 3] ?? 'idle'; } return 'run'; }
   face(c, on.at); const star = i < (on.n ?? 1); c.anim = on.t < 8 ? 'idle' : on.t < 15 ? (star ? 'idle' : 'clap') : star ? (stage(c) === 'baby' ? 'sit' : h < 0.5 ? 'wave' : 'jump') : h < 0.45 ? 'clap' : h < 0.75 ? 'dance' : 'wave'; return 'run';
 }

@@ -1,3 +1,4 @@
+import { Mayor, Peace } from './mayor';
 import { PART, PART_IDS } from '../data/giant';
 import { Giant, Script } from './ancient';
 import { POLE_NAME } from '../data/poles';
@@ -65,7 +66,7 @@ import { canFull, isFull, toggleFull, touch } from './screen';
 const shut = () => { game.panel = null; game.ui(); };
 export function Panels() {
   switch (game.panel) {
-    case 'family': return <Album />; case 'tree': return <Lineage />; case 'lang': return <Script />; case 'giant': return <Giant />; case 'rescue': return <Rescue />; case 'wear': return <Atelier />; case 'council': return <Council />; case 'guide': return <GuideBook />; case 'fossil': return <Nursery />; case 'jeep': return <Jeep />;
+    case 'family': return <Album />; case 'tree': return <Lineage />; case 'lang': return <Script />; case 'giant': return <Giant />; case 'rescue': return <Rescue />; case 'wear': return <Atelier />; case 'council': return <Council />; case 'mayor': return <Mayor />; case 'peace': return <Peace />; case 'guide': return <GuideBook />; case 'fossil': return <Nursery />; case 'jeep': return <Jeep />;
     case 'build': return <BuildMenu />; case 'research': return <Research />; case 'tech': return <Tech />; case 'missions': return <Missions />; case 'map': return <MapP />; case 'inventory': return <Inventory />; case 'planet': return <Planet />; case 'log': return <Log />; case 'work': return <Work />; case 'people': return <People />; case 'health': return <Health />; case 'past': return <Past />; case 'orbit': return <Orbit />; case 'museum': return <Museum />; case 'legends': return <Legends />; case 'radio': return <Radio />; case 'flag': return <FlagEditor />; case 'sky': return <Sky />; case 'trade': return <Trade />; case 'moon': return <Moon />; case 'dive': return <Dive />; case 'feast': return <Feast />; case 'menu': return <Menu />; case 'help': return <Help />; default: return null;
   }
 }

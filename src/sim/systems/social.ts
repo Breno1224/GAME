@@ -12,6 +12,8 @@ import { away } from './orbit';
 import { page } from './family';
 import { addRelic } from './museum';
 import { isRobot } from './robots';
+import { leadFriend } from './mayor';
+import { madAt } from './peace';
 
 export const blankSocial = (): SocialS => ({ bonds: {}, tales: [], auto: true });
 const num = (id: string) => { let n = 7; for (const x of id) n = (n * 31 + x.charCodeAt(0)) >>> 0; return n; };
@@ -53,7 +55,7 @@ export const friendsOf = (sim: Sim, c: Colonist, n = 5) => [...sim.s.colonists, 
 export function tale(sim: Sim, who: string[], text: string, icon: string) { const l = sim.s.social.tales; l.push({ t: Math.round(sim.s.time), who, text, icon }); if (l.length > SOCIAL.tales) l.splice(0, l.length - SOCIAL.tales); }
 export const talesOf = (sim: Sim, id: string) => sim.s.social.tales.filter((t) => t.who.includes(id)).reverse();
 export function befriend(sim: Sim, a: Colonist, b: Colonist, n: number) {
-  if (a === b || isRobot(a) || isRobot(b)) return; const B = sim.s.social.bonds, k = key(a.id, b.id), was = B[k] ?? start(sim, a.id, b.id), m = n > 0 ? prod(a, (t) => t.chat) * prod(b, (t) => t.chat) : 1, v = clamp(was + n * m, 0, 100); B[k] = Math.round(v * 1000) / 1000;
+  if (a === b || isRobot(a) || isRobot(b)) return; const B = sim.s.social.bonds, k = key(a.id, b.id), was = B[k] ?? start(sim, a.id, b.id), m = n > 0 ? prod(a, (t) => t.chat) * prod(b, (t) => t.chat) * leadFriend(sim) : 1, v = clamp(was + n * m, 0, 100); B[k] = Math.round(v * 1000) / 1000;
   const l0 = bondLevel(was), l1 = bondLevel(v); if (l1 <= l0 || stage(a) === 'baby' || stage(b) === 'baby') return;
   const T = BOND_TALES[l1], [x, y] = hash01(num(a.id), num(b.id)) < 0.5 ? [a, b] : [b, a], txt = T[Math.floor(hash01(num(k), l1) * T.length) % T.length].replaceAll('{a}', x.name).replaceAll('{b}', y.name);
   tale(sim, [a.id, b.id], txt, BONDS[l1].icon); if (l1 >= 2) sim.toast('good', l1 === 3 ? `${a.name} e ${b.name} agora são inseparáveis` : `${a.name} e ${b.name} agora são amigos`, a.pos, BONDS[l1].icon);
@@ -126,7 +128,7 @@ function meet(sim: Sim, b: V3): [V3, V3] | null {
 /** Procura companhia: ao anoitecer, ou quando não há nada urgente. */
 export function chatTask(sim: Sim, c: Colonist): Task | null {
   if (!c.soul || danger(sim) || stage(c) === 'baby' || (c.talk ?? 0) > sim.s.time) return null; const eve = sim.dayPhase > 0.6 && sim.dayPhase < 0.8; if (!eve && c.idle < 3.5) return null;
-  let best: Colonist | null = null, bs = 0; for (const o of sim.s.colonists) { if (o === c || !o.soul || stage(o) === 'baby' || (o.talk ?? 0) > sim.s.time || !(free(o) || (eve && pausable(o)))) continue; const d = angle(o.pos, c.pos) * R; if (d > 34) continue; const v = 1.4 - d / 34 + bondOf(sim, c.id, o.id) / 70 + (c.soul?.like === o.soul?.like ? 0.3 : 0); if (v > bs) { bs = v; best = o; } }
+  let best: Colonist | null = null, bs = 0; for (const o of sim.s.colonists) { if (o === c || !o.soul || stage(o) === 'baby' || (o.talk ?? 0) > sim.s.time || (sim.s.peace.list.length && madAt(sim, c.id) && madAt(sim, c.id) === madAt(sim, o.id)) || !(free(o) || (eve && pausable(o)))) continue; const d = angle(o.pos, c.pos) * R; if (d > 34) continue; const v = 1.4 - d / 34 + bondOf(sim, c.id, o.id) / 70 + (c.soul?.like === o.soul?.like ? 0.3 : 0); if (v > bs) { bs = v; best = o; } }
   if (!best) return null; const o: Colonist = best, at = meet(sim, o.pos); if (!at) return null;
   const n = Math.floor(sim.s.time) + num(c.id), a = c.soul!, b = o.soul!, topic: LikeId = hash01(n, 1) < 0.42 ? a.like : hash01(n, 2) < 0.5 ? b.like : LIKES[Math.floor(hash01(n, 3) * LIKES.length) % LIKES.length].id;
   o.task = { kind: 'chat', dir: at[1], who: c.id, topic, phase: 0, t: 0 }; o.path = undefined; o.pathKey = undefined; return { kind: 'chat', dir: at[0], who: o.id, topic, phase: 0, t: 0, how: 'talk' };

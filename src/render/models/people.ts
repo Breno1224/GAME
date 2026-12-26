@@ -5,6 +5,7 @@ import { STAGES, type Stage } from '../../data/people';
 import { stage } from '../../sim/systems/population';
 import { inTeam } from '../../sim/systems/rescue';
 import { LIFE, aged } from '../../data/life';
+import { LEAD } from '../../data/mayor';
 import { hash01 } from '../../core/rng';
 import { face, surf } from '../geo';
 import { U } from '../shared';
@@ -32,6 +33,7 @@ const glass = new THREE.ShaderMaterial({
   fragmentShader: 'varying vec3 n, v, w; uniform vec3 uSun, uSunColor, uSky; void main() { float f = pow(max(1.0 - abs(dot(normalize(n), v)), 0.0), 2.4); vec3 r = reflect(-v, normalize(n)); float s = pow(max(0.0, dot(normalize(w), normalize(uSun))), 40.0); gl_FragColor = vec4(uSky * (0.35 + f * 0.9) + uSunColor * s * 1.4 + vec3(0.12) * max(0.0, r.y), 0.07 + f * 0.62 + s * 0.6); }',
 });
 
+const PI = Math.PI;
 const E = { shL: 0, elL: 1, shR: 2, elR: 3, thL: 4, knL: 5, thR: 6, knR: 7, spine: 8, y: 9, head: 10, outL: 11, outR: 12, twist: 13, yaw: 14, pitch: 15, splay: 16, sway: 17, nod: 18 };
 const NP = 19;
 
@@ -41,7 +43,9 @@ export class Person {
   t: number; private lie = 0; private pose = new Array<number>(NP).fill(0); private first = true; private speed = 0; private blink = 2; /** Em serviço no resgate e em cima do patinete. */ duty = false; ride = false; /** Pose imposta por quem desenha, no lugar da que a simulação pede. */ as: Colonist['anim'] | null = null; bare = false; private h = new Array<number>(NP).fill(0); size = 1;
   constructor(readonly c: Colonist, private mat: THREE.Material) { let n = 7; for (const x of c.id) n = (n * 31 + x.charCodeAt(0)) >>> 0; this.n = n; this.t = hash01(n, 1) * 10; this.build(stage(c)); }
   private now() { return aged(this.c.look, this.c.years ?? 0); }
-  private gear: THREE.Group | null = null;
+  private gear: THREE.Group | null = null; private sash: THREE.Mesh | null = null;
+  /** Faixa de quem lidera a vila, do ombro ao quadril. */
+  private belt(on: boolean, c: string) { if (this.sash) { this.sash.visible = on; if (!on || this.sash.userData.c === c) return; this.sash.removeFromParent(); this.sash = null; } if (!on) return; const f = this.rig.f, m = new THREE.Mesh(shared('sash' + c, () => new Kit().torus(0.235, 0.022, { rx: PI / 2, ry: 0.86, y: 0.045, s: [1, 0.62, 2], c, rough: 0.8, seg: 34 }).ball(0.036, { x: 0.12, y: -0.09, z: 0.125, s: [1, 1, 0.5], c: '#ffd24a', metal: 0.7, d: 2 })), this.mat); m.scale.set(f.girth, 1, f.girth * 1.04); m.userData.c = c; m.castShadow = true; this.rig.bones[B.chest].add(m); this.sash = m; }
   /** Capacete vermelho e faixa refletiva de quem está em serviço no resgate. */
   private dress(on: boolean) {
     if (this.gear) { this.gear.visible = on; return; } if (!on) return; const g = (this.gear = new THREE.Group()), hs = this.rig.f.head, f = this.rig.f, hat = new THREE.Mesh(shared('rhat', () => hatKit('helmet', 2, false).ball(0.02, { y: 0.225, z: 0.135, c: '#fff6d8', glow: 0.99, d: 1 })), this.mat); hat.scale.setScalar(hs * 1.03); this.rig.bones[B.head].add(hat);
@@ -49,7 +53,7 @@ export class Person {
   }
   private build(st: Stage) {
     if (this.rig) { this.rig.mesh.geometry.dispose(); this.rig.mesh.skeleton.dispose(); this.hat?.geometry.dispose(); this.hat = null; this.root.clear(); this.tools.clear(); this.ball = null; }
-    this.stage = st; this.look = this.now(); this.gear = null; this.rig = makeBody(this.look, st, { girth: 0.95 + hash01(this.n, 2) * 0.13, sh: 0.95 + hash01(this.n, 3) * 0.1 }, this.mat); this.root.add(this.rig.mesh);
+    this.stage = st; this.look = this.now(); this.gear = null; this.sash = null; this.rig = makeBody(this.look, st, { girth: 0.95 + hash01(this.n, 2) * 0.13, sh: 0.95 + hash01(this.n, 3) * 0.1 }, this.mat); this.root.add(this.rig.mesh);
     const hs = this.rig.f.head, r = 0.175 * hs + 0.012; this.helmet = new THREE.Group(); this.helmet.position.y = 0.118 * hs;
     const g = new THREE.Mesh(shared('bubble', () => new Kit().ball(1, { d: 4 })), glass); g.scale.setScalar(r); g.renderOrder = 5;
     const rim = mesh(new Kit().torus(r * 0.66, 0.02, { y: -r * 0.76, c: this.c.look.trim, seg: 22, rough: 0.45 }).box(0.03, 0.045, 0.05, { x: r * 0.98, y: -0.02, c: PAL.dark }).box(0.03, 0.045, 0.05, { x: -r * 0.98, y: -0.02, c: PAL.dark }).ball(0.012, { x: r, y: 0.015, z: 0.028, c: PAL.white, glow: 0.9, d: 1 }).ball(0.012, { x: -r, y: 0.015, z: 0.028, c: PAL.white, glow: 0.9, d: 1 }), this.mat);
@@ -131,6 +135,7 @@ export class Person {
     // Idade: costas um pouco curvas, passo curto e a bengala na mão direita.
     if (elder && c.anim !== 'down') { h[E.spine] += 0.1; h[E.nod] -= 0.06; if (c.anim === 'walk') { h[E.thL] *= 0.72; h[E.thR] *= 0.72; } if ((c.anim === 'walk' || c.anim === 'idle' || c.anim === 'talk') && !tool) { tool = 'cane'; const q = c.anim === 'walk' ? -0.28 - Math.max(0, s) * 0.3 : -0.3; h[E.shR] = q; h[E.elR] = -0.42; h[E.outR] = 0.16; } }
     { const on = this.duty; if (on || this.gear) { this.dress(on); for (const m of this.gear!.userData.m as THREE.Mesh[]) m.visible = on; if (on && this.hat) this.hat.visible = false; } }
+    { const o = sim.s.mayor.on, on = o?.id === real.id; if (on || this.sash) this.belt(on, on ? LEAD[o!.k].c : '#ffb648'); }
     // Machucado: manca, com uma perna mais curta no passo.
     if (c.hurt && moving) { h[E.sway] += Math.max(0, s) * 0.09; h[E.thR] *= 0.55; h[E.spine] += 0.07; }
     // Doente: ombros caídos e, parado, uma tosse de tempos em tempos.

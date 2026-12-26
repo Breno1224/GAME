@@ -263,7 +263,7 @@ export interface Tale { t: number; who: string[]; text: string; icon: string }
 /** Amizades por par ("a|b", de 0 a 100), histórias e se os jovens procuram mestre sozinhos. */
 export interface SocialS { bonds: Record<string, number>; tales: Tale[]; auto: boolean }
 /** Cerimônia em curso: `at` é o altar ou a mesa do bolo, `to` o começo do corredor. */
-export interface Ceremony { k: 'wed' | 'bday' | 'council' | 'bye'; t: number; at: V3; to: V3; who: string[]; seats: V3[]; a: string; b?: string; n?: number; rich: boolean; /** Segundos esperando quem ainda está a caminho. */ wait?: number }
+export interface Ceremony { k: 'wed' | 'bday' | 'council' | 'bye' | 'habit'; t: number; at: V3; to: V3; who: string[]; seats: V3[]; a: string; b?: string; n?: number; rich: boolean; /** Segundos esperando quem ainda está a caminho. */ wait?: number }
 export interface AlbumPage { t: number; k: 'wed' | 'bday' | 'born' | 'grad' | 'dream' | 'moon' | 'bye'; who: string[]; text: string; img?: string }
 export interface FamilyS { auto: boolean; on: Ceremony | null; plan: { a: string; b: string; place: PlaceId; rich: boolean; t: number } | null; album: AlbumPage[]; day: number }
 /** Encomendas do ateliê: `t` vai de 0 a 1; pronta, a peça espera o dono. */
@@ -305,6 +305,13 @@ export interface GiantS { d: V3 | null; known: boolean; ph: 'lost' | 'parts' | '
 export type PoiState = 'hidden' | 'signal' | 'known' | 'done';
 export interface LogEntry { poi: string; place: string; title: string; author: string; text: string; t: number }
 
+/** Prefeitura: candidaturas, mandato em curso e quem já passou por lá. */
+export interface RunnerS { id: string; k: import('../data/mayor').LeadId; vow: import('../data/mayor').VowId }
+export interface TermS { id: string; k: import('../data/mayor').LeadId; since: number; until: number; app: number; row: number; vow: { k: import('../data/mayor').VowId; from: number; done: boolean }; /** A partir de quando cabe outro decreto. */ decree: number; share: number }
+export interface MayorS { n: number; on: TermS | null; race: { t: number; list: RunnerS[]; back: number | null } | null; past: { id: string; name: string; k: import('../data/mayor').LeadId; from: number; to: number; app: number; kept: boolean; sad: boolean }[]; fx: { k: import('../data/mayor').LeadId; until: number } | null; next: number; habit: number }
+/** Brigas em aberto e as últimas que terminaram. */
+export interface FightS { a: string; b: string; k: string; t: number }
+export interface PeaceS { list: FightS[]; next: number; n: number; solved: number; log: { k: string; a: string; b: string; t: number; how: 'fair' | 'fine' | 'unfair' | 'cold'; end: string }[] }
 export interface GameState {
   v: 1; campaign: CampaignId; time: number; nextId: number; rng: number;
   stock: Record<ResId, number>;
@@ -352,6 +359,7 @@ export interface GameState {
   feast: FeastS; sky: HeavenS; comet: CometS; moon: MoonS; trade: TradeS; sub: SubS | null;
   /** Fundo do mar: salas já vistas e coral crescido (0 a 1) em cada lugar. */
   deep: Record<string, { rooms: number; coral: number; d: V3; rot: number }>;
+  mayor: MayorS; peace: PeaceS;
   life: LifeS; rescue: RescueS; lang: LangS; giant: GiantS; asters: AsterS;
   social: SocialS; family: FamilyS; wear: WearS; council: CouncilS;
   fossils: FossilS; springs: SpringS[]; shapes: ShapeOp[]; jeep: JeepS | null;
@@ -412,6 +420,7 @@ export interface SimEvents {
   moon: { what: 'ship' | 'land' | 'home' | 'shot' | 'mod' | 'tale' | 'dig' | 'dome'; id?: string };
   family: { what: 'wed' | 'vows' | 'petals' | 'close' | 'bday' | 'cake'; at: V3; page?: AlbumPage };
   life: { what: 'gone' | 'story' | 'bye'; id: string; why?: Why }; rescue: { what: 'fire' | 'out' | 'lost'; dir: V3 }; pilot: { what: 'fail' }; rock: { what: 'go' | 'grab' | 'miss' | 'push' | 'park' | 'spent' | 'free' | 'threat' | 'impact' | 'broken'; id: number; dir?: V3 }; lang: { what: 'copy' | 'word' | 'read'; id?: string }; giant: { what: 'part' | 'fit' | 'wake' | 'awake' | 'sow' | 'step'; dir: V3 };
+  mayor: { what: 'race' | 'win' | 'decree' | 'fight' | 'peace' };
   wear: { id: string }; council: { what: 'open' | 'done' }; fossil: { what: 'bone' | 'egg' | 'born' | 'fail' | 'free'; sp: SpId };
   jeep: { what: 'built' | 'out' | 'ask' | 'answer' | 'home' }; pole: { k: 'n' | 's' }; guide: { id: string };
   trade: { what: 'contact' | 'deal' | 'ask' | 'help' | 'land' | 'leave'; id: CampaignId };
