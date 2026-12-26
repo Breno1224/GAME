@@ -126,6 +126,25 @@ Um robô termina cada campanha em cerca de 2 h de jogo só com a dupla, e em 70 
 - **Baobá, o robô gigante:** encontre e traga as cinco partes, monte e acorde. Ele carrega 80 unidades por viagem, ajuda em obras e terraplenagem, semeia, apaga fogo e pode ser pilotado de dentro.
 - **Mineração de asteroides:** a Nave Garra busca rochas no espaço e as estaciona em órbita, à vista de quem está no chão. Ela e até duas brocas mandam minério em cápsulas. Gelo pode ser derretido no céu e virar água do planeta. O irídio faz cinco peças com efeito permanente. De vez em quando um asteroide vem em rota de colisão: desvie, capture ou proteja com uma cúpula.
 
+## Prefeitura, rios, passado e nave-mãe
+
+- **Prefeitura:** com três adultos, a vila faz campanha e vota em quem lidera. São oito estilos, cada um com bônus, desvantagens, costume do dia e um decreto próprio, além da promessa de campanha. A aprovação muda a força dos efeitos, e vila descontente pede outra eleição.
+- **Brigas e pazes:** desentendimentos nascem do jeito de cada pessoa. Ouça os dois lados, escolha a conversa e veja a amizade mudar.
+- **Solo vivo:** cinco culturas para revezar nos campos, com composto, minhocas, fungos e palha. Terra cansada rende menos; terra viva, até 70% mais.
+- **Manguezal:** o viveiro de mangue vira mata na costa, cria peixes e segura até 88% da cheia em volta.
+- **Rios navegáveis:** canoas com corredeiras em que o desenho da água dá a pista, e balsa que recolhe carga pelas margens.
+- **Lagos congelados:** no frio a água fecha, a vila patina e todos atravessam a pé.
+- **Fenômenos raros:** chuva de meteoros com direito a pedido, arco-íris duplo e neblina, para ver e fotografar.
+- **Olho da tempestade:** entre de balão, mantenha-se no canal calmo e volte com energia engarrafada. A tempestade enfraquece.
+- **Sondas distantes:** o gigante gasoso Ourém e uma lua de gelo, em três etapas cada, com câmera, ouvido e coletor.
+- **Prédios altos:** até três andares em casas, depósitos, oficinas, laboratórios e estufas.
+- **Casas por dentro:** cores, pisos, móveis e quadros. Moradores têm gosto próprio, reagem e fazem pedidos.
+- **Central de comando:** uma sala com telas que filmam a vila de verdade: pessoas, construções, mundo e avisos.
+- **Óculos do passado:** veja cada ruína como era, em três momentos antes da queda, e reerga o lugar.
+- **Biblioteca perdida:** livros em baús, salas seladas, no fundo do mar e no espaço. Cada livro restaurado ensina algo permanente.
+- **Relógio de sol:** três fechaduras que só abrem quando a sombra chega ao desenho certo.
+- **Nave-mãe abandonada:** nove salas para explorar a pé, no escuro, com lanterna. Células de energia abrem portas, um quadro religa a força e, na ponte, você decide se ela vira farol, material ou se segue viagem.
+
 ## Civilização
 
 - **Guia inicial:** oito passos curtos no começo da partida (nove em Boreas-12), conferidos pelo estado real do jogo. Dá para dispensar e refazer em Como jogar.

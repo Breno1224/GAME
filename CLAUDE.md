@@ -53,3 +53,11 @@
 - Barra inferior: nove botões diretos e três grupos (Vila, Mundo, Espaço) que abrem a gaveta `.drawer`. Painel novo entra em um dos grupos.
 - Desenho na placa de vídeo: base de `pow` sempre com `max(…, 0.0)` ou `abs` (há teste). Nas bordas o valor passa um pouco de 0 ou 1, e o celular devolve um número inválido que o brilho espalha como clarão branco; o simulador do computador perdoa. Luz grande no céu (aurora, rastro do cometa) usa mistura comum, não soma, e some de longe ou na frente do planeta.
 - Os nomes de classe do CSS são globais: procure em `style.css` antes de criar um.
+- Prefeitura (`mayor.ts`, `src/data/mayor.ts`): bônus e desvantagens entram por `leadMult` e mudam com a aprovação (`felt`). Brigas em `peace.ts`. Solo em `soil.ts`: `harvest` só pesa depois da tecnologia Solo vivo.
+- Águas: gelo dos lagos em `frost.ts` (`iced` vale para andar, desenho e patinação), canoas em `canoe.ts`, mangue em `grove.ts`; números em `src/data/waters.ts`.
+- Fenômenos (`wonders.ts`), olho da tempestade (`eye.ts`) e sondas (`far.ts`): nada disso causa dano. Equipe com menos de cinco pessoas para menos para olhar o céu.
+- Andares (`floors.ts`) entram por `floorSpeed`, `floorView` e `floorsOf`. Casas decoradas (`homes.ts`): só vale bônus depois que `b.decor` existe.
+- Central (`src/render/centralView.ts`): as telas filmam a cena de verdade, em tamanho pequeno e uma por vez, para não pesar no celular.
+- Passado (`lens.ts`, `src/data/lens.ts`), livros (`library.ts`) e relógio de sol (`sundial.ts`): a sombra é medida no disco inclinado, por `shadowAt`.
+- Nave-mãe: regra em `ark.ts`, salas e coisas em `src/data/ark.ts`, modelos em `src/render/models/arkrooms.ts`, controle em `src/game/arkwalk.ts`. As células precisam bastar em qualquer ordem de portas, e nada pode ficar a menos de 27 cm de um móvel (há testes).
+- Coleta: o que acabou de vez vale viagem longa (`far` em `jobs.ts`), e pesquisa à espera de material reserva o que falta (`promised`). Sem isso a dupla emperra. Compare durações com mais de um ritmo de jogador antes de mexer em prioridades: uma partida só varia uns 20 minutos por acaso.
