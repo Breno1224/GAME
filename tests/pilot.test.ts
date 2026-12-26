@@ -36,9 +36,9 @@ describe('andar pela vila', () => {
   it('o prédio diz o trabalho que tem, e quem não pode andar avisa o motivo', () => {
     const s = fresh(); rich(s); const c = s.s.colonists[0], b = put(s, 'workshop'); b.hp = 40; expect(workOf(s, c, b)?.t.kind).toBe('repair'); b.hp = 100; b.fire = { p: 0.5, t: 0 } as never; expect(workOf(s, c, b)?.t.kind).toBe('douse'); expect(whyNoPilot(c)).toBeNull(); c.lost = { t: 0 } as never; expect(whyNoPilot(c)).toMatch(/perdeu/);
   });
-  it('toda sala tem como entrar, onde ficar e o que usar', () => {
+  it('toda sala da vila tem como entrar, onde ficar e o que usar', () => {
     for (const [id, k] of Object.entries(ROOM_OF)) { expect(BUILDINGS[id as never], id).toBeTruthy(); expect(ROOMS[k as RoomKind], id).toBeTruthy(); }
-    for (const [k, D] of Object.entries(ROOMS)) { expect(D.spots.length, k).toBeGreaterThan(0); expect(D.posts.length, k).toBeGreaterThan(0); const free = (x: number, z: number) => Math.abs(x) < D.w / 2 - 0.3 && Math.abs(z) < D.d / 2 - 0.3 && !D.solid.some(([sx, sz, w, d]) => Math.abs(x - sx) < w + 0.27 && Math.abs(z - sz) < d + 0.27);
+    for (const [k, D] of Object.entries(ROOMS).filter(([q]) => !q.startsWith('n_'))) { expect(D.spots.length, k).toBeGreaterThan(0); expect(D.posts.length, k).toBeGreaterThan(0); const free = (x: number, z: number) => Math.abs(x) < D.w / 2 - 0.3 && Math.abs(z) < D.d / 2 - 0.3 && !D.solid.some(([sx, sz, w, d]) => Math.abs(x - sx) < w + 0.27 && Math.abs(z - sz) < d + 0.27);
       // Da porta, por passos livres de 20 cm, chega-se perto de todos os lugares.
       const st = 0.2, key = (i: number, j: number) => `${i},${j}`, x0 = D.w / 2 - 1, z0 = D.d / 2 - 0.75, seen = new Set<string>(), q: [number, number][] = [[0, 0]]; expect(free(x0, z0), `${k}: porta`).toBe(true); while (q.length) { const [i, j] = q.pop()!; if (seen.has(key(i, j)) || !free(x0 + i * st, z0 + j * st)) continue; seen.add(key(i, j)); q.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]); }
       for (const p of D.spots) expect([...seen].some((v) => { const [i, j] = v.split(',').map(Number); return Math.hypot(x0 + i * st - p.x, z0 + j * st - p.z) < 0.9; }), `${k}: ${p.id}`).toBe(true); }

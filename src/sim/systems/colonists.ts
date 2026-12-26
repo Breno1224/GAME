@@ -336,7 +336,7 @@ function gather(sim: Sim, c: Colonist, t: Task, dt: number, eff: number): Res {
     const need = NODE_TIME[n.type];
     while (t.t >= need && n.amount > 0) {
       t.t -= need; n.amount--;
-      const r = yields[n.k++ % yields.length];
+      let r = yields[n.k++ % yields.length]; if (sim.s.stock[r] >= sim.capOf(r)) r = yields.find((q) => sim.s.stock[q] < sim.capOf(q)) ?? r; // depósito cheio disso: traz a outra parte
       c.inv[r] = (c.inv[r] ?? 0) + 1; sim.count('gathered', r, 1);
       sim.bus.emit('gained', { res: r, n: 1, dir: n.dir }); sim.bus.emit('hit', { dir: n.dir, kind: n.type });
       if (bagKg(c.inv) + RESOURCES[r].kg > carryKg(sim, c)) break;

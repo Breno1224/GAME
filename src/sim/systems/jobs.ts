@@ -2,6 +2,7 @@ import { library } from './library';
 import { angle } from '../../core/math';
 import { RESOURCES, isFluid, type Bag, type ResId } from '../../data/resources';
 import { BUILDINGS, RECIPES } from '../../data/buildings';
+import { TECHS } from '../../data/techs';
 import type { NodeType } from '../../data/campaigns/types';
 import { R } from '../planet/planet';
 import type { Sim } from '../sim';
@@ -64,7 +65,9 @@ export const siteReady = (b: Building) => { const s = b.state === 'site' ? b : b
 
 /** Reserva que as máquinas nunca tocam: a equipe bebe, come e semeia primeiro. */
 export const RESERVE: Bag = { water: 14, food: 14, seeds: 5 };
-export const spare = (sim: Sim, b: Building, r: ResId) => Math.floor(sim.s.stock[r] - (b.state === 'active' && !b.up && b.type !== 'field' ? RESERVE[r] ?? 0 : 0));
+/** Pesquisa à espera de material: as máquinas que só cuidam do planeta não gastam o que falta para ela começar. */
+const promised = (sim: Sim, b: Building, r: ResId) => { const q = sim.s.research, rc = b.recipe ? RECIPES[b.recipe] : null; return q && !q.paid && rc && (rc.env || rc.species) ? TECHS[q.id].cost[r] ?? 0 : 0; };
+export const spare = (sim: Sim, b: Building, r: ResId) => Math.floor(sim.s.stock[r] - (b.state === 'active' && !b.up && b.type !== 'field' ? Math.max(RESERVE[r] ?? 0, promised(sim, b, r)) : 0));
 
 /** Enche uma bolsa com o que há em estoque, até o limite de peso. */
 export function pack(sim: Sim, want: Bag, kg: number, dest?: Building): Bag {
@@ -182,7 +185,7 @@ export function pickJob(sim: Sim, c: Colonist): Task | null {
   if (c.prio.gather) {
     const need = new Set<ResId>(), goal = demand(sim); let urge = 0;
     for (const [r, n] of Object.entries(goal) as [ResId, number][]) if (n > 0 && s.stock[r] < n) { need.add(r); urge = Math.max(urge, 1 - s.stock[r] / n); }
-    let bi = -1, bs = -1e9;
+    let bi = -1, bs = -1e9, far = 0;
     s.nodes.forEach((n, i) => {
       if (n.amount <= 0) return;
       const main = NODE_YIELD[n.type];
@@ -193,9 +196,9 @@ export function pickJob(sim: Sim, c: Colonist): Task | null {
       const lack = Math.max(0, ...main.map((r) => (need.has(r) ? 1 - s.stock[r] / goal[r]! : 0)));
       // O que acabou de vez compensa uma viagem longa.
       const q = want * 40 + lack * 45 + lack ** 4 * 70 - d - 12 * Math.min(4, busy.get('gather' + i) ?? 0);
-      if (q > bs) { bs = q; bi = i; }
+      if (q > bs) { bs = q; bi = i; far = lack > 0.97 ? Math.min(24, d * 0.3) : 0; }
     });
-    if (bi >= 0) offer('gather', s.nodes[bi].dir, () => T('gather', { node: bi }), s.nodes[bi].marked ? 30 : urge * 35);
+    if (bi >= 0) offer('gather', s.nodes[bi].dir, () => T('gather', { node: bi }), s.nodes[bi].marked ? 30 : urge * 35 + far); // o que acabou não perde para uma tarefa qualquer só por ficar longe
   }
   return best ? (best as Cand).task : null;
 }

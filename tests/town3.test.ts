@@ -7,6 +7,7 @@ import { DIAL, SIGNS } from '../src/data/sundial';
 import { INTACT, PROPS } from '../src/render/models/before';
 import { armillary, chest, dialBase, dialCrown, dialDisc, dialPost, dialRing, gnomon } from '../src/render/models/old';
 import { R } from '../src/sim/planet/planet';
+import { spare } from '../src/sim/systems/jobs';
 import { dialAt, echoNear, echoesOf, haven, keep, lensMult, pastMix, raise, restored, wearer, whole, whyNoLens, whyNoRaise, yearText } from '../src/sim/systems/lens';
 import { bookK, bookMult, findBook, finishBook, library } from '../src/sim/systems/library';
 import { crownAt, dialHour, noShadow, shadowAt, signNow, turnCrown } from '../src/sim/systems/sundial';
@@ -45,4 +46,10 @@ describe('Relógio de sol', () => {
   });
   it('quem combina a hora espera a sombra e gira sozinho', () => { const s = full('eden'), D = s.s.sundial, c = s.s.colonists[0]; D.known = true; c.pos = offsetBearing(crownAt(s), 1, 3 / R); until(s, (dialHour(D.want![0]) - 1.2 - 6 + 24) % 24 / 24); s.order(c, { kind: 'dial', node: D.want![0] }); run(s, 60); expect(D.locks).toBe(1); expect(reload(s).s.sundial.locks).toBe(1); }, 20000);
   it('as peças têm malha finita e nada se constrói em cima', () => { for (const k of [chest(true), chest(false), dialBase(2.6), dialDisc(), dialRing(), dialPost(), dialCrown(), gnomon(), armillary()]) expect(fin(k)).toBe(true); const s = full('eden'); s.explored.fill(1); expect(s.whyNot('depot', s.s.sundial.d!)).toBeTruthy(); expect(spot(s, 'depot')).toBeTruthy(); });
+});
+describe('Quem espera material não fica esperando para sempre', () => {
+  it('pesquisa parada reserva o que falta, e o arbusto dá semente quando a fibra enche', () => {
+    const s = clean(fresh()); rich(s); const b = put(s, 'reforest', undefined); b.recipe = 'v_grass'; s.s.stock.seeds = 18; expect(spare(s, b, 'seeds')).toBe(13); s.s.research = { id: 'terraform', done: 0, paid: false }; expect(spare(s, b, 'seeds')).toBeLessThan(0); s.s.research.paid = true; expect(spare(s, b, 'seeds')).toBe(13);
+    const c = s.s.colonists[0], i = s.s.nodes.findIndex((n) => n.type === 'bush' && n.amount > 6), n = s.s.nodes[i]; s.s.stock.fiber = s.capOf('fiber'); s.s.stock.seeds = 0; c.pos = { ...n.dir }; c.inv = {}; s.order(c, { kind: 'gather', node: i }); const g0 = s.s.stats.gathered?.seeds ?? 0; for (let k = 0; k < 60 && s.s.stats.gathered.seeds === undefined; k++) { c.needs = { food: 90, water: 90, energy: 90, rest: 90, temp: 90 }; run(s, 1); } expect(s.s.stats.gathered.seeds ?? 0).toBeGreaterThan(g0); expect(s.s.stats.gathered.fiber ?? 0).toBe(0);
+  });
 });

@@ -13,8 +13,8 @@ export const CROPS: CropDef[] = [
 export const CROP = Object.fromEntries(CROPS.map((c) => [c.id, c])) as Record<CropId, CropDef>;
 export const SOIL = {
   /** Terra no dia em que a colônia aprende a olhar para ela. */ first: { n: 0.5, w: 0.15, f: 0.1 },
-  /** Quanto a vida do solo muda a colheita: de `lo` a `hi`. */ lo: 0.8, hi: 1.7,
-  /** Repetir a cultura, trocar, e trocar duas vezes seguidas. */ same: 0.82, turn: 1.08, turn2: 1.18, tired: 0.08,
+  /** Quanto a vida do solo muda a colheita: de `lo` a `hi`. */ lo: 0.86, hi: 1.7,
+  /** Repetir a cultura, trocar, e trocar duas vezes seguidas. */ same: 0.88, turn: 1.08, turn2: 1.18, tired: 0.08,
   /** Raio em que os fungos ligam um campo a outro (m) e força mínima dos fios. */ net: 24, link: 0.4, share: 0.004,
   /** Palha: duração em segundos. */ straw: 960, work: 5, grow: 1 / 700,
 };

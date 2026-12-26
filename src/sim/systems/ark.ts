@@ -35,7 +35,7 @@ export function whyNoDoor(sim: Sim, r: ArkRoom): string | null {
 /** Passa para outra sala, gastando as células se a porta estiver sem energia. */
 export function goRoom(sim: Sim, r: ArkRoom): string | null {
   const w = whyNoDoor(sim, r), A = sim.s.ark; if (w) return w; if (!doorOpen(sim, r)) { A.cells -= ARK_ROOMS[r].cost as number; A.open.push(r); sim.bus.emit('ark', { what: 'door' }); }
-  A.at = r; if (!A.seen.includes(r)) { A.seen.push(r); if (r === 'n_jardim') sim.once('ark:garden'); if (r === 'n_ponte') sim.once('ark:bridge'); if (r === 'n_corredor') sim.once('ark:hall'); if (A.seen.length === ARK_IDS.length) sim.s.stats.timeline.push({ t: Math.round(sim.s.time), what: `andou por todas as salas da ${arkName(sim)}` }); } return null;
+  A.at = r; if (!A.seen.includes(r)) { A.seen.push(r); if (r === 'n_jardim') sim.once('ark:garden'); if (r === 'n_ponte') { sim.once('ark:bridge'); addRelic(sim, 'k_ark'); } if (r === 'n_corredor') sim.once('ark:hall'); if (A.seen.length === ARK_IDS.length) sim.s.stats.timeline.push({ t: Math.round(sim.s.time), what: `andou por todas as salas da ${arkName(sim)}` }); } return null;
 }
 const keep = (h: Bag, b: Bag) => { for (const [r, n] of Object.entries(b) as [ResId, number][]) h[r] = (h[r] ?? 0) + n; };
 /** Usa uma coisa da sala. Devolve o que a pessoa repara, quando há o que dizer. */
@@ -43,7 +43,7 @@ export function useThing(sim: Sim, id: string): { ok: boolean; say?: string } {
   const s = sim.s, A = s.ark, r = A.at as ArkRoom, q = A.ph === 'in' ? thingsIn(sim, r).find((x) => x.id === id) : undefined; if (!q) return { ok: false };
   switch (q.k) {
     case 'light': A.lit.push(r); sim.bus.emit('ark', { what: 'light' }); return { ok: true };
-    case 'log': if (!A.took.includes(id)) { A.took.push(id); s.logs.push(logEntry(sim, id)); if (ARK_LOGS.every((l) => A.took.includes(l.id))) { addRelic(sim, 'k_ark'); sim.toast('find', 'Os nove registros da nave estão lidos. O museu ganhou uma peça', undefined, 'ark'); } } return { ok: true };
+    case 'log': if (!A.took.includes(id)) { A.took.push(id); s.logs.push(logEntry(sim, id)); if (ARK_LOGS.every((l) => A.took.includes(l.id))) { addRelic(sim, 'k_shoe'); sim.toast('find', 'Os nove registros da nave estão lidos. O museu ganhou uma peça', undefined, 'ark'); } } return { ok: true };
     case 'cell': A.took.push(id); A.cells++; sim.bus.emit('ark', { what: 'cell' }); return { ok: true, say: `Célula de energia: ${A.cells} ${A.cells > 1 ? 'na mochila' : 'na mochila. Abre portas sem luz'}` };
     case 'loot': A.took.push(id); keep(A.hold, q.gain!); if (q.vax) for (const d of Object.values(s.health.dis)) if (d.seen) d.doses += q.vax; return { ok: true, say: q.say };
     case 'book': A.took.push(id); findBook(sim, 'worlds'); return { ok: true, say: 'Capa roxa, páginas gastas nas pontas. Alguém leu isto muitas vezes.' };

@@ -8,7 +8,7 @@ import { solved, type PowerS } from '../src/sim/puzzles';
 import type { Sim } from '../src/sim/sim';
 import { arkHome, arkMult, arkThere, decideArk, departArk, doorOpen, goRoom, lightsOn, thingsIn, turnPlate, useThing, whyNoArk, whyNoDoor } from '../src/sim/systems/ark';
 import { away, beamKw, padOf, whyNoCargo } from '../src/sim/systems/orbit';
-import { people, reload, run, send, space } from './kit';
+import { has, people, reload, run, send, space } from './kit';
 
 const IDS = ['eden', 'nexus', 'helios', 'boreas'] as const;
 const go = (s: Sim, ids = [s.s.colonists[0].id]) => { const who = s.s.colonists.filter((c) => ids.includes(c.id)); s.s.colonists = s.s.colonists.filter((c) => !who.includes(c)); departArk(s, who); run(s, ARK.go + 3); };
@@ -39,7 +39,7 @@ describe('Nave-mãe', () => {
     const s = space('nexus', 2); s.s.ark.known = true; people(s, 2); go(s); const A = s.s.ark; expect(A.at).toBe('n_eclusa'); expect(lightsOn(s, 'n_eclusa')).toBe(false); expect(useThing(s, 'light').ok).toBe(true); expect(useThing(s, 'light').ok).toBe(false); useThing(s, 'c_eclusa'); useThing(s, 'l_eclusa'); useThing(s, 'g_trajes'); expect(A.cells).toBe(1); expect(A.hold.polymer).toBe(14); expect(useThing(s, 'c_escola').ok).toBe(false);
     goRoom(s, 'n_corredor'); expect(whyNoDoor(s, 'n_maquinas')).toMatch(/2 células/); expect(whyNoDoor(s, 'n_ponte')).toMatch(/força/); expect(goRoom(s, 'n_ponte')).toBeTruthy(); expect(A.at).toBe('n_corredor'); expect(at(s, 'n_dormitorio')).toBeNull(); useThing(s, 'c_dormitorio'); expect(A.cells).toBe(2); expect(at(s, 'n_escola')).toBeNull(); expect(A.cells).toBe(1); useThing(s, 'c_escola'); expect(at(s, 'n_escola')).toBeNull(); expect(A.cells).toBe(2);
     expect(at(s, 'n_maquinas')).toBeNull(); expect(A.cells).toBe(0); const u = reload(s); expect(u.s.ark.open).toContain('n_maquinas'); expect(decideArk(s, 'farol')).toBe(false); expect(board(s)).toBe(true); expect(A.main).toBe(true); expect(thingsIn(s, 'n_maquinas').some((q) => q.k === 'power' || q.k === 'light')).toBe(false);
-    for (const r of ARK_IDS) { expect(doorOpen(s, r)).toBe(true); if (A.at !== r) expect(at(s, r), r).toBeNull(); for (const q of ARK_THINGS[r]) if (q.k !== 'hatch' && q.k !== 'helm') useThing(s, q.id); } expect(A.seen.length).toBe(9); expect(s.s.library.torn).toContain('worlds'); expect(s.s.relics.some((q) => q.id === 'k_ark')).toBe(true); expect(s.s.logs.filter((l) => l.poi.startsWith('ark_l_')).length).toBe(9);
+    for (const r of ARK_IDS) { expect(doorOpen(s, r)).toBe(true); if (A.at !== r) expect(at(s, r), r).toBeNull(); for (const q of ARK_THINGS[r]) if (q.k !== 'hatch' && q.k !== 'helm') useThing(s, q.id); } expect(A.seen.length).toBe(9); expect(s.s.library.torn).toContain('worlds'); expect(has(s, 'k_ark')).toBe(true); expect(has(s, 'k_shoe')).toBe(true); expect(s.s.logs.filter((l) => l.poi.startsWith('ark_l_')).length).toBe(9);
     const f0 = s.s.stock.fiber; arkHome(s); run(s, ARK.back + 2); expect(s.s.stock.fiber).toBeGreaterThan(f0); go(s); expect(A.main).toBe(true); expect(A.took.length).toBeGreaterThan(9);
   });
   it('o quadro de força tem solução em todos os planetas', () => { for (const c of IDS) { const s = space(c, 2); s.s.ark.known = true; people(s, 2); go(s); s.s.ark.at = 'n_maquinas'; useThing(s, 'power'); const p = s.s.ark.puz as PowerS; expect(solved(p), c).toBe(false); expect(solved({ ...p, m: [...p.sol] }), c).toBe(true); } });
