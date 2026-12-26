@@ -157,6 +157,7 @@ export function pickJob(sim: Sim, c: Colonist): Task | null {
       const low = kinds.some((r) => s.stock[r] < 6);
       if (n >= 14 || (n >= 2 && (low || b.status === 'full'))) offer('haul', b.dir, () => T('collect', { b: b.id }), low ? 30 : b.status === 'full' ? 20 : -10);
     }
+    if (b.type === 'field' && b.land?.todo && !taken('tend', b.id)) offer('farm', b.dir, () => T('tend', { b: b.id }), 45);
     // Operar bancadas e cuidar de campos
     const rc = b.recipe ? RECIPES[b.recipe] : null;
     if (rc?.manual && !b.paused && !taken('operate', b.id)) {

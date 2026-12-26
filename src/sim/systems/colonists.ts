@@ -1,3 +1,7 @@
+import { FROST } from '../../data/waters';
+import { iced, skateNow, skateStep } from './frost';
+import { sowCrop, tendStep } from './soil';
+import { paddleTask } from './canoe';
 import { angle, clamp, moveAlong, tangentTo, type V3 } from '../../core/math';
 import { RESOURCES, type Bag, type ResId } from '../../data/resources';
 import { BUILDINGS, RECIPES } from '../../data/buildings';
@@ -89,7 +93,7 @@ function next(sim: Sim, c: Colonist, dt: number) {
   if (c.idle > 0 && Math.floor(c.idle / 0.5) === Math.floor((c.idle - dt) / 0.5)) return;
   if (needsCare(sim, c, true)) { startCare(sim, c); return; }
   if (sim.s.health.auto) { const v = vaccineFor(sim, c), lab = v ? sim.active('medlab')[0] : undefined; if (v && lab) { c.task = { kind: 'vaccine', b: lab.id, poi: v, phase: 0, t: 0 }; return; } }
-  if ((c.task = dressTask(sim, c) ?? lessonTask(sim, c) ?? soakTask(sim, c))) return;
+  if ((c.task = dressTask(sim, c) ?? lessonTask(sim, c) ?? skateNow(sim, c) ?? soakTask(sim, c))) return;
   // No fim do dia a conversa vem antes do trabalho; no resto, só quando não há o que fazer.
   if (sim.dayPhase > 0.56 && sim.dayPhase < 0.8 && (c.task = storyTask(sim, c) ?? (sim.dayPhase > 0.6 ? chatTask(sim, c) : null))) return;
   c.task = isKid(c) ? kidNext(sim, c) : pickJob(sim, c) ?? chatTask(sim, c);
@@ -180,7 +184,7 @@ function go(sim: Sim, c: Colonist, to: V3, reach: number, dt: number, key: strin
   }
   if (!c.path) return 'blocked';
   if (!c.path.length) { c.path = undefined; c.pathKey = undefined; return 'there'; }
-  const P = sim.planet, cell = P.grid.cellAt(c.pos), wet = P.depth(cell, fill) > 0.05 ? 0.62 : 1;
+  const P = sim.planet, cell = P.grid.cellAt(c.pos), wet = iced(sim, cell) ? FROST.walk : P.depth(cell, fill) > 0.05 ? 0.62 : 1;
   const load = 1 - 0.18 * clamp(bagKg(c.inv) / carryKg(sim, c));
   let step = (isRobot(c) ? ROBOT.walk * (c.bat <= 0 ? 0.35 : 1) : 1) * (sim.paved.size && sim.paved.has(cell) ? 1.3 : 1) * WALK * STAGE[stage(c)].walk * traitWalk(c) * (c.hurt ? HURT[c.hurt.id].walk : 1) * snowSlow(sim, c.pos) * callPace(sim, c) * (0.6 + 0.4 * efficiency(c)) * wet * load * (1 - 0.28 * clamp(sim.eventPower('sandstorm') + sim.eventPower('blizzard'))) * dt;
   sim.s.stats.walked += step;
@@ -211,7 +215,7 @@ export function run(sim: Sim, c: Colonist, t: Task, dt: number): Res {
     case 'excavate': return digStep(sim, c, t, dt, eff);
     case 'fossil': return fossilStep(sim, c, t, dt, eff);
     case 'shape': return shapeStep(sim, c, t, dt, eff);
-    case 'soak': return soakStep(sim, c, t, dt);
+    case 'soak': return soakStep(sim, c, t, dt); case 'skate': return skateStep(sim, c, t, dt); case 'tend': return tendStep(sim, c, t, dt); case 'paddle': return paddleTask(sim, c, t, dt);
     case 'trip': return tripTask(sim, c, dt);
     case 'aid': return aidStep(sim, c, t, dt); case 'douse': return douseStep(sim, c, t, dt); case 'pump': return pumpStep(sim, c, t, dt); case 'seek': return seekStep(sim, c, t, dt); case 'drill': return drillStep(sim, c, t, dt);
     case 'meet': return meetStep(sim, c, t); case 'follow': return followStep(sim, c, t, dt);
@@ -428,7 +432,7 @@ function operate(sim: Sim, c: Colonist, t: Task, dt: number, eff: number): Res {
   if (b.type === 'field') {
     c.anim = 'plant'; gain(c, 'farm', dt);
     const need = 4.5 / (sim.skill(c, 'farm') * eff);
-    if (b.stage === 'empty') { if (!canCycle(sim, b)) return 'done'; if (t.t >= need) { startCycle(b); b.stage = 'growing'; return 'done'; } return 'run'; }
+    if (b.stage === 'empty') { if (!canCycle(sim, b)) return 'done'; if (t.t >= need) { sowCrop(sim, b); startCycle(b); b.stage = 'growing'; return 'done'; } return 'run'; }
     if (b.stage === 'ready') {
       if (t.t < need) return 'run';
       endCycle(sim, b); b.stage = 'empty'; did(sim, c, 'harvest');

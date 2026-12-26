@@ -1,3 +1,5 @@
+import { nursery } from './grove';
+import { GROVE } from '../../data/waters';
 import { angle, clamp, moveAlong, offsetBearing, smoothstep, tangentTo, type V3 } from '../../core/math';
 import { hash01 } from '../../core/rng';
 import { RESOURCES, type Bag, type ResId } from '../../data/resources';
@@ -93,7 +95,7 @@ export function addBoat(sim: Sim, b: Building) {
 }
 /** Quanto peixe há para pescar, de 0 a 1. */
 /** Vida no mar: peixes que voltaram e recifes replantados. */
-export const fishy = (sim: Sim) => Math.max(sim.s.wild.fish, (sim.s.species.fish ?? 0) / 100) + (sim.s.wild.fish > 0.04 ? coralSum(sim) * CORAL.fish : 0);
+export const fishy = (sim: Sim) => Math.max(sim.s.wild.fish, (sim.s.species.fish ?? 0) / 100) + (sim.s.wild.fish > 0.04 ? coralSum(sim) * CORAL.fish : 0) + nursery(sim) * GROVE.fish;
 const rough = (sim: Sim) => sim.s.events.active.some((e) => e.warn < 8 && ['sandstorm', 'lightning', 'blizzard', 'acid', 'eruption', 'meteors'].includes(e.id) && (e.id !== 'eruption' || e.strong));
 
 /** Pede um posto na ilha: o material sai do estoque e viaja no próximo barco livre. */

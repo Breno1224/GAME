@@ -1,3 +1,7 @@
+import { updateSoil } from './systems/soil';
+import { blankFrost, iced, updateFrost } from './systems/frost';
+import { updateGroves } from './systems/grove';
+import { paddleMult, updateCanoe } from './systems/canoe';
 import { EventBus } from '../core/events';
 import { Rng } from '../core/rng';
 import { angle, clamp, copy, frame, moveAlong, offsetBearing, tangentTo, type V3 } from '../core/math';
@@ -115,7 +119,7 @@ export class Sim {
   constructor(campaign: keyof typeof CAMPAIGNS, saved?: Omit<GameState, 'nodes'>, nodeDiff: [number, number, number, number][] = []) {
     this.def = CAMPAIGNS[campaign];
     this.planet = new Planet(this.def, saved ? (saved.falls ? saved.dry ?? [] : (saved as GameState).buildings.map((b) => b.dir)) : []);
-    this.nav = new Nav(this.planet);
+    this.nav = new Nav(this.planet); this.nav.iced = (c) => iced(this, c);
     this.explored = new Uint8Array(this.planet.grid.count);
     this.s = this.fresh();
     if (saved) {
@@ -171,7 +175,7 @@ export class Sim {
       season: { n: FIRST_SEASON[climateOf(this)], v: 0 }, orbit: blankOrbit(d.id, d.gen.seed), relics: [], volcanoes: [], boats: [], isles: [], robots: [], paths: [], past: [], photos: [],
       auto: { on: false, lvl: 1, keep: {} }, balloons: [], lines: [], falls: [], dry: [], legends: [], bless: null, radio: { part: 0, day: -1, tip: -1, found: [], lull: 0 }, flag: '',
       feast: blankFeast(), sky: blankHeaven(), comet: blankComet(), moon: blankMoon(), trade: blankTrade(), sub: null, deep: {}, vaults: [], vaultAt: null,
-      mayor: blankMayor(), peace: blankPeace(),
+      mayor: blankMayor(), peace: blankPeace(), turns: false, frost: blankFrost(), canoe: null,
       life: blankLife(), rescue: blankRescue(), lang: blankLang(), giant: blankGiant(), asters: blankAsters(),
       social: blankSocial(), family: blankFamily(), wear: blankWear(), council: blankCouncil(), fossils: blankFossils(), springs: [], shapes: [], jeep: null, poles: {}, guide: {},
       stats: { gathered: {}, produced: {}, built: {}, run: {}, walked: 0, maxKw: 0, orbit: false, timeline: [] },
@@ -223,7 +227,7 @@ export class Sim {
   step() {
     const s = this.s, dt = STEP;
     s.time += dt; s.missionT += dt; this.tick++;
-    this.routes = 4; if (s.lines.length) updateCable(this, dt); updateColonists(this, dt); if (s.balloons.length) updateBalloons(this, dt); updateLegends(this, dt); updateRobots(this, dt);
+    this.routes = 4; if (s.lines.length) updateCable(this, dt); updateColonists(this, dt); if (s.balloons.length) updateBalloons(this, dt); updateCanoe(this, dt); updateLegends(this, dt); updateRobots(this, dt);
     updateLogistics(this, dt); updateSea(this, dt); updateSub(this, dt); updateMoon(this, dt);
     updateProduction(this, dt);
     if (this.tick % 10 === 8) { updatePopulation(this, dt * 10); updateHealth(this, dt * 10); if (this.tick % 50 === 8) for (const b of this.active('medlab')) pickVaccine(this, b); }
@@ -233,7 +237,7 @@ export class Sim {
     if (s.jeep) updateJeep(this, dt); updateGiant(this, dt);
     if (this.tick % 10 === 1) { updateLife(this, dt * 10); updateRescue(this, dt * 10); updateLang(this); seekGiant(this); }
     if (this.tick % 10 === 5) { updateSocial(this, dt * 10); updateFamily(this, dt * 10); healHurts(this, dt * 10, this.nurse); }
-    if (this.tick % 10 === 9) { updateCouncil(this, dt * 10); updateMayor(this, dt * 10); updatePeace(this, dt * 10); updateFossils(this, dt * 10); updatePoles(this, (c) => { if (Math.abs(c.pos.y) > 0.985) did(this, c, 'pole'); }); updateSprings(this); updateShapes(this, dt * 10); updateCity(this, dt * 10, (c, k) => growUp(this, c, k)); }
+    if (this.tick % 10 === 9) { updateCouncil(this, dt * 10); updateMayor(this, dt * 10); updatePeace(this, dt * 10); updateSoil(this, dt * 10); updateFrost(this, dt * 10); updateGroves(this, dt * 10); updateFossils(this, dt * 10); updatePoles(this, (c) => { if (Math.abs(c.pos.y) > 0.985) did(this, c, 'pole'); }); updateSprings(this); updateShapes(this, dt * 10); updateCity(this, dt * 10, (c, k) => growUp(this, c, k)); }
     if (this.tick % 5 === 2) { updateExploration(this); checkMissions(this); }
     if (this.tick % 10 === 4) { updateSeasons(this); updateEnvironment(this, dt * 10); updateEvents(this, dt * 10); updateVolcanoes(this, dt * 10); if (this.tick % 50 === 4) { this.ice?.update(dt * 50); this.thawLines(); record(this); updateAging(this, dt * 50); checkOurs(this); } }
     if (this.tick % 100 === 7) regrow(this, dt * 100);
@@ -301,7 +305,7 @@ export class Sim {
   active(type: BId) { return this.s.buildings.filter((b) => b.type === type && b.state === 'active'); }
   hasRunning(type: BId) { return this.s.buildings.some((b) => b.type === type && b.state === 'active' && b.run > 0); }
   tech(id: string) { return this.s.techs.includes(id); }
-  mult(k: MultKey): number { let m = museumMult(this, k) * (k === 'gather' && this.s.orbit.map >= 1 ? 1.1 : 1) * blessing(this, k) * (k === 'rest' && this.s.radio.lull > this.s.time ? 1.15 : 1) * feastMult(this, k) * (k === 'research' ? chartMult(this) : 1) * lawMult(this, k) * leadMult(this, k) * wildMult(this, k) * guideMult(this, k) * cityMult(this, k) * langMult(this, k) * asterMult(this, k); for (const t of this.s.techs) m *= TECHS[t].effects?.[k] ?? 1; return m; }
+  mult(k: MultKey): number { let m = museumMult(this, k) * (k === 'gather' && this.s.orbit.map >= 1 ? 1.1 : 1) * blessing(this, k) * (k === 'rest' && this.s.radio.lull > this.s.time ? 1.15 : 1) * feastMult(this, k) * (k === 'research' ? chartMult(this) : 1) * lawMult(this, k) * leadMult(this, k) * paddleMult(this, k) * wildMult(this, k) * guideMult(this, k) * cityMult(this, k) * langMult(this, k) * asterMult(this, k); for (const t of this.s.techs) m *= TECHS[t].effects?.[k] ?? 1; return m; }
   get vegStage() { let v = 0; for (const t of this.s.techs) v = Math.max(v, TECHS[t].veg ?? 0); return v; }
   recipesOf(type: BId): Recipe[] { return (BUILDINGS[type].recipes ?? []).filter((r) => (!r.tech || this.tech(r.tech)) && (!r.vaccine || studied(this, r.vaccine))); }
   unlocked(type: BId) { if (!this.exists(type)) return false; const { tech, gift } = BUILDINGS[type]; return (!tech || this.tech(tech)) && (!gift || !!this.s.trade.who[gift]?.gift); }
@@ -330,13 +334,13 @@ export class Sim {
     if (def.unique && this.s.buildings.some((b) => b.type === type)) return 'Só pode existir uma';
     for (const b of this.s.buildings) if (angle(b.dir, dir) * R < BUILDINGS[b.type].radius + r + (soft || isDecor(b.type) ? 0.15 : 0.7)) return 'Sobrepõe outra construção';
     for (const p of P.pois) if (angle(p.dir, dir) * R < (p.def.radius ?? 5) + r + 1) return 'Área de um local histórico';
-    if (inWood(this, dir, r)) return 'Bosque da memória';
+    if (inWood(this, dir, r)) return 'Bosque da memória'; if (this.s.lang.stones.some((q) => angle(q.d, dir) * R < r + 2.2)) return 'Há uma pedra antiga aqui';
     for (const v of this.s.vaults) if (angle(v.d, dir) * R < VAULT_R + r + 1.4) return 'Área de uma sala selada';
     for (const v of this.s.volcanoes) if (angle(v.d, dir) * R < 12 + r) return 'Encosta do vulcão';
     { const w = whyNoSpring(this, type, dir); if (w) return w; }
     if (port) { const w = whyNoHarbor(this, dir); if (w) return w; }
     if (wet) { const w = this.whyNoSea(dir, r); if (w) return w; }
-    if (def.water) { const w = whyNoWater(this, def.water, dir); if (w) return w; }
+    if (def.water) { const w = whyNoWater(this, def.water, dir, type); if (w) return w; }
     for (const c of P.grid.within(dir, (river ? r * 0.55 : r) / R)) {
       if (!port && !wet && P.finalDepth(c) > (river ? -0.02 : -0.12)) return 'Leito que voltará a ter água';
       if (!this.explored[c]) return 'Território desconhecido';
@@ -408,7 +412,7 @@ export class Sim {
     if (b.type === 'harbor') { addBoat(this, b); this.once('boat'); } if (b.type === 'balloonPad') addBalloon(this, b);
     this.netDirty = true; reveal(this, b.dir, isDecor(b.type) ? 6 : 26);
     this.bus.emit('built', { b });
-    if (['launchPad', 'museum', 'hive', 'windBig', 'hydro', 'antenna', 'balloonPad', 'observatory', 'relay', 'moonLamp', 'starGarden', 'skyStone', 'atelier', 'viveiro', 'garage', 'hall', 'geyserPlant', 'bath', 'rescuePost', 'cityhall'].includes(b.type)) this.once(b.type);
+    if (['launchPad', 'museum', 'hive', 'windBig', 'hydro', 'antenna', 'balloonPad', 'observatory', 'relay', 'moonLamp', 'starGarden', 'skyStone', 'atelier', 'viveiro', 'garage', 'hall', 'geyserPlant', 'bath', 'rescuePost', 'cityhall', 'mangrove', 'canoeDock'].includes(b.type)) this.once(b.type);
     if (isDecor(b.type)) this.once('decor'); this.toast('good', `${BUILDINGS[b.type].name}: obra concluída`, b.dir, b.type);
   }
   addDrone(b: Building) { this.s.drones.push({ id: this.s.nextId++, hub: b.id, pos: copy(b.dir), alt: 1.6, job: null, phase: 0, t: this.rng.next() * 2, cargo: {} }); }

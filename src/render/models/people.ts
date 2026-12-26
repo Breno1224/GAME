@@ -4,6 +4,7 @@ import type { Colonist } from '../../sim/state';
 import { STAGES, type Stage } from '../../data/people';
 import { stage } from '../../sim/systems/population';
 import { inTeam } from '../../sim/systems/rescue';
+import { iceLift } from '../../sim/systems/frost';
 import { LIFE, aged } from '../../data/life';
 import { LEAD } from '../../data/mayor';
 import { hash01 } from '../../core/rng';
@@ -14,12 +15,13 @@ import { hatKit } from './hats';
 import { Kit, PAL } from './kit';
 import type { ModelMat } from './material';
 
-type Tool = 'pick' | 'axe' | 'shovel' | 'welder' | 'tablet' | 'seed' | 'crate' | 'flask' | 'cane' | 'hose';
+type Tool = 'pick' | 'axe' | 'shovel' | 'welder' | 'tablet' | 'seed' | 'crate' | 'flask' | 'cane' | 'hose' | 'oar';
 const mesh = (k: Kit, mat: THREE.Material) => { const m = new THREE.Mesh(k.geo(), mat); m.castShadow = true; return m; };
 const shaft = (k: Kit, l: number) => k.cyl(0.018, 0.018, l, 6, { rx: Math.PI / 2, z: l * 0.32, c: PAL.wood });
 const TOOLS: Record<Tool, () => Kit> = {
   pick: () => shaft(new Kit(), 0.62).box(0.04, 0.4, 0.045, { y: -0.2, z: 0.48, c: PAL.steel, metal: 0.8 }), axe: () => shaft(new Kit(), 0.58).box(0.026, 0.2, 0.13, { y: -0.16, z: 0.45, c: PAL.steel, metal: 0.8 }),
   shovel: () => shaft(new Kit(), 0.8).box(0.16, 0.022, 0.22, { y: -0.02, z: 0.68, c: PAL.steel, metal: 0.8 }), welder: () => new Kit().box(0.055, 0.075, 0.24, { z: 0.1, y: -0.04, c: PAL.amber }).ball(0.04, { z: 0.24, c: PAL.cyan, glow: 0.99, d: 1 }),
+  oar: () => new Kit().cyl(0.016, 0.016, 1.3, 7, { y: -0.75, z: 0.06, rz: 0.5, c: '#c79a63' }).box(0.17, 0.4, 0.024, { x: 0.36, y: -0.98, z: 0.06, rz: 0.5, c: '#e2683c' }),
   cane: () => new Kit().cyl(0.013, 0.016, 0.86, 7, { y: -0.8, z: 0.05, c: '#7a5236' }).torus(0.05, 0.015, { rx: 0, ry: Math.PI / 2, arc: Math.PI, y: 0.06, z: 0.1, seg: 12, c: '#7a5236' }).cyl(0.019, 0.019, 0.03, 7, { y: -0.81, z: 0.05, c: '#2b3338' }), hose: () => new Kit().cyl(0.03, 0.045, 0.34, 10, { rx: Math.PI / 2, z: 0.14, c: PAL.brass, metal: 0.8, rough: 0.3 }).cyl(0.05, 0.05, 0.08, 10, { rx: Math.PI / 2, z: 0.0, c: '#c8493f' }).torus(0.05, 0.012, { rx: 0, z: 0.31, c: PAL.dark, seg: 12 }),
   tablet: () => new Kit().box(0.26, 0.016, 0.19, { z: 0.1, rx: -0.5, c: PAL.dark }).box(0.23, 0.018, 0.16, { z: 0.104, y: 0.004, rx: -0.5, c: PAL.teal, glow: 0.8 }), seed: () => new Kit().cone(0.07, 0.12, 8, { z: 0.06, rx: Math.PI, y: 0.04, c: PAL.leaf }),
   crate: () => new Kit().box(0.4, 0.3, 0.32, { c: PAL.wood2, rough: 0.8 }).box(0.42, 0.045, 0.34, { y: 0.13, c: PAL.dark }), flask: () => new Kit().cone(0.045, 0.11, 10, { y: -0.03, z: 0.05, c: PAL.cyan, glow: 0.35, rough: 0.1 }).cyl(0.014, 0.014, 0.05, 8, { y: 0.06, z: 0.05, c: PAL.white, rough: 0.1 }),
@@ -71,7 +73,7 @@ export class Person {
 
   update(sim: Sim, dt: number) {
     const c = this.c, st = stage(c); if (st !== this.stage || this.now() !== this.look) this.build(st);
-    const tgt = surf(sim.planet, c.pos, c.up ?? 0), d = tgt.distanceTo(this.pos);
+    const tgt = surf(sim.planet, c.pos, c.up ?? iceLift(sim, c.pos)), d = tgt.distanceTo(this.pos);
     if (this.first || d > 12) { this.pos.copy(tgt); this.first = false; } else { const k = 1 - Math.exp(-dt * 10), px = this.pos.x, py = this.pos.y, pz = this.pos.z; this.pos.lerp(tgt, k); this.speed += ((dt > 0 ? Math.hypot(this.pos.x - px, this.pos.y - py, this.pos.z - pz) / dt : 0) - this.speed) * Math.min(1, dt * 8); }
     const hidden = c.inside > 0 && c.anim === 'rest'; this.root.visible = !hidden; if (hidden) return;
     this.up.copy(this.pos).normalize(); this.fwd.lerp(F.set(c.fwd.x, c.fwd.y, c.fwd.z), 1 - Math.exp(-dt * 9)); if (this.fwd.lengthSq() < 1e-4) this.fwd.copy(F);
@@ -126,6 +128,10 @@ export class Person {
       case 'tell': { // conta sentada, com as mãos desenhando no ar
         const w = Math.sin(t * 1.9 + this.n), q = Math.max(0, Math.sin(t * 0.7)); ground = 'sit'; h[E.thL] = h[E.thR] = -1.42; h[E.knL] = 0.6; h[E.knR] = 0.7; h[E.splay] = 0.4; h[E.spine] = 0.08 + q * 0.12; h[E.shL] = -0.9 - q * 0.7 + w * 0.25; h[E.shR] = -0.9 - q * 0.7 - w * 0.25; h[E.outL] = h[E.outR] = 0.25 + q * 0.7; h[E.elL] = -0.8 + w * 0.2; h[E.elR] = -0.8 - w * 0.2; h[E.nod] = -0.05 + Math.sin(t * 2.6) * 0.09; h[E.yaw] = Math.sin(t * 0.6) * 0.5; break; }
       case 'clap': { const w = Math.max(0, Math.sin(t * 9.5)); h[E.shL] = h[E.shR] = -1.05; h[E.elL] = h[E.elR] = -1.05; h[E.outL] = h[E.outR] = -0.32 + w * 0.3; h[E.nod] = -0.08 + w * 0.05; h[E.sway] = Math.sin(t * 2.4) * 0.03; h[E.knL] = h[E.knR] = 0.1; break; }
+      case 'skate': { // passada comprida: empurra com uma perna, desliza na outra
+        const w = Math.sin(t * 3.1), q = Math.cos(t * 3.1); h[E.spine] = 0.42; h[E.nod] = -0.32; h[E.thL] = -0.55 + w * 0.42; h[E.thR] = -0.55 - w * 0.42; h[E.knL] = 0.75 + q * 0.3; h[E.knR] = 0.75 - q * 0.3; h[E.sway] = w * 0.13; h[E.splay] = 0.1 + Math.abs(w) * 0.16; h[E.shL] = -0.1 - w * 0.8; h[E.shR] = -0.1 + w * 0.8; h[E.elL] = h[E.elR] = -0.7; h[E.twist] = w * 0.2; h[E.outL] = h[E.outR] = 0.3; break; }
+      case 'spin': h[E.outL] = h[E.outR] = 0.35; h[E.shL] = h[E.shR] = -2.6; h[E.elL] = h[E.elR] = -0.45; h[E.thL] = -0.5; h[E.knL] = 1.0; h[E.spine] = -0.05; this.fwd.applyAxisAngle(this.up, dt * 9); break;
+      case 'paddle': { const w = Math.sin(t * 2.6 + (this.n % 2) * 3.14), q = Math.cos(t * 2.6 + (this.n % 2) * 3.14); ground = 'sit'; h[E.thL] = h[E.thR] = -1.38; h[E.knL] = 0.5; h[E.knR] = 0.6; h[E.splay] = 0.2; h[E.spine] = 0.18 + w * 0.2; h[E.twist] = w * 0.45; h[E.shL] = -1.15 + q * 0.35; h[E.shR] = -1.15 - q * 0.35; h[E.elL] = -0.55; h[E.elR] = -0.55; h[E.outL] = 0.1 + Math.max(0, w) * 0.4; h[E.outR] = 0.1 + Math.max(0, -w) * 0.4; tool = 'oar'; break; }
       case 'soak': ground = 'sit'; air = -0.34 * f.limb; h[E.thL] = h[E.thR] = -1.35; h[E.knL] = 0.35 + Math.sin(t * 0.9) * 0.12; h[E.knR] = 0.35 - Math.sin(t * 0.9) * 0.12; h[E.splay] = 0.16; h[E.spine] = -0.24; h[E.outL] = h[E.outR] = 0.85; h[E.shL] = h[E.shR] = 0.12 + Math.sin(t * 0.7) * 0.05; h[E.elL] = h[E.elR] = -0.35; h[E.nod] = -0.14 + Math.sin(t * 0.35) * 0.05; h[E.yaw] = Math.sin(t * 0.22 + this.n) * 0.4; break;
       case 'down': break;
       default: { // em pé: respira, troca o peso de perna, olha em volta

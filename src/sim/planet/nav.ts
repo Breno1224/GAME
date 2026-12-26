@@ -14,6 +14,7 @@ export class Nav {
     this.hk = new Float32Array(n * 2); this.hv = new Int32Array(n * 2);
   }
   /** Água (0 seco, 1 raso, 2 fundo) e região ligada por terra, refeitos quando a água ou as construções mudam. */
+  /** Gelo firme sobre um lago: quem anda passa por cima. */ iced: ((c: number) => boolean) | null = null; private iceWas = false;
   private wet: Uint8Array | null = null; /** No mar: células encostadas no raso ou no gelo. */ private rim: Uint8Array | null = null; private zone: Int32Array | null = null; private fill = -9; private ver = -1;
   private open(c: number) { return this.sea ? this.wet![c] === 2 : !this.planet.steep[c] && !this.planet.obst[c] && this.wet![c] < 2; }
   /** Refaz o mapa de água e devolve a região da célula (0 = fechada). */
@@ -24,7 +25,7 @@ export class Nav {
   private refresh(fill: number, ver: number) {
     if (this.wet && Math.abs(fill - this.fill) < 0.002 && ver === this.ver) return;
     const P = this.planet, n = P.grid.count, wet = (this.wet ??= new Uint8Array(n)), zone = (this.zone ??= new Int32Array(n));
-    if (Math.abs(fill - this.fill) >= 0.002 || (this.sea && ver !== this.ver)) { this.fill = fill; for (let c = 0; c < n; c++) { const d = P.wHigh[c] <= P.h[c] ? 0 : P.depth(c, fill); wet[c] = d >= 0.75 ? 2 : d > 0.05 ? 1 : 0; if (this.sea && this.frozen?.(c)) wet[c] = 0; } }
+    const ice = !this.sea && !!this.iced?.(P.grid.cellAt(P.lake)); if (Math.abs(fill - this.fill) >= 0.002 || (this.sea && ver !== this.ver) || ice !== this.iceWas) { this.iceWas = ice; this.fill = fill; for (let c = 0; c < n; c++) { const d = P.wHigh[c] <= P.h[c] ? 0 : P.depth(c, fill); wet[c] = d >= 0.75 ? 2 : d > 0.05 ? 1 : 0; if ((this.sea && this.frozen?.(c)) || (ice && this.iced!(c))) wet[c] = 0; } }
     if (this.sea) { const rim = (this.rim ??= new Uint8Array(n)), nb = P.grid.nbr; for (let c = 0; c < n; c++) { rim[c] = 0; if (this.open(c)) for (let k = 0; k < 6; k++) { const m = nb[c * 6 + k]; if (m >= 0 && !this.open(m)) { rim[c] = 1; break; } } } }
     this.ver = ver; this.count = []; zone.fill(0); const q = this.from, nbr = P.grid.nbr; let id = 0;
     for (let i = 0; i < n; i++) {

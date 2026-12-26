@@ -1,3 +1,4 @@
+import { CROP_KIT, strawKit } from './models/town';
 import * as THREE from 'three';
 import type { Sim } from '../sim/sim';
 import type { Building, Link } from '../sim/state';
@@ -27,6 +28,7 @@ export const partGeo = (id: BId, i: number) => geoOf(`${id}#${i}`, buildingModel
 
 interface View { b: Building; root: THREE.Group; body: THREE.Mesh; parts: { o: THREE.Group; p: Part; t: number }[]; site?: ModelMat; level: number; rings: THREE.Mesh[]; crops?: THREE.InstancedMesh; stage?: string; born: number; run: number; model: Model; green?: THREE.Mesh; flag?: THREE.Mesh; show?: THREE.Mesh[] }
 
+interface View { straw?: THREE.InstancedMesh }
 const cropKit = () => { const k = new Kit(); for (let i = 0; i < 5; i++) { const a = i * 1.257; k.cone(0.07, 0.62, 4, { x: Math.cos(a) * 0.09, z: Math.sin(a) * 0.09, rx: Math.sin(a) * 0.4, rz: -Math.cos(a) * 0.4, y: 0.28, c: i % 2 ? '#7fb84a' : '#5f9a3a', rough: 0.9 }); } k.ball(0.12, { d: 1, y: 0.56, c: '#f0b63c', rough: 0.6 }); return k; };
 
 /** Aparência no desenho: cada estágio ocupa uma faixa fixa, seja qual for o limite dele nos dados. */
@@ -165,7 +167,8 @@ export class BuildingsView {
     if (v.crops) this.crops(v);
   }
   private crops(v: View) {
-    const b = v.b, st = b.stage ?? 'empty', g = st === 'ready' ? 1 : st === 'growing' ? b.cycle : 0, key = `${st}${Math.floor(g * 24)}`; if (key === v.stage) return; v.stage = key;
+    const b = v.b, st = b.stage ?? 'empty', g = st === 'ready' ? 1 : st === 'growing' ? b.cycle : 0, crop = b.land?.crop ?? 'wheat', straw = (b.land?.straw ?? 0) > this.sim.s.time, key = `${st}${Math.floor(g * 24)}${crop}${straw}`; if (key === v.stage) return; v.stage = key;
+    v.crops!.geometry = crop === 'wheat' ? geoOf('crop', cropKit()) : geoOf('crop-' + crop, CROP_KIT[crop]()); if (straw && !v.straw) { const o = new THREE.InstancedMesh(geoOf('straw', strawKit()), this.on, 64), d = new THREE.Object3D(); for (let i = 0; i < 64; i++) { const a = i * 2.4, r = Math.sqrt(i / 64) * 2.55; d.position.set(Math.cos(a) * r, 0.3, Math.sin(a) * r); d.rotation.y = i; d.scale.setScalar(1.1); d.updateMatrix(); o.setMatrixAt(i, d.matrix); } v.root.add(o); v.straw = o; } if (v.straw) v.straw.visible = straw;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(); let n = 0;
     if (g > 0) for (let i = -3; i <= 3; i++) { const w = Math.sqrt(7.8 - (i * 0.72) ** 2) * 0.82; for (let x = -w; x <= w && n < 60; x += 0.58) { const r = hash01(n, b.id), k = (0.15 + g * 1.15) * (0.8 + r * 0.35); m.compose(new THREE.Vector3(x + r * 0.1, 0.22, i * 0.72), q.setFromAxisAngle(Y, r * 6), s.set(k, k, k)); v.crops!.setMatrixAt(n++, m); } }
     v.crops!.count = n; v.crops!.instanceMatrix.needsUpdate = true;

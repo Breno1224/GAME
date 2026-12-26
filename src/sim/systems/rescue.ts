@@ -1,3 +1,4 @@
+import { floodCut } from './grove';
 import { angle, clamp, moveAlong, offsetBearing, tangentTo, type V3 } from '../../core/math';
 import { BUILDINGS } from '../../data/buildings';
 import { LIFE } from '../../data/life';
@@ -75,7 +76,7 @@ export function updateRescue(sim: Sim, dt: number) {
   const s = sim.s, Q = s.rescue, rise = sim.eventPower('flood');
   for (const b of s.buildings) {
     if (b.fire) updateFire(sim, b, dt); if (b.state !== 'active') continue;
-    if (rise > 0.05 && (Math.floor(s.time) + b.id) % 3 === 0) { const r = floodRisk(sim, b); if (r !== null) { const was = b.wet ?? 0; b.wet = Math.min(1, was + W.fill * 3 * dt * rise * (r < 1.2 ? 1.4 : 1)); if (was < W.stop && b.wet >= W.stop) { sim.toast('warn', `${BUILDINGS[b.type].name} alagou`, b.dir, 'drop'); sim.once('flooded'); } } }
+    if (rise > 0.05 && (Math.floor(s.time) + b.id) % 3 === 0) { const r = floodRisk(sim, b); if (r !== null) { const was = b.wet ?? 0; b.wet = Math.min(1, was + W.fill * 3 * dt * rise * (r < 1.2 ? 1.4 : 1) * floodCut(sim, b.dir)); if (was < W.stop && b.wet >= W.stop) { sim.toast('warn', `${BUILDINGS[b.type].name} alagou`, b.dir, 'drop'); sim.once('flooded'); } } }
     if (b.wet) { if (rise <= 0.05) b.wet = Math.max(0, b.wet - W.dry * dt); if (b.wet > W.stop) wear(sim, b, W.hurt * b.wet * dt); if (b.wet <= 0) b.wet = undefined; }
     if (b.run > 0 && b.hp < F.hp && !b.fire && (BUILDINGS[b.type].use || BUILDINGS[b.type].gen) && sim.rng.chance((F.worn / 60) * dt)) ignite(sim, b, 'máquina sem manutenção');
   }

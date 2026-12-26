@@ -1,9 +1,9 @@
 import type { CampaignId } from './campaigns/types';
 import type { MultKey } from './techs';
 
-export type SetId = 'ruins' | 'isles' | 'fire' | 'sea' | 'kids' | 'orbit' | 'ours' | 'myth' | 'heaven' | 'deep' | 'vault' | 'worlds' | 'bones' | 'road' | 'kin' | 'words';
+export type SetId = 'ruins' | 'isles' | 'fire' | 'sea' | 'kids' | 'orbit' | 'ours' | 'myth' | 'heaven' | 'deep' | 'vault' | 'worlds' | 'bones' | 'road' | 'kin' | 'words' | 'town';
 /** Desenho da peça no museu. */
-export type RelicArt = 'boots' | 'jar' | 'lamp' | 'paper' | 'disc' | 'eye' | 'model' | 'medal' | 'cup' | 'radio' | 'cards' | 'key' | 'plant' | 'bubble' | 'ticket' | 'drawing' | 'tape' | 'lever' | 'coil' | 'toy' | 'pot' | 'net' | 'book' | 'wheel' | 'bench' | 'stone' | 'glass' | 'bottle' | 'compass' | 'shell' | 'marble' | 'button' | 'feather' | 'glove' | 'camera' | 'flask' | 'plate' | 'cloth' | 'wheat' | 'shoe' | 'flower' | 'pin' | 'helmet'
+export type RelicArt = 'sash' | 'paddle' | 'skate' | 'bolt' | 'gas' | 'drop' | 'gnomon' | 'log' | 'boots' | 'jar' | 'lamp' | 'paper' | 'disc' | 'eye' | 'model' | 'medal' | 'cup' | 'radio' | 'cards' | 'key' | 'plant' | 'bubble' | 'ticket' | 'drawing' | 'tape' | 'lever' | 'coil' | 'toy' | 'pot' | 'net' | 'book' | 'wheel' | 'bench' | 'stone' | 'glass' | 'bottle' | 'compass' | 'shell' | 'marble' | 'button' | 'feather' | 'glove' | 'camera' | 'flask' | 'plate' | 'cloth' | 'wheat' | 'shoe' | 'flower' | 'pin' | 'helmet'
   | 'moonrock' | 'comet' | 'chart' | 'bell' | 'clock' | 'die' | 'prism' | 'flute' | 'lens' | 'scarf' | 'dodo' | 'trike' | 'mammoth' | 'glypto' | 'crest' | 'trilo' | 'slate' | 'ring' | 'needle' | 'gavel' | 'candle' | 'stake' | 'plaque';
 export interface SetDef { id: SetId; name: string; icon: string; color: string; from: string; bonus: { k: MultKey; v: number; text: string } }
 
@@ -22,6 +22,7 @@ export const SETS: SetDef[] = [
   { id: 'vault', name: 'Salas seladas', icon: 'lock', color: '#d9b36a', from: 'Resolva os enigmas das portas antigas', bonus: { k: 'speed', v: 1.12, text: 'Máquinas 12% mais rápidas' } },
   { id: 'bones', name: 'Antes de todo mundo', icon: 'bone', color: '#e6d3ac', from: 'Complete esqueletos de fósseis', bonus: { k: 'crop', v: 1.12, text: 'Colheitas mais 12% maiores' } },
   { id: 'road', name: 'Fim da estrada', icon: 'jeep', color: '#ffab5e', from: 'Explore o mundo com o jipe e pise nos polos', bonus: { k: 'gather', v: 1.12, text: 'Coleta mais 12% rápida' } },
+  { id: 'town', name: 'Dias de vila grande', icon: 'cityhall', color: '#ffd27a', from: 'Vote, reme, patine, voe na tempestade e abra o que está fechado', bonus: { k: 'gather', v: 1.12, text: 'Coleta mais 12% rápida' } },
   { id: 'kin', name: 'Gente da vila', icon: 'heart', color: '#ffb3c8', from: 'Festeje, ensine, vote e vista-se', bonus: { k: 'rest', v: 1.12, text: 'Descanso mais 12% rápido' } },
   { id: 'words', name: 'Palavras antigas', icon: 'glyph', color: '#e8c98a', from: 'Decifre as inscrições espalhadas pelo planeta', bonus: { k: 'carry', v: 1.15, text: 'Cada pessoa carrega 15% mais' } },
   { id: 'worlds', name: 'Cartas de longe', icon: 'dish', color: '#ff9d8a', from: 'Vire aliada das outras colônias', bonus: { k: 'build', v: 1.1, text: 'Obras mais 10% rápidas' } },
@@ -151,6 +152,16 @@ export const RELICS: RelicDef[] = [
   { id: 't_case', set: 'road', name: 'Maleta com alça de couro', art: 'camera', c: '#b98a5e', text: 'Tinha uma muda de roupa, uma escova e um bilhete de trem para o dia seguinte ao fim do mundo.', how: 'Achado em expedições do jipe.' },
   { id: 't_chair', set: 'road', name: 'Cadeira que esperava', art: 'bench', c: '#c9b28a', text: 'Estava virada para a porta. No museu, também está.', how: 'Achado em expedições do jipe.' },
   // Gente da vila
+  { id: 'k_sash', set: 'town', name: 'Primeira faixa', art: 'sash', c: '#ffcf5c', text: 'Costurada na véspera, com a letra torta de quem não dormiu. Diz “PREFEI”, porque o tecido acabou.', how: 'Eleja quem lidera a vila.' },
+  { id: 'k_paddle', set: 'town', name: 'Remo da primeira descida', art: 'paddle', c: '#c98a4f', text: 'Tem o nome das duas pessoas e um risco para cada pedra. São muitos riscos.', how: 'Desça o rio de canoa.' },
+  { id: 'k_skate', set: 'town', name: 'Patins de cozinha', art: 'skate', c: '#9fd0e8', text: 'Duas lâminas de faca, duas botas e muita confiança.', how: 'Patine no lago congelado.' },
+  { id: 'k_bolt', set: 'town', name: 'Raio engarrafado', art: 'bolt', c: '#ffe27a', text: 'Colhido no olho da tempestade. À noite, ainda pisca.', how: 'Volte de balão do olho da tempestade.' },
+  { id: 'k_gas', set: 'town', name: 'Retrato do gigante', art: 'gas', c: '#e8b07a', text: 'A primeira foto de perto. A mancha do canto é uma tempestade maior que este planeta.', how: 'Mande uma sonda ao gigante gasoso.' },
+  { id: 'k_drop', set: 'town', name: 'Gota de outro mar', art: 'drop', c: '#8fd8ff', text: 'Uma gota de um oceano que nunca viu o sol. Há alguma coisa muito pequena nadando nela.', how: 'Mande uma sonda à lua de gelo.' },
+  { id: 'k_lens', set: 'town', name: 'Lente do antes', art: 'lens', c: '#b9a4ff', text: 'Rachada no meio. Por um lado se vê a ruína; pelo outro, a festa de sexta-feira.', how: 'Encontre as memórias de uma ruína com os Óculos do passado.' },
+  { id: 'k_book', set: 'town', name: 'Livro sem capa', art: 'book', c: '#b5493a', text: 'Alguém anotou nas margens. Discordava do autor em quase tudo, com muita educação.', how: 'Recupere um livro da Biblioteca perdida.' },
+  { id: 'k_gnomon', set: 'town', name: 'Sombra das doze', art: 'gnomon', c: '#d9b56a', text: 'O ponteiro do relógio de sol. Nunca atrasou, nunca adiantou, nunca funcionou de noite.', how: 'Abra o Relógio de sol.' },
+  { id: 'k_ark', set: 'town', name: 'Caderno da capitã', art: 'log', c: '#5f86a8', text: 'A última página diz: “Se alguém ler isto, a casa é sua. Desculpe a bagunça.”', how: 'Chegue à ponte da nave-mãe.' },
   { id: 'k_ring', set: 'kin', name: 'Aliança de arame', art: 'ring', c: '#ffd57a', text: 'Do primeiro casamento da colônia. A de verdade ficou pronta depois; esta foi a que valeu.', how: 'Celebre um casamento.' },
   { id: 'k_candle', set: 'kin', name: 'Vela do primeiro bolo', art: 'candle', c: '#ff9cc2', text: 'Apagada na terceira tentativa. O pedido continua em segredo, apesar de muita insistência.', how: 'Comemore um aniversário com bolo.' },
   { id: 'k_needle', set: 'kin', name: 'Agulha número um', art: 'needle', c: '#cfd6e2', text: 'Costurou a primeira roupa que ninguém precisava, só queria.', how: 'Faça uma roupa no Ateliê.' },

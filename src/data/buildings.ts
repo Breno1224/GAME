@@ -41,7 +41,7 @@ export type BId =
   | 'windBig' | 'waterWheel' | 'hydro' | 'hive' | 'balloonPad' | 'cableStation' | 'antenna'
   | 'harbor' | 'robotBay' | 'seismo' | 'brazier' | 'heatTower' | 'sunMirror'
   | 'observatory' | 'relay' | 'moonLamp' | 'starGarden' | 'skyStone' | 'pergola' | 'teapot' | 'chime' | 'sauna'
-  | 'atelier' | 'viveiro' | 'garage' | 'hall' | 'geyserPlant' | 'bath' | 'rescuePost' | 'cityhall'
+  | 'atelier' | 'viveiro' | 'garage' | 'hall' | 'geyserPlant' | 'bath' | 'rescuePost' | 'cityhall' | 'mangrove' | 'canoeDock'
   | 'path' | 'garden' | 'bench' | 'lamp' | 'banner' | 'statue' | 'fountain' | 'playground';
 
 export interface BDef {
@@ -91,7 +91,7 @@ export interface BDef {
   /** Alcance da polinização: campos e estufas até aqui rendem mais. */
   pollen?: number;
   /** Precisa de água corrente por perto: margem de rio ou cachoeira. */
-  water?: 'river' | 'fall';
+  water?: 'river' | 'fall' | 'coast';
   /** Projeto que só outra colônia ensina, quando vira aliada. */
   gift?: CampaignId;
   /** Barcos atracados no nível 1. */
@@ -204,6 +204,8 @@ const list: BDef[] = [
   { id: 'soilStation', name: 'Estação de recuperação do solo', cat: 'ambientais', tech: 'soil', desc: 'Descontamina e fertiliza a terra ao redor. É daqui que o verde parte.',
     cost: { planks: 12, plates: 8, pipes: 6, electronics: 3 }, time: 32, radius: 3, height: 3.8, use: 6, heal: 19,
     recipes: [R('t_soil', 'Regenerar o solo', 18, { compost: 1, water: 2 }, {}, { env: { soil: 1.1 }, veg: 0.5 })] },
+  { id: 'mangrove', name: 'Viveiro de mangue', cat: 'ambientais', tech: 'wetlands', water: 'coast', desc: 'Mudas que gostam de lama e sal. A mata se espalha pela costa, vira berçário de peixes e segura a cheia antes que ela chegue às casas.',
+    cost: { wood: 10, soil: 14, seeds: 12 }, time: 22, radius: 1.8, height: 2.6, heal: 14, decor: 6, recipes: [R('m_nurse', 'Berçário', 46, {}, { food: 3, fiber: 2 }, { desc: 'Caranguejos, ostras e fibras. Rende conforme a mata cresce.' })], hint: 'Fica na beira do mar. Leva uns dez minutos para fechar.' },
   { id: 'composter', name: 'Composteira', cat: 'ambientais', tech: 'soil', desc: 'Fibras e terra viram composto orgânico. Não usa energia.',
     cost: { wood: 14, planks: 6 }, time: 14, radius: 2, height: 1.8, recipes: [R('q_comp', 'Compostar', 12, { fiber: 3, soil: 2 }, { compost: 3 }), R('q_wood', 'Compostar madeira', 14, { wood: 2, soil: 2 }, { compost: 3 })] },
   { id: 'viveiro', name: 'Viveiro', cat: 'ambientais', tech: 'paleo', unique: true, desc: 'Estuda fósseis, choca ovos impossíveis e cria os filhotes até a hora de soltar. É o único prédio que o museu inveja.',
@@ -282,6 +284,8 @@ const list: BDef[] = [
     cost: { pipes: 12, plates: 10, parts: 6, electronics: 3 }, time: 36, radius: 2.4, height: 4, gen: 34, genKind: 'steady' },
   { id: 'waterWheel', name: "Roda d'água", cat: 'logistica', tech: 'hydro', water: 'river', desc: 'O rio empurra, a roda gira. Energia dia e noite, enquanto houver correnteza.',
     cost: { planks: 14, parts: 4, stone: 8 }, time: 20, radius: 2, height: 3.8, gen: 11, genKind: 'water', hint: 'Fica na margem de um rio. Só gira quando a água chega.' },
+  { id: 'canoeDock', name: 'Atracadouro de canoas', cat: 'logistica', tech: 'wetlands', water: 'river', unique: true, maxLevel: 3, desc: 'Uma canoa para descer as corredeiras e uma balsa que recolhe materiais nas margens, sem ninguém carregar nada.',
+    cost: { planks: 16, fiber: 10, parts: 2 }, time: 24, radius: 2.2, height: 2.4, decor: 4, hint: 'Fica na margem do rio da vila. A balsa trabalha sozinha quando o rio enche.' },
   { id: 'hydro', name: 'Usina da cachoeira', cat: 'logistica', tech: 'hydro', water: 'fall', desc: 'Um tubo desvia parte da queda e devolve logo abaixo. A cachoeira continua inteira, e a turbina não para nunca.',
     cost: { plates: 16, pipes: 14, bricks: 12, electronics: 6 }, time: 44, radius: 2.6, height: 4.4, gen: 46, genKind: 'water', hint: 'Fica a até 12 m de uma cachoeira. Quedas mais altas geram mais.' },
   { id: 'cableStation', name: 'Estação de teleférico', cat: 'logistica', tech: 'cableway', desc: 'Ligue duas estações: as cabines levam gente e carga por cima de rios, penhascos e mar. Longe da vila, a estação também recebe materiais, como um depósito.',

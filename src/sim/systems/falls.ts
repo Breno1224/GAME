@@ -1,3 +1,4 @@
+import { nearX, river } from './canoe';
 import { angle, clamp, type V3 } from '../../core/math';
 import { R } from '../planet/planet';
 import { flowOf, type Fall } from '../planet/falls';
@@ -18,7 +19,9 @@ export function riverNear(sim: Sim, d: V3): number {
   const P = sim.planet; let best = -1, bs = -1e9; for (const c of P.grid.within(d, FALLS.river / R)) { if (P.wKind[c] !== 3 || P.finalDepth(c) < 0.22) continue; const s = P.finalDepth(c) - angle(P.grid.dir(c), d) * R * 0.4; if (s > bs) { bs = s; best = c; } } return best;
 }
 /** Motivo para não caber aqui, ou null. */
-export function whyNoWater(sim: Sim, kind: 'river' | 'fall', d: V3): string | null {
+export function whyNoWater(sim: Sim, kind: 'river' | 'fall' | 'coast', d: V3, type?: string): string | null {
+  if (type === 'canoeDock') { const r = river(sim); if (!r) return 'Nenhum rio daqui dá para descer'; const q = nearX(r, d); return q.far > 8 ? 'Precisa ficar na margem do rio da vila' : q.x > r.len - 4 ? 'Perto demais do fim da descida' : null; }
+  if (kind === 'coast') { const P = sim.planet; let sea = 0; for (const c of P.grid.within(d, 8 / R)) if (P.wKind[c] === 1 && P.finalDepth(c) > 0.2) sea++; return sea < 6 ? 'Precisa ficar na beira do mar' : P.finalDepth(P.grid.cellAt(d)) > 0.5 ? 'O viveiro fica na areia, não dentro da água' : null; }
   if (kind === 'fall') return fallNear(sim, d) ? null : 'Longe de uma cachoeira (até 12 m)';
   return riverNear(sim, d) >= 0 ? null : 'Precisa ficar na margem de um rio';
 }

@@ -1,3 +1,5 @@
+import { groveK } from './grove';
+import { cropTime, harvest } from './soil';
 import { RECIPES, BUILDINGS, levelPower, levelSpeed, type Recipe } from '../../data/buildings';
 import type { ResId } from '../../data/resources';
 import { stopped } from './rescue';
@@ -89,12 +91,12 @@ export function endCycle(sim: Sim, b: Building) {
   if (b.type === 'drill') {
     const n = b.node !== undefined && b.node >= 0 ? sim.s.nodes[b.node] : null;
     if (n && n.amount > 0) { n.amount--; put(NODE_YIELD[n.type][0], 1); if (n.amount <= 0) sim.nodeGone(b.node!); }
-  } else for (const [r, n] of Object.entries(rc.out) as [ResId, number][]) {
+  } else { const crop = b.type === 'field' ? harvest(sim, b, rc.out) : null; for (const [r, n] of Object.entries(crop?.out ?? rc.out) as [ResId, number][]) {
     let k = n;
-    if (b.type === 'field') k = Math.max(1, Math.round(n * sim.mult('crop') * (r === 'food' ? sfx(sim, 'yield') : 1) * (1 + 0.15 * sim.s.wild.insect) * (0.8 + 0.7 * Math.min(1, sim.s.env.soil / 60)) * levelSpeed(b.level) * pollination(sim, b) * (watered(sim, b.id, b.dir) ? SHAPING.field : 1)));
+    if (b.type === 'field') k = Math.max(1, Math.round(n * crop!.k * sim.mult('crop') * (r === 'food' ? sfx(sim, 'yield') : 1) * (1 + 0.15 * sim.s.wild.insect) * (0.8 + 0.7 * Math.min(1, sim.s.env.soil / 60)) * levelSpeed(b.level) * pollination(sim, b) * (watered(sim, b.id, b.dir) ? SHAPING.field : 1)));
     else if (b.type === 'greenhouse') { const q = n * pollination(sim, b); k = Math.floor(q) + (q % 1 > 0 && sim.rng.chance(q % 1) ? 1 : 0); }
     put(r, k);
-  }
+  } }
   if (rc.vaccine) { sim.s.health.dis[rc.vaccine].doses += rc.doses ?? 1; sim.toast('info', `${rc.doses} doses prontas: ${DISEASE[rc.vaccine].name}`, b.dir, 'cross'); }
   if (rc.robot) addRobot(sim, b);
   if (rc.species) { sim.s.species[rc.species] = 1; sim.bus.emit('species', { id: rc.species }); sim.once('species:' + rc.species); }
@@ -116,7 +118,7 @@ export function updateProduction(sim: Sim, dt: number) {
       continue;
     }
     if (!wantsToRun(sim, b)) { b.run = 0; continue; }
-    const pw = def.use ? b.pw : b.type === 'hive' ? hiveRate(sim, b) : 1;
+    const pw = def.use ? b.pw : b.type === 'hive' ? hiveRate(sim, b) : b.type === 'mangrove' ? 0.12 + 0.88 * groveK(b) : 1;
     if (pw < 0.05) { b.status = def.use ? 'noPower' : 'idle'; b.run = 0; continue; }
     if (!b.busy && rc.robot && overLimit(sim, b)) { b.status = 'done'; b.run = pw; continue; } // só recarregando
     if (!b.busy) startCycle(b);
@@ -139,7 +141,7 @@ function growField(sim: Sim, b: Building, rc: Recipe, dt: number) {
   if (b.stage !== 'growing') return;
   if (sim.ice && !sim.ice.soft(b.dir)) { b.status = 'cond'; b.run = 0; return; } // o chão voltou a congelar
   const heat = (sim.eventPower('heatwave') > 0.3 || sim.eventPower('acid') > 0.3 || sim.eventPower('blizzard') > 0.3 ? 0.35 : 1) * sfx(sim, 'crop') * (1 - 0.5 * ash(sim));
-  b.cycle = Math.min(1, b.cycle + (dt / rc.time) * heat * levelSpeed(b.level) * (sim.daylight > 0 ? 1.15 : 0.7));
+  b.cycle = Math.min(1, b.cycle + (dt / (rc.time * cropTime(sim, b))) * heat * levelSpeed(b.level) * (sim.daylight > 0 ? 1.15 : 0.7));
   heal(sim, b, { ...rc, veg: 0.3 }, dt * 0.6);
   if (b.cycle >= 1) b.stage = 'ready';
 }

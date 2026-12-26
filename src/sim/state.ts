@@ -29,7 +29,7 @@ export type JobCat = 'build' | 'haul' | 'craft' | 'research' | 'farm' | 'gather'
 export const JOB_NAMES: Record<JobCat, string> = {
   build: 'Construir', haul: 'Transportar', craft: 'Operar oficina', research: 'Pesquisar', farm: 'Cultivar', gather: 'Coletar', repair: 'Reparar', health: 'Cuidar da saúde',
 };
-export type TaskKind = 'move' | 'gather' | 'build' | 'haul' | 'collect' | 'operate' | 'research' | 'repair' | 'explore' | 'plant' | 'care' | 'deposit' | 'study' | 'vaccine' | 'play' | 'pickup' | 'stroll' | 'charge' | 'fly' | 'greet' | 'party' | 'dive' | 'enter' | 'chat' | 'lesson' | 'attend' | 'sew' | 'dress' | 'excavate' | 'fossil' | 'shape' | 'trip' | 'soak' | 'aid' | 'douse' | 'pump' | 'seek' | 'drill' | 'story' | 'listen' | 'meet' | 'follow' | 'copy' | 'decode' | 'unearth' | 'mend';
+export type TaskKind = 'move' | 'gather' | 'build' | 'haul' | 'collect' | 'operate' | 'research' | 'repair' | 'explore' | 'plant' | 'care' | 'deposit' | 'study' | 'vaccine' | 'play' | 'pickup' | 'stroll' | 'charge' | 'fly' | 'greet' | 'party' | 'dive' | 'enter' | 'chat' | 'lesson' | 'attend' | 'sew' | 'dress' | 'excavate' | 'fossil' | 'shape' | 'trip' | 'soak' | 'aid' | 'douse' | 'pump' | 'seek' | 'drill' | 'story' | 'listen' | 'meet' | 'follow' | 'copy' | 'decode' | 'unearth' | 'mend' | 'tend' | 'skate' | 'paddle';
 
 export interface Task {
   kind: TaskKind;
@@ -71,7 +71,8 @@ export interface Colonist {
   prio: Record<JobCat, number>;
   xp: Record<SkillKey, number>;
   /** Animação corrente, lida pelo visual. */
-  anim: 'idle' | 'walk' | 'chop' | 'mine' | 'dig' | 'build' | 'work' | 'plant' | 'carry' | 'rest' | 'down' | 'inspect' | 'jump' | 'ball' | 'sit' | 'crawl' | 'pick' | 'wave' | 'dance' | 'talk' | 'clap' | 'soak' | 'bear' | 'spray' | 'tell';
+  /** Último dia em que foi patinar. */ skated?: number;
+  anim: 'idle' | 'walk' | 'chop' | 'mine' | 'dig' | 'build' | 'work' | 'plant' | 'carry' | 'rest' | 'down' | 'inspect' | 'jump' | 'ball' | 'sit' | 'crawl' | 'pick' | 'wave' | 'dance' | 'talk' | 'clap' | 'soak' | 'bear' | 'spray' | 'tell' | 'skate' | 'spin' | 'paddle';
   inside: number;
   down: number;
   idle: number;
@@ -233,7 +234,7 @@ export interface Building {
   limit: number;
   in: Bag; out: Bag;
   cycle: number; busy: boolean;
-  stage?: 'empty' | 'growing' | 'ready';
+  stage?: 'empty' | 'growing' | 'ready'; /** Vida do solo de um campo. */ land?: Land; /** Densidade do manguezal. */ grove?: number;
   node?: number;
   fuel?: number;
   heal: number; healMax: number;
@@ -305,6 +306,13 @@ export interface GiantS { d: V3 | null; known: boolean; ph: 'lost' | 'parts' | '
 export type PoiState = 'hidden' | 'signal' | 'known' | 'done';
 export interface LogEntry { poi: string; place: string; title: string; author: string; text: string; t: number }
 
+/** Terra de um campo: nutrientes, minhocas e fungos (0 a 1), as últimas culturas, a de agora e a escolhida. */
+export interface Land { n: number; w: number; f: number; past: import('../data/soil').CropId[]; crop: import('../data/soil').CropId; next: import('../data/soil').CropId | null; straw: number; todo: import('../data/soil').CareId | null }
+/** A canoa e a balsa de carga: `x` é a distância da nascente, em metros. */
+export interface CanoeS {
+  hub: number; name: string; ph: 'dock' | 'board' | 'up' | 'run' | 'rapid' | 'home'; x: number; t: number; hull: number; crew: string[]; rap: number; lanes: import('../data/waters').LaneKind[]; pick: number | null; loot: Bag; hits: number; runs: number; clean: number; best: number | null; took: number; say: string[];
+  raft: { on: boolean; x: number; ph: 'dock' | 'go' | 'load' | 'home'; t: number; hold: Bag; node: number; trips: number; got: number };
+}
 /** Prefeitura: candidaturas, mandato em curso e quem já passou por lá. */
 export interface RunnerS { id: string; k: import('../data/mayor').LeadId; vow: import('../data/mayor').VowId }
 export interface TermS { id: string; k: import('../data/mayor').LeadId; since: number; until: number; app: number; row: number; vow: { k: import('../data/mayor').VowId; from: number; done: boolean }; /** A partir de quando cabe outro decreto. */ decree: number; share: number }
@@ -359,7 +367,7 @@ export interface GameState {
   feast: FeastS; sky: HeavenS; comet: CometS; moon: MoonS; trade: TradeS; sub: SubS | null;
   /** Fundo do mar: salas já vistas e coral crescido (0 a 1) em cada lugar. */
   deep: Record<string, { rooms: number; coral: number; d: V3; rot: number }>;
-  mayor: MayorS; peace: PeaceS;
+  mayor: MayorS; peace: PeaceS; /** Rodízio automático nos campos. */ turns: boolean; frost: { k: number; firm: boolean; n: number; skated: number }; canoe: CanoeS | null;
   life: LifeS; rescue: RescueS; lang: LangS; giant: GiantS; asters: AsterS;
   social: SocialS; family: FamilyS; wear: WearS; council: CouncilS;
   fossils: FossilS; springs: SpringS[]; shapes: ShapeOp[]; jeep: JeepS | null;
@@ -420,6 +428,7 @@ export interface SimEvents {
   moon: { what: 'ship' | 'land' | 'home' | 'shot' | 'mod' | 'tale' | 'dig' | 'dome'; id?: string };
   family: { what: 'wed' | 'vows' | 'petals' | 'close' | 'bday' | 'cake'; at: V3; page?: AlbumPage };
   life: { what: 'gone' | 'story' | 'bye'; id: string; why?: Why }; rescue: { what: 'fire' | 'out' | 'lost'; dir: V3 }; pilot: { what: 'fail' }; rock: { what: 'go' | 'grab' | 'miss' | 'push' | 'park' | 'spent' | 'free' | 'threat' | 'impact' | 'broken'; id: number; dir?: V3 }; lang: { what: 'copy' | 'word' | 'read'; id?: string }; giant: { what: 'part' | 'fit' | 'wake' | 'awake' | 'sow' | 'step'; dir: V3 };
+  soil: { b: Building }; canoe: { what: 'hit' | 'loot' | 'clean' | 'rapid' };
   mayor: { what: 'race' | 'win' | 'decree' | 'fight' | 'peace' };
   wear: { id: string }; council: { what: 'open' | 'done' }; fossil: { what: 'bone' | 'egg' | 'born' | 'fail' | 'free'; sp: SpId };
   jeep: { what: 'built' | 'out' | 'ask' | 'answer' | 'home' }; pole: { k: 'n' | 's' }; guide: { id: string };

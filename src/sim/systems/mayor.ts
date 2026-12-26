@@ -1,3 +1,4 @@
+import { addRelic } from './museum';
 import { clamp, offsetBearing } from '../../core/math';
 import { hash01 } from '../../core/rng';
 import { BUILDINGS } from '../../data/buildings';
@@ -64,7 +65,7 @@ export function elect(sim: Sim, force?: number): Colonist | null {
   const r = q.list[i], c = r && person(sim, r.id); M.race = null; if (!c) { M.next = sim.s.time + 60; return null; } const again = M.on?.id === c.id, row = again ? M.on!.row + 1 : 1; if (M.on) leave(sim, false);
   const sum = votes.reduce((a, b) => a + b, 0); M.n++; M.on = { id: c.id, k: r.k, since: Math.round(sim.s.time), until: sim.s.time + MAYOR.term * 480, app: clamp(MAYOR.start + (votes[i] / Math.max(1, sum) - 0.4) * 40, 40, 90), row, vow: { k: r.vow, from: vowVal(sim, r.vow), done: false }, decree: sim.s.time + 120, share: votes[i] / Math.max(1, sum) };
   M.habit = sim.day; const d = LEAD[r.k]; sim.toast('good', `${c.name} ${again ? 'continua à frente' : 'assume a liderança'} da vila: ${d.name}`, c.pos, 'cityhall'); tale(sim, [c.id], `${c.name} recebeu a faixa com ${votes[i]} ${votes[i] === 1 ? 'voto' : 'votos'}. A primeira frase foi: “${d.say.split('. ')[0]}.”`, 'cityhall');
-  sim.s.stats.timeline.push({ t: Math.round(sim.s.time), what: `escolheu ${c.name} para liderar` }); rejoice(sim, sim.s.colonists, 0.4); sim.once('mayor'); sim.bus.emit('mayor', { what: 'win' }); ritual(sim, c, 'win'); return c;
+  sim.s.stats.timeline.push({ t: Math.round(sim.s.time), what: `escolheu ${c.name} para liderar` }); rejoice(sim, sim.s.colonists, 0.4); sim.once('mayor'); addRelic(sim, 'k_sash'); sim.bus.emit('mayor', { what: 'win' }); ritual(sim, c, 'win'); return c;
 }
 /** Fim de mandato: vai para a parede da Prefeitura. */
 function leave(sim: Sim, sad: boolean) { const M = sim.s.mayor, o = M.on; if (!o) return; const c = person(sim, o.id) ?? away(sim).find((x) => x.id === o.id); M.past.push({ id: o.id, name: c?.name ?? sim.s.life.gone.find((g) => g.id === o.id)?.name ?? 'Alguém', k: o.k, from: o.since, to: Math.round(sim.s.time), app: Math.round(o.app), kept: o.vow.done, sad }); if (M.past.length > 12) M.past.shift(); M.on = null; }

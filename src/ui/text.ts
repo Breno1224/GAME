@@ -62,7 +62,7 @@ export function describe(sim: Sim, t: Task, c?: Colonist): string {
     case 'meet': return 'Conversando'; case 'follow': return 'Passeando com você';
     case 'copy': return 'Copiando uma pedra escrita'; case 'decode': return 'Comparando sinais antigos'; case 'unearth': return `Trazendo ${PART[t.poi as PartId].the} do gigante`; case 'mend': return `Instalando ${PART[t.poi as PartId].the} do gigante`;
     case 'aid': return `Socorrendo ${person(sim, t.who)?.name ?? 'alguém'}`; case 'douse': return `Apagando o fogo: ${BUILDINGS[sim.b(t.b)?.type ?? 'depot'].name}`; case 'pump': return `Bombeando água: ${BUILDINGS[sim.b(t.b)?.type ?? 'depot'].name}`; case 'seek': return `Procurando ${person(sim, t.who)?.name ?? 'alguém'}`; case 'drill': return 'Treinando resgate'; case 'story': return t.phase ? 'Contando uma história' : 'Reunindo as crianças'; case 'listen': return `Ouvindo uma história de ${person(sim, t.who)?.name ?? 'alguém'}`;
-    case 'trip': return 'Embarcando no jipe'; case 'soak': return t.phase ? 'De molho na água quente' : 'Indo às termas';
+    case 'trip': return 'Embarcando no jipe'; case 'skate': return t.phase ? 'Patinando no lago' : 'Indo patinar'; case 'paddle': return 'Indo para a canoa'; case 'tend': return 'Cuidando da terra'; case 'soak': return t.phase ? 'De molho na água quente' : 'Indo às termas';
     case 'fly': return 'Embarcando no balão'; case 'greet': return `Indo ao encontro de ${LEGEND[t.poi as LegendId]?.name ?? 'um animal lendário'}`; case 'charge': return 'Recarregando a bateria';
   }
 }

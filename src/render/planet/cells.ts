@@ -15,7 +15,7 @@ export class CellTexture {
   readonly tex: THREE.DataTexture;
   /** Degelo, lava e rocha vulcânica. */
   readonly data2 = new Uint8Array(CELL_W * CELL_H * 4); readonly tex2: THREE.DataTexture;
-  private iceV = -1; private lavaKey = '';
+  private iceV = -1; private frostK = 0; private lakes: number[] = []; private lavaKey = '';
   private seen: Float32Array;
   private ver = -1; private fill = -1; private clock = 0;
   constructor(private sim: Sim) {
@@ -49,6 +49,8 @@ export class CellTexture {
     if (ch) this.tex.needsUpdate = true;
     const ice = this.sim.ice; let ch2 = false;
     if (ice && ice.version !== this.iceV) { this.iceV = ice.version; for (let c = 0; c < ice.cold.length; c++) this.data2[c * 4] = ice.at(c) * 255; ch2 = true; }
+    // Lagos no inverno: o gelo fecha da margem para o meio e some do meio para a margem.
+    const fk = Math.round(this.sim.s.frost.k * 24) / 24; if (fk !== this.frostK || (ch2 && fk)) { this.frostK = fk; const P = this.sim.planet; if (!this.lakes.length) for (let c = 0; c < P.wKind.length; c++) if (P.wKind[c] === 2) this.lakes.push(c); for (const c of this.lakes) { const own = ice ? ice.at(c) : 1, d = Math.min(1, P.finalDepth(c) / 2.2), k = Math.min(1, Math.max(0, fk * 1.9 - d * 0.9)); this.data2[c * 4] = Math.min(own, 1 - k) * 255; } ch2 = true; }
     if (this.lava()) ch2 = true; if (ch2) this.tex2.needsUpdate = true;
   }
   /** Cratera acesa conforme a pressão, rios de lava pelo calor de cada um e a pedra escura que fica. */
