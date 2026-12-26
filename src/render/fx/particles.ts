@@ -20,7 +20,7 @@ void main() { float t = uT - t0.x, k = t / t0.y; if (k < 0.0 || k > 1.0) { gl_Po
   vec3 up = normalize(p0); float drag = m0.w; float tt = drag > 0.0 ? (1.0 - exp(-drag * t)) / drag : t; vec3 p = p0 + v0 * tt + up * m0.x * t * t * 0.5;
   if (m0.y != 0.0) { vec3 s = normalize(cross(up, vec3(0.31, 0.77, 0.55))), f = cross(s, up); float a = t * m0.y + t0.x * 7.0; p += (s * cos(a) + f * sin(a)) * (0.25 + k * 0.7); }
   float sz = t0.z * (1.0 + t0.w * k); vec4 mv = modelViewMatrix * vec4(p, 1.0); mv.xy += position.xy * sz; gl_Position = projectionMatrix * mv; q = position.xy; vC = vec4(c0.rgb, c0.a * smoothstep(0.0, 0.12, k) * (1.0 - smoothstep(0.45, 1.0, k))); vAdd = m0.z; }`,
-      fragmentShader: `varying vec2 q; varying vec4 vC; varying float vAdd; uniform vec3 uLight; void main() { float r = dot(q, q); if (r > 1.0) discard; float a = vC.a * (vAdd > 0.5 ? pow(1.0 - r, 2.0) : (1.0 - r)); vec3 c = vC.rgb * mix(uLight, vec3(2.2), vAdd); gl_FragColor = vec4(c * a, a * (1.0 - vAdd)); }` });
+      fragmentShader: `varying vec2 q; varying vec4 vC; varying float vAdd; uniform vec3 uLight; void main() { float r = dot(q, q); if (r > 1.0) discard; float a = vC.a * (vAdd > 0.5 ? pow(max(1.0 - r, 0.0), 2.0) : (1.0 - r)); vec3 c = vC.rgb * mix(uLight, vec3(2.2), vAdd); gl_FragColor = vec4(c * a, a * (1.0 - vAdd)); }` });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 7;
   }
   emit(o: Spray) {

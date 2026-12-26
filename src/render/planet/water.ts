@@ -35,7 +35,7 @@ void main() {
   vec3 col = mix(dead, alive, smoothstep(0.1, 0.62, uWaterQ));
   float nl = max(dot(n, uSun), 0.0), day = smoothstep(-0.12, 0.3, dot(up, uSun));
   col *= uAmb * 0.9 + uSunColor * nl * 0.42;
-  float fr = 0.03 + 0.97 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+  float fr = 0.03 + 0.97 * pow(max(1.0 - max(dot(n, V), 0.0), 0.0), 5.0);
   col = mix(col, uSky * (0.25 + 0.75 * day) * 0.9, fr * 0.65);
   vec3 H = normalize(uSun + V);
   float sp = pow(max(dot(n, H), 0.0), mix(240.0, 60.0, far));
@@ -54,7 +54,7 @@ void main() {
     float il = max(dot(normalize(up + b1 * 0.05), uSun), 0.0); ic *= uAmb * 1.05 + uSunColor * il * 0.5; ic += uSunColor * pow(max(dot(normalize(up + b2 * 0.06), H), 0.0), 90.0) * 0.5 * day;
     col = mix(col, ic, ice); }
   float ang = acos(clamp(dot(up, uWaveDir), -1.0, 1.0)) / 3.14159;
-  if (uWave >= 0.0) col += vec3(0.35, 1.0, 0.85) * exp(-pow((ang - uWave) * 30.0, 2.0)) * step(uWave, 0.999) * 1.4;
+  if (uWave >= 0.0) col += vec3(0.35, 1.0, 0.85) * exp(-pow(abs((ang - uWave) * 30.0), 2.0)) * step(uWave, 0.999) * 1.4;
   col = mix(col, fogColor, smoothstep(fogNear, fogFar, vCam));
   float al = mix(smoothstep(0.0, 0.22, vD) * mix(0.8, 0.97, deep), 1.0, far * 0.6), ring = 0.0;
   // Água limpa em volta do submarino e dos recifes vivos: dá para ver o fundo.

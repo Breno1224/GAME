@@ -93,7 +93,7 @@ export class World {
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envMat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: new THREE.Color() }, b: { value: new THREE.Color() }, c: { value: new THREE.Color() }, k: { value: 1 } },
       vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying vec3 d; uniform vec3 a, b, c; uniform float k; void main() { vec3 n = normalize(d); float y = n.y; vec3 s = y > 0.0 ? mix(b, a, pow(y, 0.5)) : mix(b * 0.6, c, min(1.0, -y * 3.0)); s += vec3(1.0, 0.95, 0.85) * k * (pow(max(dot(n, normalize(vec3(0.5, 0.75, 0.3))), 0.0), 40.0) * 5.0 + smoothstep(0.55, 0.75, y) * 0.5); gl_FragColor = vec4(s, 1.0); }' });
+      fragmentShader: 'varying vec3 d; uniform vec3 a, b, c; uniform float k; void main() { vec3 n = normalize(d); float y = n.y; vec3 s = y > 0.0 ? mix(b, a, pow(max(y, 0.0), 0.5)) : mix(b * 0.6, c, min(1.0, -y * 3.0)); s += vec3(1.0, 0.95, 0.85) * k * (pow(max(dot(n, normalize(vec3(0.5, 0.75, 0.3))), 0.0), 40.0) * 5.0 + smoothstep(0.55, 0.75, y) * 0.5); gl_FragColor = vec4(s, 1.0); }' });
     this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(5, 24, 16), this.envMat));
     const lake = sim.planet.lake, b = sim.planet.base, f = new THREE.Vector3(lake.x - b.x, lake.y - b.y, lake.z - b.z);
     this.rig.lookAt(b, f);

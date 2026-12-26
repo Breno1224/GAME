@@ -36,7 +36,7 @@ const KITS: Record<Sp, () => Kit> = {
 // Movimento de patas e asas na GPU: x = fase, y = intensidade, z = asas recolhidas.
 const MOVE = {
   insect: 'transformed.y += max(0.0, abs(position.x) - 0.04) * sin(uTime * 60.0 + gait.x) * 1.6;', butterfly: 'transformed.y += abs(position.x) * (0.35 + sin(uTime * 15.0 + gait.x) * 1.25); transformed.x *= 0.72 + 0.28 * cos(uTime * 15.0 + gait.x);',
-  bird: 'float wg = step(0.09, abs(position.x)) * step(-0.05, position.y); transformed.y += wg * pow(abs(position.x), 1.3) * sin(uTime * mix(2.0, 7.5, gait.y) + gait.x) * mix(0.12, 0.6, gait.y) * (1.0 - gait.z); transformed.x = mix(position.x, sign(position.x) * (0.12 + abs(position.x) * 0.045), gait.z * wg); transformed.z -= wg * gait.z * max(0.0, abs(position.x) - 0.1) * 0.62; transformed.y += wg * gait.z * 0.06; if (position.y < -0.05) transformed.y = mix(-0.03, position.y, gait.z);',
+  bird: 'float wg = step(0.09, abs(position.x)) * step(-0.05, position.y); transformed.y += wg * pow(max(abs(position.x), 0.0), 1.3) * sin(uTime * mix(2.0, 7.5, gait.y) + gait.x) * mix(0.12, 0.6, gait.y) * (1.0 - gait.z); transformed.x = mix(position.x, sign(position.x) * (0.12 + abs(position.x) * 0.045), gait.z * wg); transformed.z -= wg * gait.z * max(0.0, abs(position.x) - 0.1) * 0.62; transformed.y += wg * gait.z * 0.06; if (position.y < -0.05) transformed.y = mix(-0.03, position.y, gait.z);',
   hare: 'transformed.z += (0.25 - min(position.y, 0.25)) * sin(gait.x * 2.0 + sign(position.z) * 1.6) * 1.0 * gait.y;', fish: 'transformed.x += sin(uTime * mix(5.0, 11.0, gait.y) + gait.x + position.z * 5.0) * 0.1 * (0.45 - position.z);',
   frog: 'float hd = smoothstep(0.02, -0.14, position.z); transformed.z -= hd * gait.y * 0.2; transformed.y -= hd * gait.y * 0.05; transformed.y *= 1.0 + 0.05 * sin(uTime * 5.0 + gait.x) * (1.0 - gait.y);',
   deer: 'transformed.z += max(0.0, 0.92 - position.y) * sin(gait.x + (position.x * position.z > 0.0 ? 0.0 : 3.1416)) * 0.42 * gait.y;',
@@ -47,7 +47,7 @@ Object.assign(MOVE, {
   dodo: 'transformed.z += max(0.0, 0.38 - position.y) * sin(gait.x + (position.x > 0.0 ? 0.0 : 3.1416)) * 0.8 * gait.y; transformed.x += position.y * sin(gait.x) * 0.06 * gait.y; { float hd = smoothstep(0.2, 0.5, position.z) * smoothstep(0.75, 1.0, position.y); transformed.y -= hd * max(0.0, sin(uTime * 0.7 + gait.x * 0.13)) * 0.34 * (1.0 - gait.y); transformed.z += hd * sin(gait.x * 2.0) * 0.06 * gait.y; }',
   trike: LEGS(0.5, 0.7), glypto: LEGS(0.28, 0.9) + 'transformed.x += smoothstep(-0.6, -1.4, position.z) * sin(uTime * 1.4 + gait.x) * 0.16;',
   mammoth: LEGS(0.7, 0.5) + '{ float tk = smoothstep(0.85, 1.1, position.z) * smoothstep(1.2, 0.5, position.y) * step(abs(position.x), 0.12); transformed.x += tk * sin(uTime * 0.9 + gait.x) * 0.22; transformed.z += tk * sin(uTime * 0.6 + gait.x) * 0.12; }',
-  crest: 'float wg = step(0.09, abs(position.x)); transformed.y += wg * pow(abs(position.x), 1.35) * sin(uTime * mix(1.2, 4.2, gait.y) + gait.x) * mix(0.08, 0.36, gait.y);',
+  crest: 'float wg = step(0.09, abs(position.x)); transformed.y += wg * pow(max(abs(position.x), 0.0), 1.35) * sin(uTime * mix(1.2, 4.2, gait.y) + gait.x) * mix(0.08, 0.36, gait.y);',
   trilo: 'transformed.y += sin(uTime * 6.0 + gait.x + position.z * 9.0) * 0.022;',
 } satisfies Partial<Record<Sp, string>>);
 const TINT: Partial<Record<Sp, string[]>> = { butterfly: ['#ff9d2e', '#5fb4ff', '#fff0a8', '#ff7fa8', '#b78bff', '#7be0c0'], fish: ['#ff8a3c', '#ffd15a', '#ff6a55', '#8fd8ff', '#f4f4ee'], frog: ['#6fc04a', '#4fae6a', '#9ccc3f', '#3f9f8c'] };

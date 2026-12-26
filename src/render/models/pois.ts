@@ -31,7 +31,7 @@ export class PoisView {
   readonly group = new THREE.Group(); readonly items: { id: string; o: THREE.Group; beam: THREE.Mesh; ring: THREE.Mesh }[] = [];
   constructor(private sim: Sim, mat: ModelMat, time: { value: number }) {
     const beamGeo = new THREE.CylinderGeometry(0.12, 0.3, 26, 10, 1, true); beamGeo.translate(0, 13, 0);
-    const beamMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: time }, vertexShader: 'varying float y; void main() { y = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying float y; uniform float t; void main() { float a = pow(1.0 - y, 1.8) * (0.55 + 0.45 * sin(y * 40.0 - t * 5.0)); gl_FragColor = vec4(vec3(1.0, 0.72, 0.28) * a * 0.55, 1.0); }' });
+    const beamMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: time }, vertexShader: 'varying float y; void main() { y = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying float y; uniform float t; void main() { float a = pow(max(1.0 - y, 0.0), 1.8) * (0.55 + 0.45 * sin(y * 40.0 - t * 5.0)); gl_FragColor = vec4(vec3(1.0, 0.72, 0.28) * a * 0.55, 1.0); }' });
     for (const p of sim.planet.pois) {
       const o = new THREE.Group(), m = new THREE.Mesh(MAKE[p.def.kind]().geo(), mat); m.castShadow = m.receiveShadow = true; o.add(m); stand(o, sim.planet, p.dir, h(p.cell, 3) * 6.28);
       const beam = new THREE.Mesh(beamGeo, beamMat); beam.renderOrder = 5; o.add(beam);

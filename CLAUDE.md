@@ -51,4 +51,5 @@
 - Polos (`poles.ts`): `snowAt` vale para regra, textura e mapa. Fontes e gêiseres em `springs.ts`.
 - Cidade na lua: `mooncity.ts` e `src/data/mooncity.ts`; os oito terrenos ficam em `state.moon.city.slots` e a obra termina com `p` em 1.
 - Barra inferior: nove botões diretos e três grupos (Vila, Mundo, Espaço) que abrem a gaveta `.drawer`. Painel novo entra em um dos grupos.
+- Desenho na placa de vídeo: base de `pow` sempre com `max(…, 0.0)` ou `abs` (há teste). Nas bordas o valor passa um pouco de 0 ou 1, e o celular devolve um número inválido que o brilho espalha como clarão branco; o simulador do computador perdoa. Luz grande no céu (aurora, rastro do cometa) usa mistura comum, não soma, e some de longe ou na frente do planeta.
 - Os nomes de classe do CSS são globais: procure em `style.css` antes de criar um.

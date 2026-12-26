@@ -30,8 +30,8 @@ void main(){vec2 p=v*1.32;float r=length(p);vec3 L=normalize(vec3(-.62,.48,.62))
  float gl=cont*(1.-he)*smoothstep(.56,.66,fb(q*6.+40.));c+=cc*gl*.9;
  float cl=smoothstep(.52,.76,fb(q*vec3(2.6,4.6,2.6)+vec3(t*.02,0.,4.)))*mix(.2,.78,he);
  float dif=dot(N,L),lit=smoothstep(-.12,.55,dif);vec3 V=vec3(0,0,1);float sp=pow(max(0.,dot(reflect(-L,N),V)),34.)*w*he;c=mix(c,mix(limb,vec3(1),.65+.35*he),cl);
- c=c*(lit*1.32+.022)+sp*.8*lit;c+=cc*gl*.35*(1.-lit);float f=pow(1.-z,2.6);c+=limb*f*(.16+lit*1.05);c=c/(1.+c*.16);
- float aa=smoothstep(1.,.988,r);vec3 hc=limb*halo*.775;gl_FragColor=vec4(mix(hc,pow(c,vec3(1./2.2)),aa),mix(halo*.53,1.,aa));}`;
+ c=c*(lit*1.32+.022)+sp*.8*lit;c+=cc*gl*.35*(1.-lit);float f=pow(max(1.-z, 0.0), 2.6);c+=limb*f*(.16+lit*1.05);c=c/(1.+c*.16);
+ float aa=smoothstep(1.,.988,r);vec3 hc=limb*halo*.775;gl_FragColor=vec4(mix(hc,pow(max(c,vec3(0.)),vec3(1./2.2)),aa),mix(halo*.53,1.,aa));}`;
 const VERT = 'varying vec2 v; void main(){v=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
 const SF = `precision highp float; varying vec2 v; uniform float t; uniform vec2 a; uniform vec3 tint; float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);} float n(vec2 x){vec2 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);} float fb(vec2 p){float s=0.,m=.5;for(int i=0;i<5;i++){s+=m*n(p);p=p*2.1+3.;m*=.5;}return s;}
 void main(){vec2 p=v*a;float g=fb(p*1.5+vec2(t*.004,0.)+fb(p*2.)*1.3);vec3 c=mix(vec3(.018,.026,.04),tint*.13+vec3(.02,.03,.05),smoothstep(.35,.9,g));for(int k=0;k<3;k++){float s=70.+float(k)*85.;vec2 q=p*s,i=floor(q),f=fract(q)-.5;float r=h(i+float(k)*9.);if(r>.955){vec2 o=vec2(h(i+2.),h(i+5.))-.5;float d=length(f-o*.7);c+=vec3(.85,.92,1.)*smoothstep(.17,.0,d)*(r-.945)*26.*(.6+.4*sin(t*(1.+r*3.)+r*90.))*(1.-float(k)*.25);}}gl_FragColor=vec4(c,1.);}`;

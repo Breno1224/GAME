@@ -29,7 +29,7 @@ const shared = (key: string, f: () => Kit) => { let g = geoCache.get(key); if (!
 const glass = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, uniforms: { uSun: U.uSun, uSunColor: U.uSunColor, uSky: U.uSky },
   vertexShader: 'varying vec3 n, v, w; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); n = normalize(normalMatrix * normal); w = normalize(mat3(modelMatrix) * normal); v = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-  fragmentShader: 'varying vec3 n, v, w; uniform vec3 uSun, uSunColor, uSky; void main() { float f = pow(1.0 - abs(dot(normalize(n), v)), 2.4); vec3 r = reflect(-v, normalize(n)); float s = pow(max(0.0, dot(normalize(w), normalize(uSun))), 40.0); gl_FragColor = vec4(uSky * (0.35 + f * 0.9) + uSunColor * s * 1.4 + vec3(0.12) * max(0.0, r.y), 0.07 + f * 0.62 + s * 0.6); }',
+  fragmentShader: 'varying vec3 n, v, w; uniform vec3 uSun, uSunColor, uSky; void main() { float f = pow(max(1.0 - abs(dot(normalize(n), v)), 0.0), 2.4); vec3 r = reflect(-v, normalize(n)); float s = pow(max(0.0, dot(normalize(w), normalize(uSun))), 40.0); gl_FragColor = vec4(uSky * (0.35 + f * 0.9) + uSunColor * s * 1.4 + vec3(0.12) * max(0.0, r.y), 0.07 + f * 0.62 + s * 0.6); }',
 });
 
 const E = { shL: 0, elL: 1, shR: 2, elR: 3, thL: 4, knL: 5, thR: 6, knR: 7, spine: 8, y: 9, head: 10, outL: 11, outR: 12, twist: 13, yaw: 14, pitch: 15, splay: 16, sway: 17, nod: 18 };

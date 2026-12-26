@@ -51,6 +51,6 @@ export function ghostMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uC: { value: new THREE.Color('#5dffb0') }, uT: { value: 0 } },
     vertexShader: 'varying vec3 vN; varying vec3 vL; varying vec3 vV; void main() { vL = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-    fragmentShader: 'varying vec3 vN; varying vec3 vL; varying vec3 vV; uniform vec3 uC; uniform float uT; void main() { float f = pow(1.0 - abs(dot(normalize(vN), vV)), 1.6); float s = 0.5 + 0.5 * sin(vL.y * 9.0 - uT * 5.0); gl_FragColor = vec4(uC * (0.55 + f * 1.3), 0.2 + f * 0.5 + s * 0.1); }',
+    fragmentShader: 'varying vec3 vN; varying vec3 vL; varying vec3 vV; uniform vec3 uC; uniform float uT; void main() { float f = pow(max(1.0 - abs(dot(normalize(vN), vV)), 0.0), 1.6); float s = 0.5 + 0.5 * sin(vL.y * 9.0 - uT * 5.0); gl_FragColor = vec4(uC * (0.55 + f * 1.3), 0.2 + f * 0.5 + s * 0.1); }',
   });
 }

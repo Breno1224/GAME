@@ -23,7 +23,7 @@ void main() { float on = smoothstep(ib.x - 0.08, ib.x + 0.08, uCover); float a =
   w = d * (${(R - 6).toFixed(1)} + (29.0 + ib.x * 7.0) * uFlat + ib.y * 1.6) + p * sz; n = normalize(normal + d * 0.35); vS = k; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
       fragmentShader: /* glsl */ `varying vec3 n, w; varying float vS; uniform vec3 uSun, uSunColor, uTint, uAmb; uniform float uFade;
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5); }
-void main() { if (uFade < 0.99 && h(gl_FragCoord.xy) > uFade) discard; vec3 N = normalize(n), u = normalize(w); float l = dot(N, uSun) * 0.5 + 0.5, d = smoothstep(-0.2, 0.25, dot(u, uSun)); vec3 c = uTint * (uAmb * (0.55 + 0.3 * vS) + uSunColor * pow(l, 1.5) * d * 0.85); gl_FragColor = vec4(c, 1.0); }` }));
+void main() { if (uFade < 0.99 && h(gl_FragCoord.xy) > uFade) discard; vec3 N = normalize(n), u = normalize(w); float l = dot(N, uSun) * 0.5 + 0.5, d = smoothstep(-0.2, 0.25, dot(u, uSun)); vec3 c = uTint * (uAmb * (0.55 + 0.3 * vS) + uSunColor * pow(max(l, 0.0), 1.5) * d * 0.85); gl_FragColor = vec4(c, 1.0); }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 3;
   }
   update(cover: number, dist: number, amb: THREE.Color, dirty: number) {

@@ -68,7 +68,7 @@ const FRAG_COLOR = /* glsl */ `
   float pole = smoothstep(uPole - 0.012, uPole + 0.05, abs(up.y) + (nB.r - 0.5) * 0.075 + (nC.b - 0.5) * 0.03 + smoothstep(1.0, 9.0, h) * 0.02); snow = max(snow, pole * (1.0 - wet * 0.7 * (1.0 - pole)));
   snow *= 1.0 - smoothstep(0.35, 0.95, vE.b + (nB.r - 0.5) * 0.5) * 0.85;
   snow *= (1.0 - smoothstep(0.17, 0.36, slope + (nC.r - 0.5) * 0.12)) * (1.0 - smoothstep(0.02, 0.25, heat)) * (1.0 - smoothstep(0.45, 0.95, used) * 0.55);
-  vec3 snowC = mix(vec3(0.60, 0.74, 0.88), vec3(0.90, 0.95, 1.0), smoothstep(0.25, 0.75, nB.r * 0.6 + nC.b * 0.5)) * (0.94 + 0.12 * nA.r);
+  vec3 snowC = mix(vec3(0.60, 0.74, 0.88), vec3(0.90, 0.95, 1.0), smoothstep(0.25, 0.75, nB.r * 0.6 + nC.b * 0.5)) * (0.94 + 0.12 * nA.r) * (1.0 - 0.2 * far);
   col = mix(col, snowC, snow); gCrack *= 1.0 - snow; gGrass *= 1.0 - snow; rocky *= 1.0 - snow * 0.7;
   col = mix(col, vec3(0.46, 0.63, 0.76) * (0.75 + 0.5 * nC.b), rocky * smoothstep(0.5, 0.9, frz) * 0.45);
   float lv = smoothstep(0.18, 0.5, heat + (nC.b - 0.5) * 0.4 * (1.0 - heat));
@@ -76,7 +76,7 @@ const FRAG_COLOR = /* glsl */ `
     col = mix(col, vec3(0.05, 0.035, 0.032), lv); gGlow += mix(vec3(3.4, 1.25, 0.2), vec3(1.15, 0.13, 0.02), clamp(crust + (1.0 - heat) * 0.7, 0.0, 1.0)) * lv * smoothstep(0.02, 0.8, heat) * (1.0 - crust * 0.72) * (0.85 + 0.15 * sin(uTime * 2.0 + nB.r * 20.0)); }
   // Onda do Núcleo.
   float ang = acos(clamp(dot(up, uWaveDir), -1.0, 1.0)) / 3.14159;
-  float ring = uWave < 0.0 ? 0.0 : exp(-pow((ang - uWave) * mix(60.0, 26.0, far), 2.0)) * step(uWave, 0.999);
+  float ring = uWave < 0.0 ? 0.0 : exp(-pow(abs((ang - uWave) * mix(60.0, 26.0, far)), 2.0)) * step(uWave, 0.999);
   gGlow += vec3(0.35, 1.0, 0.72) * ring * (1.6 + 1.4 * nC.g);
   diffuseColor.rgb = col;
 `;

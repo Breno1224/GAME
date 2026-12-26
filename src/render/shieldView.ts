@@ -14,7 +14,7 @@ void main() { vec3 up = normalize(position); vec4 mv = modelViewMatrix * vec4(po
 const FRAG = /* glsl */`varying vec3 vN, vV, vW, vU; varying float vF; varying vec2 vP; uniform float k, t, uPow; uniform vec3 uC; uniform vec4 uHit[4];
 float hex(vec2 p) { vec2 s = vec2(1.0, 1.732); vec4 c = floor(vec4(p, p - vec2(0.5, 0.866)) / s.xyxy) + 0.5, h = vec4(p - c.xy * s, p - (c.zw + 0.5) * s + vec2(0.0, 0.0)); vec2 q = abs(dot(h.xy, h.xy) < dot(h.zw, h.zw) ? h.xy : h.zw); return max(dot(q, s * 0.5), q.x); }
 void main() {
-  vec3 n = normalize(vN); float up = abs(dot(n, normalize(vU))), f = pow(1.0 - abs(dot(n, normalize(vV))), 2.2);
+  vec3 n = normalize(vN); float up = abs(dot(n, normalize(vU))), f = pow(max(1.0 - abs(dot(n, normalize(vV))), 0.0), 2.2);
   float w = fwidth(vP.x) + fwidth(vP.y), h = smoothstep(0.47 - w * 0.6, 0.5, hex(vP)) * smoothstep(0.12, 0.55, up) * (1.0 - smoothstep(0.1, 0.4, w));
   float ring = smoothstep(0.55, 0.0, abs(fract(vF * 0.045 - t * 0.11) - 0.5) * 9.0), rim = smoothstep(1.1, 0.0, vF);
   float a = f * 0.36 + h * (0.05 + 0.05 * sin(t * 1.7 + vF * 0.22)) + ring * 0.035 + rim * 0.34; vec3 c = uC * a * uPow;
