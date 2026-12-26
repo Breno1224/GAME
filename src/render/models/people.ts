@@ -42,7 +42,7 @@ const NP = 19;
 export class Person {
   readonly root = new THREE.Group(); readonly pos = new THREE.Vector3(); readonly fwd = new THREE.Vector3(1, 0, 0);
   private rig!: Rig; private stage!: Stage; private helmet!: THREE.Group; private hat: THREE.Mesh | null = null; private look!: Colonist['look']; private tools = new Map<Tool, THREE.Mesh>(); private ball: THREE.Mesh | null = null; private up = new THREE.Vector3(); private n: number;
-  t: number; private lie = 0; private pose = new Array<number>(NP).fill(0); private first = true; private speed = 0; private blink = 2; /** Em serviço no resgate e em cima do patinete. */ duty = false; ride = false; /** Pose imposta por quem desenha, no lugar da que a simulação pede. */ as: Colonist['anim'] | null = null; bare = false; private h = new Array<number>(NP).fill(0); size = 1;
+  t: number; private lie = 0; private pose = new Array<number>(NP).fill(0); private first = true; private speed = 0; private blink = 2; /** Em serviço no resgate e em cima do patinete. */ duty = false; ride = false; /** Pose imposta por quem desenha, no lugar da que a simulação pede. */ as: Colonist['anim'] | null = null; bare = false; /** Força o capacete a aparecer ou a sumir, onde o ar não é o do planeta. */ seal: boolean | null = null; private h = new Array<number>(NP).fill(0); size = 1;
   constructor(readonly c: Colonist, private mat: THREE.Material) { let n = 7; for (const x of c.id) n = (n * 31 + x.charCodeAt(0)) >>> 0; this.n = n; this.t = hash01(n, 1) * 10; this.build(stage(c)); }
   private now() { return aged(this.c.look, this.c.years ?? 0); }
   private gear: THREE.Group | null = null; private sash: THREE.Mesh | null = null;
@@ -160,7 +160,7 @@ export class Person {
     bn[B.hips].position.set(P[E.sway] * f.hip, (moving ? y : bn[B.hips].position.y + (y - bn[B.hips].position.y) * Math.min(1, k * 1.6)) + air, 0); bn[B.hips].rotation.set(pit, -P[E.twist] * 0.35, moving ? P[E.sway] * 0.9 : 0);
     this.blink -= dt; const eye = this.blink < 0 ? 0.12 : 1; if (this.blink < -0.12) this.blink = 1.6 + ((this.t * 7.3) % 1) * 3.4; bn[B.eyes].scale.y = c.anim === 'down' ? 0.1 : eye;
     this.lie += ((c.anim === 'down' ? 1 : 0) - this.lie) * k; if (this.lie > 0.01) { this.root.rotateX(-this.lie * 1.5); this.root.position.addScaledVector(this.up, this.lie * 0.2 * this.size); }
-    this.tool(tool); this.toy(ballY); this.helmet.visible = !sim.helmetsOff && !this.bare; if (this.hat) this.hat.visible = !this.helmet.visible && !this.duty; if (this.duty) this.helmet.visible = false;
+    this.tool(tool); this.toy(ballY); this.helmet.visible = this.seal ?? (!sim.helmetsOff && !this.bare); if (this.hat) this.hat.visible = !this.helmet.visible && !this.duty; if (this.duty) this.helmet.visible = false;
   }
   dispose() { this.hat?.geometry.dispose(); this.rig.mesh.geometry.dispose(); this.rig.mesh.skeleton.dispose(); }
 }

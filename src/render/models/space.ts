@@ -78,7 +78,7 @@ export const exhibitAt = (i: number): [number, number, number, number] => { cons
 
 /** Foguete em pé, com a base em y = 0. Módulos da estação vão em uma coifa mais larga. */
 /** Módulos da estação e peças da lua viajam na coifa larga. */
-export const wide = (id: CargoId) => CARGO[id].kind === 'module' || CARGO[id].kind === 'moon';
+export const wide = (id: CargoId) => CARGO[id].kind === 'module' || CARGO[id].kind === 'moon' || CARGO[id].kind === 'ark';
 export function rocketKit(id: CargoId): Kit {
   const k = K(), c = CARGO[id], big = wide(id), w = big ? 1 : 0.72, H = big ? 5 : 4.3;
   for (const a of [0, 2.09, 4.19]) nozzle(k, 0.26, { x: Math.sin(a) * 0.36, z: Math.cos(a) * 0.36, y: -0.12 });
@@ -87,7 +87,7 @@ export function rocketKit(id: CargoId): Kit {
   k.lathe([[w, 0], [w, 1.1], [w * 0.9, 1.6], [w * 0.62, 2.15], [w * 0.28, 2.55], [0, 2.7]], 18, { y, c: '#f6f4ee', rough: 0.4 }); k.torus(w + 0.005, 0.035, { y: y + 0.12, c: c.color, glow: 0.35, seg: 28 }); k.cyl(0.02, 0.03, 0.5, 5, { y: y + 2.65, c: P.steel, metal: 0.7 });
   for (let i = 0; i < 3; i++) { const a = i * 2.09 + 1.05; k.at(0, 0, 0, a, () => k.plate([[0, 0], [0.72, -0.15], [0.72, 0.35], [0, 1.25]], 0.07, { x: 0.74, y: 0.3, z: -0.035, c: c.color, rough: 0.5 })); }
   if (big || id === 'sentinel') for (const s of [-1, 1]) { k.cyl(0.32, 0.34, 2.7, 14, { x: s * 1.06, y: 0.35, c: '#e6e3da', rough: 0.45 }); k.cone(0.32, 0.65, 14, { x: s * 1.06, y: 3.05, c: c.color }); nozzle(k, 0.24, { x: s * 1.06, y: 0 }); }
-  if (id === 'ferry' || id === 'lander') { k.ring(3, w * 0.98, () => k.cyl(0.17, 0.17, 0.08, 12, { y: y + 0.85, rx: PI / 2, c: '#ffe2b0', glow: 0.85, rough: 0.1 }), 0.3); k.box(0.42, 0.75, 0.08, { y: y - 0.05, z: w * 0.96, c: P.dark }); }
+  if (id === 'ferry' || id === 'lander' || id === 'tender') { k.ring(3, w * 0.98, () => k.cyl(0.17, 0.17, 0.08, 12, { y: y + 0.85, rx: PI / 2, c: '#ffe2b0', glow: 0.85, rough: 0.1 }), 0.3); k.box(0.42, 0.75, 0.08, { y: y - 0.05, z: w * 0.96, c: P.dark }); }
   return k;
 }
 /** Satélites: o lado de baixo (-y) olha para o planeta. */
@@ -138,3 +138,15 @@ export function junkKit(kind: number, big: boolean): Kit {
   }, s);
   return k;
 }
+/** Nave-mãe vista de fora, com a proa em +x. As janelas acendem quando a força volta. */
+export function arkKit(lit: boolean): Kit {
+  const k = K(), g = lit ? 0.95 : 0.04, w = lit ? '#ffe2b0' : '#5b666c', hull = '#e4e2d8'; k.cyl(1.15, 1.35, 15, 22, { rz: PI / 2, x: 0, c: hull, rough: 0.55, metal: 0.15 }); k.at(8.4, 0, 0, 0, () => k.lathe([[0, 0], [0.7, 0.12], [1.1, 0.55], [1.18, 1.2]], 22, { rz: PI / 2, x: 1.15, c: hull }).box(0.5, 0.42, 1.5, { x: 0.35, y: 0.42, c: w, glow: g }));
+  for (const x of [-5.4, -1.8, 1.8, 5.4]) k.torus(1.36, 0.12, { rx: 0, ry: PI / 2, x, c: P.dark, seg: 34 }); for (const s of [-1, 1]) for (let i = 0; i < 17; i++) k.cyl(0.13, 0.13, 0.08, 10, { rx: PI / 2, x: -6 + i * 0.74, y: 0.34, z: s * 1.18, c: w, glow: g }).cyl(0.1, 0.1, 0.08, 10, { rx: PI / 2, x: -5.7 + i * 0.74, y: -0.4, z: s * 1.19, c: w, glow: g * 0.8 });
+  // Anel onde se morava, com quatro braços, e o jardim de vidro em cima.
+  k.torus(4.4, 0.62, { rx: 0, ry: PI / 2, x: 1.2, c: '#d6d8d2', seg: 60, rough: 0.55 }); for (let i = 0; i < 4; i++) k.cyl(0.26, 0.26, 4, 12, { rx: (i * PI) / 2, x: 1.2, y: Math.cos((i * PI) / 2) * 2.4, z: Math.sin((i * PI) / 2) * 2.4, c: STEELY, metal: 0.4 }); for (let i = 0; i < 40; i++) { const a = (i / 40) * PI * 2; k.box(0.5, 0.26, 0.3, { x: 1.2, y: Math.cos(a) * 5.0 - 0.13, z: Math.sin(a) * 5.0, rx: a, c: w, glow: g }); }
+  k.dome(1.25, { x: -3.4, y: 1.0, s: [1.5, 0.9, 0.85], c: '#8fcf9a', rough: 0.15, glow: lit ? 0.5 : 0.12, seg: 26 }).torus(1.25, 0.09, { x: -3.4, y: 1.08, s: [1.5, 0.85, 1], c: P.dark, seg: 34 });
+  // Doze berços de cápsula embaixo: onze vazios e um com a porta aberta.
+  for (let i = 0; i < 12; i++) k.cyl(0.3, 0.34, 0.24, 14, { x: -5.6 + i * 0.98, y: -1.5, c: P.darker }).torus(0.32, 0.05, { x: -5.6 + i * 0.98, y: -1.42, c: i === 11 ? '#ffb04a' : STEELY, glow: i === 11 ? 0.8 : 0, seg: 16 });
+  for (const [y, z] of [[0.7, 0], [-0.45, 0.7], [-0.45, -0.7]]) k.cyl(0.55, 0.42, 1.3, 16, { rz: PI / 2, x: -8, y, z, c: P.dark, metal: 0.5 }).cyl(0.5, 0.86, 0.9, 18, { rz: -PI / 2, x: -9, y, z, c: STEELY, metal: 0.5, open: true }); k.pipe([[4.6, 1.2, 0], [5, 2.6, 0], [4.4, 3.4, 0]], 0.06, { c: STEELY }).dome(0.6, { x: 4.4, y: 3.5, rz: 2.6, c: '#f1eee6', seg: 18 }); return k;
+}
+const STEELY = '#9aa6aa';

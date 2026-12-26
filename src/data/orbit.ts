@@ -2,8 +2,8 @@ import type { Bag } from './resources';
 import type { CampaignId } from './campaigns/types';
 
 export type CargoId = 'mapper' | 'weather' | 'sunsat' | 'tug' | 'shade' | 'truce' | 'sentinel' | 'crown' | 'core' | 'olab' | 'ogarden' | 'forge' | 'dome' | 'ferry' | 'supply'
-  | 'lander' | 'moonhab' | 'moondrill' | 'moongun' | 'moongreen' | 'moonkit' | 'probe' | 'claw' | 'rig' | 'farGiant' | 'farIce';
-export type CargoKind = 'far' | 'rock' | 'sat' | 'module' | 'trip' | 'moon' | 'probe';
+  | 'lander' | 'moonhab' | 'moondrill' | 'moongun' | 'moongreen' | 'moonkit' | 'probe' | 'claw' | 'rig' | 'farGiant' | 'farIce' | 'tender';
+export type CargoKind = 'far' | 'ark' | 'rock' | 'sat' | 'module' | 'trip' | 'moon' | 'probe';
 export interface CargoDef {
   id: CargoId; kind: CargoKind; name: string; short: string; icon: string; color: string;
   desc: string;
@@ -58,6 +58,8 @@ const list: CargoDef[] = [
     effect: 'Nove descobertas possíveis, cada uma com pesquisa e um bônus que fica. A energia não dá para todas de uma vez.', cost: { alloy: 8, electronics: 14, battery: 5, water: 26 }, time: 46, fuel: 36, max: 1, tech: 'deepspace' },
   { id: 'farIce', kind: 'far', name: 'Sonda da lua de gelo', short: 'Alva', icon: 'moonhab', color: '#8fd8ff', heavy: true, desc: 'Vai até Alva, atravessa os jatos de vapor, pousa e derrete um caminho até o mar escondido.',
     effect: 'Nove descobertas possíveis. Alguma delas pode estar olhando de volta.', cost: { alloy: 10, electronics: 12, battery: 6, glass: 6, water: 26 }, time: 46, fuel: 36, max: 1, tech: 'deepspace' },
+  { id: 'tender', kind: 'ark', name: 'Nave de abordagem', short: 'Abordagem', icon: 'ark', color: '#e7c9ff', heavy: true, desc: 'Três assentos, um braço de encaixe e lanternas de sobra. A volta é de cápsula, com o que vocês acharem.',
+    effect: 'Leva até três pessoas à nave-mãe, para explorar a pé. Tudo o que for aberto continua aberto na próxima visita.', cost: { alloy: 8, electronics: 8, polymer: 6, water: 24, food: 8 }, time: 40, fuel: 32, max: 1, tech: 'station' },
   { id: 'claw', kind: 'rock', name: 'Nave Garra', short: 'Garra', icon: 'claw', color: '#ffb35c', desc: 'Quatro dedos de liga, um motor paciente e uma rede. Vai buscar pedra longe para não faltar aqui.',
     effect: 'Captura asteroides e estaciona em órbita, onde minera sozinha. Leva combustível para seis viagens.', cost: { plates: 14, alloy: 8, electronics: 8, pipes: 6, water: 22 }, time: 42, fuel: 32, max: 1, tech: 'asteroids' },
   { id: 'rig', kind: 'rock', name: 'Broca orbital', short: 'Broca', icon: 'drill', color: '#cfe6ff', desc: 'Finca os pés no asteroide e não larga até ele virar poeira.',

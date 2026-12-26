@@ -6,12 +6,14 @@ import { R } from '../sim/planet/planet';
 import type { Sim } from '../sim/sim';
 import type { JunkS, Orb, SatS } from '../sim/state';
 import { orbPos, padOf } from '../sim/systems/orbit';
+import { ARK_ORB } from '../data/ark';
+import { arkThere } from '../sim/systems/ark';
 import type { Effects } from './fx/effects';
 import { face, stand } from './geo';
 import { modelMaterial, type ModelMat } from './models/material';
 import { AsterView } from './asterView';
 import { flagDecal, flagMesh } from './flag';
-import { junkKit, moduleKit, PAD, rocketKit, satKit, wide } from './models/space';
+import { arkKit, junkKit, moduleKit, PAD, rocketKit, satKit, wide } from './models/space';
 import { Kit, PAL } from './models/kit';
 import { U } from './shared';
 
@@ -20,7 +22,7 @@ const A = new THREE.Vector3(), B = new THREE.Vector3(), UP = new THREE.Vector3()
 const SHIP = 7;
 interface Flier { id: number; o: THREE.Group; pos: THREE.Vector3; from: V3 | null; fromAlt: number; k: number; dur: number; key: string; spin: number; born: number; mesh: THREE.Mesh; beam?: THREE.Mesh; extra?: THREE.Mesh }
 interface Bit { o: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; t: number; life: number; burn: boolean }
-export type OrbRef = { k: 'sat' | 'junk' | 'rock' | 'claw'; id: number } | { k: 'station'; id: 0 };
+export type OrbRef = { k: 'ark'; id: 0 } | { k: 'sat' | 'junk' | 'rock' | 'claw'; id: number } | { k: 'station'; id: 0 };
 
 const slerp = (a: V3, b: V3, k: number, out: THREE.Vector3) => { const d = clamp(a.x * b.x + a.y * b.y + a.z * b.z, -1, 1), w = Math.acos(d); if (w < 1e-4) return out.set(b.x, b.y, b.z); if (w > 3.1) { out.set(a.y, -a.x, a.z); const m = k < 0.5 ? a : b, q = Math.abs(k - 0.5) * 2; return out.lerp(B.set(m.x, m.y, m.z), q).normalize(); } const s = Math.sin(w), p = Math.sin((1 - k) * w) / s, q = Math.sin(k * w) / s; return out.set(a.x * p + b.x * q, a.y * p + b.y * q, a.z * p + b.z * q); };
 const glowCone = (len: number, r0: number, r1: number, c: string, down = true) => { const g = new THREE.CylinderGeometry(down ? r0 : r1, down ? r1 : r0, len, 22, 1, true); g.translate(0, -len / 2, 0); return new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(c) }, k: { value: 1 }, t: U.uTime }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 u; uniform vec3 c; uniform float k, t; void main() { float a = pow(max(u.y, 0.0), 1.4) * (0.9 + 0.1 * sin(u.y * 30.0 + t * 18.0)); gl_FragColor = vec4(mix(c, vec3(1.0, 0.95, 0.85), pow(max(u.y, 0.0), 4.0) * step(1.05, k)) * a * k, a * min(k, 1.0)); }' })); };
@@ -114,7 +116,7 @@ export class OrbitView {
       for (const j of O.junk) this.junk(j, dt, cam, live); for (const s of O.sats) this.sat(s, dt, cam, live); this.group.visible = true;
     }
     for (const [k, f] of this.fliers) if (!live.has(k)) { this.group.remove(f.o); if (f.beam) this.group.remove(f.beam); this.fliers.delete(k); }
-    this.stat(dt, cam); this.crumbs(dt); this.asters.update(dt, cam, this.now, this.scale);
+    this.stat(dt, cam); this.mother(dt, cam); this.crumbs(dt); this.asters.update(dt, cam, this.now, this.scale);
   }
   private junk(j: JunkS, dt: number, cam: THREE.Vector3, live: Set<string>) {
     const key = 'j' + j.id; live.add(key); const f = this.flier(key, j.id, `j${j.kind}${j.big}`, () => junkKit(j.kind, j.big)); this.put(f, j.o, 'o', dt, 1); f.spin += dt; f.o.position.copy(f.pos); f.o.rotation.set(f.spin * 0.31 + j.id, f.spin * 0.23 + j.id * 2, f.spin * 0.17); f.o.scale.setScalar(this.size(f.pos, cam, 0.62));
@@ -148,25 +150,37 @@ export class OrbitView {
       if (u >= 1) { this.group.remove(s.o); this.ship = null; this.fx.pt.emit({ p: v.pos, c: '#ffe08a', n: 24, j: 2.4 * k, size: 0.26 * k, life: 1 }); }
     }
   }
+  /** De que lado olhar a nave para vê-la inteira. */
+  readonly broad = new THREE.Vector3();
+  private ark: { o: THREE.Group; dark: THREE.Object3D; lit: THREE.Object3D; pos: THREE.Vector3; /** Lugar na órbita, que a câmera segue mesmo quando a nave acelera. */ home: THREE.Vector3; bye: number } | null = null;
+  /** A nave-mãe: apagada até a força voltar. Depois da decisão, fica acesa, some aos pedaços ou acelera e vai embora. */
+  private mother(dt: number, cam: THREE.Vector3) {
+    const A0 = this.sim.s.ark, v = this.ark, there = arkThere(this.sim); if (v && !there) v.bye = v.bye < 0 ? 0 : v.bye + dt; if (!there && !(v && v.bye >= 0 && v.bye < 16)) { if (v) { this.group.remove(v.o); this.ark = null; } return; }
+    if (!v) { const o = new THREE.Group(), dark = this.mesh('ark0', () => arkKit(false)), lit = this.mesh('ark1', () => arkKit(true)); o.add(dark, lit); this.group.add(o); this.ark = { o, dark, lit, pos: new THREE.Vector3(), home: new THREE.Vector3(), bye: -1 }; return; }
+    const p = orbPos(ARK_ORB, this.now), n = orbPos(ARK_ORB, this.now + 1); UP.set(p.x, p.y, p.z); F.set(n.x - p.x, n.y - p.y, n.z - p.z).normalize(); v.pos.copy(UP).multiplyScalar(R + ARK_ORB.alt); v.home.copy(v.pos); this.broad.crossVectors(F, UP).addScaledVector(F, 0.3).normalize(); v.lit.visible = A0.main; v.dark.visible = !A0.main; let s = this.size(v.pos, cam, 1.25);
+    if (v.bye >= 0 && A0.end === 'viagem') { const t = Math.max(0, v.bye - 1.5), d = t * t * 1.5; v.pos.addScaledVector(F, d).addScaledVector(UP, d * 0.5); if (t > 0) this.fx.pt.emit({ p: A.copy(v.pos).addScaledVector(F, -9 * s), v: B.copy(F).multiplyScalar(-6), c: '#1d4a96', n: 1, r: 0.55 * s, j: 0.8, size: 0.6 * s, grow: 0.7, life: 1.1 }); s *= clamp((16 - v.bye) / 3); } else if (v.bye >= 0) { s *= clamp((9 - v.bye) / 7); if (v.bye < 8 && Math.random() < dt * 22) this.fx.pt.emit({ p: v.pos, c: Math.random() > 0.5 ? '#ffd27a' : '#cfe6ff', n: 2, r: 5 * s, j: 2, size: 0.3 * s, life: 1.2 }); }
+    v.o.position.copy(v.pos); face(v.o, UP, A.crossVectors(F, UP)); // a proa é +x
+    v.o.scale.setScalar(Math.max(0.0001, s));
+  }
   private crumbs(dt: number) {
     for (const b of [...this.bits]) { b.t += dt; b.o.position.addScaledVector(b.v, dt); if (b.burn) { UP.copy(b.o.position).normalize(); b.v.addScaledVector(UP, -dt * 0.9); if (b.t > 3.5) this.fx.pt.emit({ p: b.o.position, c: '#ff8a3c', n: 1, r: 0.5, j: 0.5, size: 0.8, grow: 1, life: 0.8 }); } b.o.rotation.x += b.w.x * dt; b.o.rotation.y += b.w.y * dt; b.o.rotation.z += b.w.z * dt; const k = clamp((b.life - b.t) * 0.8); b.o.scale.setScalar(Math.max(0.001, k)); if (b.t >= b.life) { this.group.remove(b.o); this.bits.splice(this.bits.indexOf(b), 1); } }
   }
 
   // ------------------------------------------------------------ consulta para câmera, seleção e rótulos
   /** Posição no mundo e raio na tela de um objeto; null se não existe ou não está à vista. */
-  at(r: OrbRef): THREE.Vector3 | null { if (r.k === 'rock' || r.k === 'claw') return this.asters.at(r.k, r.id); return r.k === 'station' ? this.station?.pos ?? null : this.fliers.get((r.k === 'sat' ? 's' : 'j') + r.id)?.pos ?? null; }
+  at(r: OrbRef): THREE.Vector3 | null { if (r.k === 'rock' || r.k === 'claw') return this.asters.at(r.k, r.id); if (r.k === 'ark') return this.ark?.home ?? null; return r.k === 'station' ? this.station?.pos ?? null : this.fliers.get((r.k === 'sat' ? 's' : 'j') + r.id)?.pos ?? null; }
   /** Direção e altitude, mesmo que a câmera ainda esteja no chão e nada disso tenha sido desenhado. */
   where(r: OrbRef): { d: V3; alt: number } | null {
     if (r.k === 'rock' || r.k === 'claw') { const p = this.at(r), l = p?.length() ?? 0; return p && l > R ? { d: { x: p.x / l, y: p.y / l, z: p.z / l }, alt: l - R } : this.asters.guess(r.id); }
     const p = this.scale > 0.01 ? this.at(r) : null; if (p) { const l = p.length(); return { d: { x: p.x / l, y: p.y / l, z: p.z / l }, alt: l - R }; }
-    const O = this.sim.s.orbit, o = r.k === 'station' ? O.station?.o : r.k === 'sat' ? O.sats.find((s) => s.id === r.id)?.o : O.junk.find((j) => j.id === r.id)?.o; return o ? { d: orbPos(o, this.now), alt: o.alt } : null;
+    const O = this.sim.s.orbit, o = r.k === 'ark' ? ARK_ORB : r.k === 'station' ? O.station?.o : r.k === 'sat' ? O.sats.find((s) => s.id === r.id)?.o : O.junk.find((j) => j.id === r.id)?.o; return o ? { d: orbPos(o, this.now), alt: o.alt } : null;
   }
   /** Nave a caminho da estação ou, depois que ela chega, a própria estação. */
   escort(): { d: V3; alt: number } | null { const s = this.ship; if (!s) return this.where({ k: 'station', id: 0 }); const l = s.o.position.length(); return l < R ? { d: s.from, alt: ORBIT.alt.module } : { d: { x: s.o.position.x / l, y: s.o.position.y / l, z: s.o.position.z / l }, alt: l - R }; }
   get shown() { return this.scale > 0.35; }
   /** Tudo o que pode ser tocado agora. */
   *targets(): Generator<{ ref: OrbRef; p: THREE.Vector3; r: number }> {
-    for (const q of this.asters.targets(this.scale)) yield { ref: { k: q.k, id: q.id }, p: q.p, r: q.r }; if (!this.shown) return; if (this.station) yield { ref: { k: 'station', id: 0 }, p: this.station.pos, r: 5 * this.station.o.scale.x };
+    for (const q of this.asters.targets(this.scale)) yield { ref: { k: q.k, id: q.id }, p: q.p, r: q.r }; if (!this.shown) return; if (this.ark && this.ark.bye < 0) yield { ref: { k: 'ark', id: 0 }, p: this.ark.pos, r: 7 * this.ark.o.scale.x }; if (this.station) yield { ref: { k: 'station', id: 0 }, p: this.station.pos, r: 5 * this.station.o.scale.x };
     for (const [k, f] of this.fliers) yield { ref: { k: k[0] === 's' ? 'sat' : 'junk', id: f.id }, p: f.pos, r: (k[0] === 's' ? 2 : 1.2) * f.o.scale.x };
   }
   /** Altura do topo do foguete na plataforma, para o rótulo. */

@@ -4,12 +4,15 @@ import type { HomeDecor } from '../../sim/state';
 import { plainDecor } from '../../sim/systems/homes';
 import { FURN_KIT, artKit } from './homely';
 import { hash01 } from '../../core/rng';
+import type { ArkRoom } from '../../data/ark';
+import { ARK_BUILD, ARK_WINDOWS, arkFrame, hatchway, type ArkCtx } from './arkrooms';
 import { Kit, PAL } from './kit';
 
 /** O que a sala mostra do estado real da vila. */
-export interface RoomCtx { /** Estoque de 0 a 1 por tipo de caixa. */ fill: number[]; relics: string[]; photos: number; grow: number; busy: boolean; seed: number; ice: boolean; flag: string; /** Cores, móveis e quadros da casa. */ decor?: HomeDecor; /** Livros da prateleira, pela cor da capa; nulo é um lugar vazio. */ shelf?: (string | null)[]; /** Algo aberto na mesa de restauro. */ mending?: boolean }
+export interface RoomCtx { /** Estoque de 0 a 1 por tipo de caixa. */ fill: number[]; relics: string[]; photos: number; grow: number; busy: boolean; seed: number; ice: boolean; flag: string; /** Cores, móveis e quadros da casa. */ decor?: HomeDecor; /** Livros da prateleira, pela cor da capa; nulo é um lugar vazio. */ shelf?: (string | null)[]; /** Algo aberto na mesa de restauro. */ mending?: boolean; /** Sala da nave-mãe: luz, portas e o que já foi levado. */ ark?: ArkCtx & { land: string; green: number } }
+export const isArk = (k: RoomKind): k is ArkRoom => k.startsWith('n_');
 export const ROOM_H = 2.95;
-const PI = Math.PI, W1 = '#8a5f3e', W2 = '#a97a50', W3 = '#6d4a31', CREAM = '#efe6d2', INK = '#2b3338';
+const PI = Math.PI, W1 = '#8a5f3e', W2 = '#a97a50', W3 = '#6d4a31', W0 = W3, CREAM = '#efe6d2', INK = '#2b3338';
 type F = (k: Kit) => void;
 const bed = (k: Kit, x: number, z: number, c: string) => k.at(x, 0, z, 0, () => { k.box(2.1, 0.24, 1.1, { y: 0.08, c: W1 }).box(2.0, 0.17, 1.02, { y: 0.3, c: CREAM, rough: 0.9 }).box(1.35, 0.1, 1.08, { x: 0.3, y: 0.42, c, rough: 0.95 }).box(0.42, 0.11, 0.72, { x: -0.74, y: 0.46, c: '#ffffff', rough: 0.95 }).box(0.09, 0.78, 1.14, { x: -1.06, c: W3 }).box(0.08, 0.5, 1.14, { x: 1.05, c: W3 }); });
 const table = (k: Kit, x: number, z: number, r: number, c = W2) => { k.cyl(r, r, 0.05, 26, { x, z, y: 0.7, c, rough: 0.6 }).cyl(0.07, 0.09, 0.7, 10, { x, z, c: W3 }).cyl(0.3, 0.34, 0.05, 16, { x, z, c: W3 }); };
@@ -31,7 +34,7 @@ const vat = (k: Kit, x: number, z: number, r: number, h: number, c: string, glow
 const REL: Record<string, F> = { ruins: (k) => k.lathe([[0.05, 0], [0.13, 0.06], [0.15, 0.18], [0.07, 0.28], [0.09, 0.34]], 14, { c: '#d99a4e', metal: 0.3 }), isles: (k) => k.ball(0.13, { y: 0.13, s: [1.2, 0.8, 1], c: '#7fd0ff', d: 1, flat: true }), fire: (k) => k.ball(0.14, { y: 0.14, s: [0.7, 1.5, 0.7], c: '#ff7b54', glow: 0.5, d: 0 }), sea: (k) => k.lathe([[0.02, 0], [0.14, 0.09], [0.05, 0.2], [0.09, 0.28], [0, 0.34]], 12, { c: '#e9cfc0' }), sky: (k) => k.ball(0.15, { y: 0.16, c: '#5f6a78', metal: 0.8, rough: 0.3, d: 1, flat: true }) };
 const relic = (k: Kit, set: string, x: number, y: number, z: number, s = 1) => k.at(x, y, z, x * 3, () => (REL[set] ?? ((q: Kit) => q.box(0.2, 0.26, 0.05, { c: '#c9b489' }).box(0.12, 0.02, 0.06, { y: 0.17, c: '#6b4a2e' }).box(0.09, 0.02, 0.06, { y: 0.1, c: '#6b4a2e' })))(k), s);
 
-const BUILD: Record<RoomKind, (k: Kit, c: RoomCtx) => void> = {
+const BUILD: Record<Exclude<RoomKind, ArkRoom>, (k: Kit, c: RoomCtx) => void> = {
   casa(k, c) {
     const h = c.decor ?? plainDecor(), rg = RUGS.find((q) => q.id === h.rug); if (rg?.a) rug(k, 0.5, 0.35, 1.35, rg.a, rg.b); bed(k, 2.15, -1.98, c.seed % 2 ? '#4f8f8a' : '#b8674f'); table(k, 0.5, 0.3, 0.52); chair(k, -0.55, 0.3, PI / 2, '#b98a58'); chair(k, 1.55, 0.3, -PI / 2, '#b98a58'); k.cyl(0.09, 0.07, 0.1, 12, { x: 0.36, y: 0.75, z: 0.22, c: CREAM }).cyl(0.07, 0.06, 0.09, 12, { x: 0.72, y: 0.75, z: 0.42, c: '#e0956a' }); pot(k, 0.56, 0.75, 0.12, 0.55, 3);
     // Cozinha: fogão, panela e prateleira de potes.
@@ -174,18 +177,19 @@ const BUILD: Record<RoomKind, (k: Kit, c: RoomCtx) => void> = {
 /** Sala com as cores que a casa escolheu. */
 export function tinted(kind: RoomKind, d?: HomeDecor): RoomDef { const D = ROOMS[kind]; if (kind !== 'casa' || !d) return D; const h = HUES.find((x) => x.id === d.wall) ?? HUES[0]; return { ...D, wall: h.wall, low: h.low, floor: (FLOORS_IN.find((x) => x.id === d.floor) ?? FLOORS_IN[0]).c, lamp: (LAMPS_IN.find((x) => x.id === d.lamp) ?? LAMPS_IN[0]).light }; }
 export function roomKit(kind: RoomKind, c: RoomCtx): Kit {
-  const D = tinted(kind, c.decor), k = new Kit(), w = D.w / 2, d = D.d / 2, H = ROOM_H, wood = !['lab', 'enfermaria', 'maquinas', 'controle', 'robos', 'doca', 'garagem', 'resgate', 'central'].includes(kind);
+  const D = tinted(kind, c.decor), k = new Kit(), w = D.w / 2, d = D.d / 2, H = ROOM_H, ship = isArk(kind), W3 = ship ? '#4b565d' : W0, wood = !ship && !['lab', 'enfermaria', 'maquinas', 'controle', 'robos', 'doca', 'garagem', 'resgate', 'central'].includes(kind);
   // Piso em tábuas ou placas, com um tom diferente em cada uma.
   const nx = wood ? 12 : 8, nz = wood ? 4 : 6; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const sh = 0.9 + hash01(i * 7 + j, 11) * 0.2, col = `#${[1, 3, 5].map((q) => Math.min(255, Math.round(parseInt(D.floor.slice(q, q + 2), 16) * sh)).toString(16).padStart(2, '0')).join('')}`; k.box(D.w / nx - 0.012, 0.05, D.d / nz - 0.012, { x: -w + (i + 0.5) * (D.w / nx), y: -0.05, z: -d + (j + 0.5) * (D.d / nz), c: col, rough: wood ? 0.7 : 0.55, b: 0.008 }); }
   k.box(D.w + 0.5, 0.2, D.d + 0.4, { y: -0.26, z: -0.05, c: '#2a2f33' });
   k.box(D.w + 0.4, H, 0.2, { z: -d - 0.1, c: D.wall, rough: 0.95, b: 0.01 }).box(0.2, H, D.d + 0.2, { x: -w - 0.1, z: 0, c: D.wall, rough: 0.95, b: 0.01 }).box(0.2, H, D.d + 0.2, { x: w + 0.1, z: 0, c: D.wall, rough: 0.95, b: 0.01 });
   k.box(D.w, 0.85, 0.05, { z: -d + 0.02, c: D.low, rough: 0.85 }).box(0.05, 0.85, D.d, { x: -w + 0.02, c: D.low, rough: 0.85 }).box(0.05, 0.85, D.d, { x: w - 0.02, c: D.low, rough: 0.85 }).box(D.w, 0.06, 0.08, { y: 0.84, z: -d + 0.03, c: W3 }).box(0.08, 0.06, D.d, { x: -w + 0.03, y: 0.84, c: W3 }).box(0.08, 0.06, D.d, { x: w - 0.03, y: 0.84, c: W3 }).box(D.w + 0.44, 0.1, 0.26, { y: H, z: -d - 0.1, c: W3 }).box(0.26, 0.1, D.d + 0.24, { x: -w - 0.1, y: H, c: W3 }).box(0.26, 0.1, D.d + 0.24, { x: w + 0.1, y: H, c: W3 });
+  if (ship) { if (kind !== 'n_corredor') k.at(w - 0.04, 0, d - 0.95, -PI / 2, () => hatchway(k, 'n_corredor', true, true)); ARK_BUILD[kind](k, c.ark!); return k; }
   // Porta por onde se entra, na parede da direita, perto da frente.
   k.at(w - 0.03, 0, d - 0.75, -PI / 2, () => k.box(1.1, 2.15, 0.08, { c: W3 }).box(0.94, 2.05, 0.1, { c: '#4f8f8a', rough: 0.6 }).cyl(0.2, 0.2, 0.12, 20, { rx: PI / 2, y: 1.55, c: '#cfe9ee', glow: 0.25, rough: 0.1 }).ball(0.04, { x: 0.36, y: 1.0, z: 0.09, c: PAL.brass, metal: 0.9, d: 1 }));
-  BUILD[kind](k, c); return k;
+  BUILD[kind as Exclude<RoomKind, ArkRoom>](k, c); return k;
 }
 /** Onde ficam as telas da Central: centro, base e tamanho de cada uma. */
 export const MONITORS = [0, 1, 2, 3, 4, 5].map((i) => ({ x: -2.35 + (i % 3) * 2.35, y: i < 3 ? 1.72 : 0.92 - 0.0, z: -2.9, w: 2.1, h: 1.02 })).map((q, i) => (i < 3 ? q : { ...q, y: 0.6 }));
 /** Janelas: o vidro é desenhado à parte, com a cor do céu daquela hora. */
-export const windowsOf = (kind: RoomKind): { x: number; y: number; z: number; w: number; h: number; ry: number }[] => { const D = ROOMS[kind], w = D.w / 2, d = D.d / 2; return kind === 'observatorio' ? [{ x: 0, y: 2.2, z: -d + 0.03, w: 2.4, h: 1.2, ry: 0 }] : [{ x: -w + 0.03, y: 1.75, z: kind === 'museu' || kind === 'conselho' ? 1.7 : -1.1, w: 1.25, h: 1.0, ry: PI / 2 }, { x: w - 0.03, y: 1.75, z: -d + 1.1, w: 1.1, h: 1.0, ry: -PI / 2 }]; };
-export const windowFrame = (k: Kit, q: ReturnType<typeof windowsOf>[number]) => k.at(q.x, q.y - q.h / 2, q.z, q.ry, () => k.box(q.w + 0.16, 0.08, 0.09, { y: -0.08, c: W2 }).box(q.w + 0.16, 0.08, 0.09, { y: q.h, c: W2 }).box(0.08, q.h, 0.09, { x: -q.w / 2 - 0.04, c: W2 }).box(0.08, q.h, 0.09, { x: q.w / 2 + 0.04, c: W2 }).box(0.04, q.h, 0.05, { c: W2 }).box(q.w, 0.04, 0.05, { y: q.h / 2, c: W2 }).box(q.w + 0.24, 0.05, 0.2, { y: -0.12, z: 0.06, c: W2 }));
+export const windowsOf = (kind: RoomKind): { x: number; y: number; z: number; w: number; h: number; ry: number }[] => { const D = ROOMS[kind], w = D.w / 2, d = D.d / 2; return isArk(kind) ? ARK_WINDOWS[kind] : kind === 'observatorio' ? [{ x: 0, y: 2.2, z: -d + 0.03, w: 2.4, h: 1.2, ry: 0 }] : [{ x: -w + 0.03, y: 1.75, z: kind === 'museu' || kind === 'conselho' ? 1.7 : -1.1, w: 1.25, h: 1.0, ry: PI / 2 }, { x: w - 0.03, y: 1.75, z: -d + 1.1, w: 1.1, h: 1.0, ry: -PI / 2 }]; };
+export const windowFrame = (k: Kit, q: ReturnType<typeof windowsOf>[number], ship = false) => ship ? arkFrame(k, q) : k.at(q.x, q.y - q.h / 2, q.z, q.ry, () => k.box(q.w + 0.16, 0.08, 0.09, { y: -0.08, c: W2 }).box(q.w + 0.16, 0.08, 0.09, { y: q.h, c: W2 }).box(0.08, q.h, 0.09, { x: -q.w / 2 - 0.04, c: W2 }).box(0.08, q.h, 0.09, { x: q.w / 2 + 0.04, c: W2 }).box(0.04, q.h, 0.05, { c: W2 }).box(q.w, 0.04, 0.05, { y: q.h / 2, c: W2 }).box(q.w + 0.24, 0.05, 0.2, { y: -0.12, z: 0.06, c: W2 }));

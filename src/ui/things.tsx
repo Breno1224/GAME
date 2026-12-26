@@ -39,7 +39,7 @@ export function ThingP({ t }: { t: Thing }) {
   const S = game.sim;
   if (t.k === 'robot') { const r = S.s.robots.find((x) => x.id === t.id); return r ? <RobotP r={r} /> : null; }
   if (t.k === 'boat') { const b = S.s.boats.find((x) => x.id === t.id); return b ? <BoatP b={b} /> : null; }
-  if (t.k === 'sat' || t.k === 'junk' || t.k === 'station' || t.k === 'rock' || t.k === 'claw') return <SkyP t={t} />;
+  if (t.k === 'ark' || t.k === 'sat' || t.k === 'junk' || t.k === 'station' || t.k === 'rock' || t.k === 'claw') return <SkyP t={t} />;
   if (t.k === 'legend') return <LegendP id={t.id} />;
   if (t.k === 'balloon') { const b = S.s.balloons.find((x) => x.id === t.id); return b ? <BalloonP b={b} /> : null; }
   if (t.k === 'cable') { const l = S.s.lines.find((x) => x.id === t.id); return l ? <CableP l={l} /> : null; }

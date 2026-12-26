@@ -3,7 +3,7 @@ import type { MultKey } from './techs';
 
 export type SetId = 'ruins' | 'isles' | 'fire' | 'sea' | 'kids' | 'orbit' | 'ours' | 'myth' | 'heaven' | 'deep' | 'vault' | 'worlds' | 'bones' | 'road' | 'kin' | 'words' | 'town';
 /** Desenho da peça no museu. */
-export type RelicArt = 'sash' | 'paddle' | 'skate' | 'bolt' | 'gas' | 'drop' | 'gnomon' | 'log' | 'boots' | 'jar' | 'lamp' | 'paper' | 'disc' | 'eye' | 'model' | 'medal' | 'cup' | 'radio' | 'cards' | 'key' | 'plant' | 'bubble' | 'ticket' | 'drawing' | 'tape' | 'lever' | 'coil' | 'toy' | 'pot' | 'net' | 'book' | 'wheel' | 'bench' | 'stone' | 'glass' | 'bottle' | 'compass' | 'shell' | 'marble' | 'button' | 'feather' | 'glove' | 'camera' | 'flask' | 'plate' | 'cloth' | 'wheat' | 'shoe' | 'flower' | 'pin' | 'helmet'
+export type RelicArt = 'sash' | 'paddle' | 'skate' | 'bolt' | 'gas' | 'drop' | 'gnomon' | 'sneaker' | 'log' | 'boots' | 'jar' | 'lamp' | 'paper' | 'disc' | 'eye' | 'model' | 'medal' | 'cup' | 'radio' | 'cards' | 'key' | 'plant' | 'bubble' | 'ticket' | 'drawing' | 'tape' | 'lever' | 'coil' | 'toy' | 'pot' | 'net' | 'book' | 'wheel' | 'bench' | 'stone' | 'glass' | 'bottle' | 'compass' | 'shell' | 'marble' | 'button' | 'feather' | 'glove' | 'camera' | 'flask' | 'plate' | 'cloth' | 'wheat' | 'shoe' | 'flower' | 'pin' | 'helmet'
   | 'moonrock' | 'comet' | 'chart' | 'bell' | 'clock' | 'die' | 'prism' | 'flute' | 'lens' | 'scarf' | 'dodo' | 'trike' | 'mammoth' | 'glypto' | 'crest' | 'trilo' | 'slate' | 'ring' | 'needle' | 'gavel' | 'candle' | 'stake' | 'plaque';
 export interface SetDef { id: SetId; name: string; icon: string; color: string; from: string; bonus: { k: MultKey; v: number; text: string } }
 
@@ -160,6 +160,7 @@ export const RELICS: RelicDef[] = [
   { id: 'k_drop', set: 'town', name: 'Gota de outro mar', art: 'drop', c: '#8fd8ff', text: 'Uma gota de um oceano que nunca viu o sol. Há alguma coisa muito pequena nadando nela.', how: 'Mande uma sonda à lua de gelo.' },
   { id: 'k_lens', set: 'town', name: 'Lente do antes', art: 'lens', c: '#b9a4ff', text: 'Rachada no meio. Por um lado se vê a ruína; pelo outro, a festa de sexta-feira.', how: 'Encontre as memórias de uma ruína com os Óculos do passado.' },
   { id: 'k_book', set: 'town', name: 'Livro sem capa', art: 'book', c: '#b5493a', text: 'Alguém anotou nas margens. Discordava do autor em quase tudo, com muita educação.', how: 'Recupere um livro da Biblioteca perdida.' },
+  { id: 'k_ark', set: 'town', name: 'Pé de sapato azul', art: 'sneaker', c: '#5a8fd0', text: 'Tamanho 27. Dentro, um nome escrito a caneta e a palavra “coragem”. A professora tinha razão: coube.', how: 'Leia os nove registros da nave-mãe.' },
   { id: 'k_gnomon', set: 'town', name: 'Sombra das doze', art: 'gnomon', c: '#d9b56a', text: 'O ponteiro do relógio de sol. Nunca atrasou, nunca adiantou, nunca funcionou de noite.', how: 'Abra o Relógio de sol.' },
   { id: 'k_ark', set: 'town', name: 'Caderno da capitã', art: 'log', c: '#5f86a8', text: 'A última página diz: “Se alguém ler isto, a casa é sua. Desculpe a bagunça.”', how: 'Chegue à ponte da nave-mãe.' },
   { id: 'k_ring', set: 'kin', name: 'Aliança de arame', art: 'ring', c: '#ffd57a', text: 'Do primeiro casamento da colônia. A de verdade ficou pronta depois; esta foi a que valeu.', how: 'Celebre um casamento.' },

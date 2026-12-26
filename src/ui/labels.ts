@@ -16,6 +16,7 @@ import { satName } from './orbit';
 import { LEGEND } from '../data/legends';
 import { fallFlow, fallSeen } from '../sim/systems/falls';
 import { angle } from '../core/math';
+import { arkName, arkThere } from '../sim/systems/ark';
 import { stationName } from './works';
 import { MOON_SITES } from '../data/moon';
 import { HOME, moonName, siteDir } from '../sim/systems/moon';
@@ -53,7 +54,7 @@ export class Labels {
   }
   update() {
     const g = this.g, s = g.sim.s, d = g.world.rig.view, now = performance.now(); this.used.clear(); const cine = !!g.intro || (!!g.ending && !g.ending.closed) || g.mode?.k === 'photo';
-    if (g.walk) { if (!s.scene && !s.vaultAt && !g.panel) this.walk(g, g.walk); } else if (!cine && g.onMoon) this.moon(g, s); else if (!cine) {
+    if (g.ark) { const w = g.ark, V = g.world.room, W = g.world.canvas.clientWidth, H = g.world.canvas.clientHeight; if (V && !w.held) { for (const q of w.pins()) this.place('p' + q.id, `lb arkp ${q.done ? 'done' : ''} ${w.acts[0]?.id === q.id || w.acts[0]?.id === 'to:' + q.id ? 'sel' : ''}`, `<i>${icon(q.icon, 17)}</i>`, V.project(q.x, q.y, q.z, W, H), 1); for (const q of g.world.guests.slice(1)) this.place('c' + q.c.id, 'lb who', `<b style="--c:${q.c.look.trim}">${q.c.name}</b>`, V.project(q.x, 2.05, q.z, W, H), 0.9); } } else if (g.walk) { if (!s.scene && !s.vaultAt && !g.panel) this.walk(g, g.walk); } else if (!cine && g.onMoon) this.moon(g, s); else if (!cine) {
       // Com muita gente, só aparecem os nomes de quem está perto do centro da vista; alertas aparecem sempre.
       const many = s.colonists.length > 8, t = g.world.rig.target, near = many && d < 60 ? new Set([...s.colonists].filter((c) => c.inside <= 0).sort((a, b) => b.pos.x * t.x + b.pos.y * t.y + b.pos.z * t.z - (a.pos.x * t.x + a.pos.y * t.y + a.pos.z * t.z)).slice(0, 9).map((c) => c.id)) : null;
       for (const c of s.colonists) {
@@ -73,7 +74,7 @@ export class Labels {
       if (g.world.orbit.shown) {
         const O = s.orbit, sky = (key: string, ref: OrbRef, n: string, c: string, sel: boolean) => { const at = g.world.orbit.at(ref); if (!at) return; const p = g.world.projectAt(at); this.place(key, `lb who bot sky ${sel ? 'sel' : ''}`, `<b style="--c:${c}">${n}</b>`, p, 0.95, -14); }, on = (r: OrbRef) => g.thing?.k === r.k && g.thing.id === r.id;
         for (const x of O.sats) { const r: OrbRef = { k: 'sat', id: x.id }; sky('s' + x.id, r, satName(x), CARGO[x.k].color, on(r)); }
-        if (O.station) sky('station', { k: 'station', id: 0 }, O.station.name, '#ffffff', on({ k: 'station', id: 0 }));
+        if (g.world.orbit.at({ k: 'ark', id: 0 }) && arkThere(g.sim)) sky('ark', { k: 'ark', id: 0 }, `Nave-mãe ${arkName(g.sim)}`, '#e7c9ff', on({ k: 'ark', id: 0 })); if (O.station) sky('station', { k: 'station', id: 0 }, O.station.name, '#ffffff', on({ k: 'station', id: 0 }));
         if (g.thing?.k === 'junk') { const j = O.junk.find((q) => q.id === g.thing!.id); if (j) sky('junk', { k: 'junk', id: j.id }, JUNK_NAMES[j.kind], '#c3cdd0', true); }
       }
       const on = (k: string, id: string | number) => g.thing?.k === k && g.thing.id === id;

@@ -16,9 +16,9 @@ import { cx } from './kit';
 import { Portrait } from './portrait';
 import { clock, taskText } from './text';
 
-const STICK = 58, coarse = () => matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+const STICK = 58; export const coarse = () => matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 /** Metade esquerda: alavanca que nasce onde o polegar toca. Metade direita: girar o olhar. Dois dedos: aproximar. */
-function Pad({ w }: { w: Walk }) {
+export function Pad({ w }: { w: Pick<Walk, 'stick' | 'rush' | 'look' | 'zoom'> }) {
   const el = useRef<HTMLDivElement>(null), base = useRef<HTMLElement>(null), knob = useRef<HTMLElement>(null);
   useEffect(() => {
     const E = el.current!, pts = new Map<number, { x: number; y: number }>(); let st: { id: number; x: number; y: number } | null = null, gap = 0;

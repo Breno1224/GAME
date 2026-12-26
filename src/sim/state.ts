@@ -304,7 +304,8 @@ export interface RescueS { team: string[]; calls: CallS[]; drill: { t: number; b
 /** `key` liga cada sinal à sua letra; `sure` são os sinais já confirmados. */
 /** Óculos do passado: lembranças guardadas por ruína, lugares reerguidos e obras em andamento (0 a 1). */
 /** Nave-mãe abandonada: viagem, tripulação a bordo, salas vistas e ligadas, células de energia, anotações e a escolha final. */
-export interface ArkS { known: boolean; ph: 'none' | 'go' | 'in' | 'back'; t: number; crew: Colonist[]; trips: number; at: string; seen: string[]; lit: string[]; took: string[]; cells: number; puz: PuzzleS | null; main: boolean; end: string | null; told: number }
+/** Nave-mãe: `at` é a sala de agora; `open`, `lit` e `took` guardam portas abertas, luzes ligadas e o que já foi pego ou lido. `hold` desce com a tripulação. */
+export interface ArkS { known: boolean; ph: 'none' | 'go' | 'in'; t: number; crew: Colonist[]; trips: number; at: string; seen: string[]; open: string[]; lit: string[]; took: string[]; cells: number; puz: PuzzleS | null; main: boolean; end: 'farol' | 'oficina' | 'viagem' | null; hold: Bag; /** Tempo com gente na cúpula da estação, notícias já recebidas e tempo desde a última. */ spot: number; news: number; nt: number }
 export interface LensS { found: Record<string, number[]>; up: string[]; work: Record<string, number> }
 /** Biblioteca perdida: baús (o `id` é o do livro), livros rasgados, prateleira e restauros em andamento. */
 export interface LibraryS { chests: { id: string; d: V3; known: boolean; open: boolean }[]; torn: string[]; read: string[]; work: Record<string, number> }
@@ -448,7 +449,7 @@ export interface SimEvents {
   sky: { what: 'comet' | 'name' | 'figure' };
   moon: { what: 'ship' | 'land' | 'home' | 'shot' | 'mod' | 'tale' | 'dig' | 'dome'; id?: string };
   family: { what: 'wed' | 'vows' | 'petals' | 'close' | 'bday' | 'cake'; at: V3; page?: AlbumPage };
-  life: { what: 'gone' | 'story' | 'bye'; id: string; why?: Why }; rescue: { what: 'fire' | 'out' | 'lost'; dir: V3 }; lens: { what: 'there' | 'keep' | 'up'; id: string }; book: { id: string; what: 'find' | 'read' }; dial: { ok: boolean }; ark: { what: 'go' | 'in' | 'back' | 'lit' | 'end' }; pilot: { what: 'fail' }; rock: { what: 'go' | 'grab' | 'miss' | 'push' | 'park' | 'spent' | 'free' | 'threat' | 'impact' | 'broken'; id: number; dir?: V3 }; lang: { what: 'copy' | 'word' | 'read'; id?: string }; giant: { what: 'part' | 'fit' | 'wake' | 'awake' | 'sow' | 'step'; dir: V3 };
+  life: { what: 'gone' | 'story' | 'bye'; id: string; why?: Why }; rescue: { what: 'fire' | 'out' | 'lost'; dir: V3 }; lens: { what: 'there' | 'keep' | 'up'; id: string }; book: { id: string; what: 'find' | 'read' }; dial: { ok: boolean }; ark: { what: 'go' | 'in' | 'door' | 'light' | 'cell' | 'main' | 'end' | 'home' }; pilot: { what: 'fail' }; rock: { what: 'go' | 'grab' | 'miss' | 'push' | 'park' | 'spent' | 'free' | 'threat' | 'impact' | 'broken'; id: number; dir?: V3 }; lang: { what: 'copy' | 'word' | 'read'; id?: string }; giant: { what: 'part' | 'fit' | 'wake' | 'awake' | 'sow' | 'step'; dir: V3 };
   wonder: { id: import('../data/wonders').WonderId }; eye: { what: 'in' | 'hit' | 'back' }; far: { to: import('../data/far').FarId; what: 'there' | 'move' | 'found' | 'end' };
   soil: { b: Building }; canoe: { what: 'hit' | 'loot' | 'clean' | 'rapid' };
   mayor: { what: 'race' | 'win' | 'decree' | 'fight' | 'peace' };

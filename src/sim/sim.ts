@@ -1,5 +1,5 @@
 import { DIAL } from '../data/sundial';
-import { blankArk } from './systems/ark';
+import { arkMult, blankArk, updateArk } from './systems/ark';
 import { blankLibrary, bookMult, placeChests, updateLibrary } from './systems/library';
 import { blankSundial, dialMult, placeSundial, updateSundial } from './systems/sundial';
 import { blankLens, lensMult } from './systems/lens';
@@ -211,7 +211,7 @@ export class Sim {
     if (!saved.health) s.health.next = s.time + 240;
     s.stock = { ...(Object.fromEntries(RES_IDS.map((r) => [r, 0])) as Record<ResId, number>), ...s.stock };
     s.health.dis = { ...blankDiseases(), ...s.health.dis };
-    s.wild = { ...this.fresh().wild, ...s.wild }; s.moon = { ...blankMoon(), ...s.moon, city: { ...blankCity(), ...s.moon.city } };
+    s.wild = { ...this.fresh().wild, ...s.wild }; s.ark = { ...blankArk(), ...s.ark }; s.moon = { ...blankMoon(), ...s.moon, city: { ...blankCity(), ...s.moon.city } };
     if (!saved.season) s.season = { n: seasonCount(this), v: vitality(this) };
     s.colonists = s.colonists.map((c) => { const d = PEOPLE[c.id] ?? PEOPLE.alex, base = this.fromDef(d, c.pos); return { ...base, ...c, prio: { ...base.prio, ...c.prio }, xp: { ...base.xp, ...c.xp } }; });
     for (const c of s.colonists) ensureSoul(this, c);
@@ -243,7 +243,7 @@ export class Sim {
     updateProduction(this, dt);
     if (this.tick % 10 === 8) { updatePopulation(this, dt * 10); updateHealth(this, dt * 10); if (this.tick % 50 === 8) for (const b of this.active('medlab')) pickVaccine(this, b); }
     if (this.tick % 5 === 0) { updatePower(this, dt * 5); updateResearch(this); }
-    if (this.tick % 10 === 6) { updateOrbit(this, dt * 10); updateAsteroids(this, dt * 10); updateFalls(this, dt * 10); }
+    if (this.tick % 10 === 6) { updateOrbit(this, dt * 10); updateAsteroids(this, dt * 10); updateArk(this, dt * 10); updateFalls(this, dt * 10); }
     if (this.tick % 10 === 3) { updateHeavens(this, dt * 10); updateFeast(this, dt * 10); updateTrade(this, dt * 10); updateVaults(this); }
     if (s.jeep) updateJeep(this, dt); updateGiant(this, dt);
     if (this.tick % 10 === 1) { updateLife(this, dt * 10); updateRescue(this, dt * 10); updateLang(this); updateLibrary(this); updateSundial(this); seekGiant(this); }
@@ -316,7 +316,7 @@ export class Sim {
   active(type: BId) { return this.s.buildings.filter((b) => b.type === type && b.state === 'active'); }
   hasRunning(type: BId) { return this.s.buildings.some((b) => b.type === type && b.state === 'active' && b.run > 0); }
   tech(id: string) { return this.s.techs.includes(id); }
-  mult(k: MultKey): number { let m = museumMult(this, k) * (k === 'gather' && this.s.orbit.map >= 1 ? 1.1 : 1) * blessing(this, k) * (k === 'rest' && this.s.radio.lull > this.s.time ? 1.15 : 1) * feastMult(this, k) * (k === 'research' ? chartMult(this) : 1) * lawMult(this, k) * leadMult(this, k) * paddleMult(this, k) * wonderMult(this, k) * farMult(this, k) * wildMult(this, k) * guideMult(this, k) * cityMult(this, k) * langMult(this, k) * asterMult(this, k) * centralMult(this, k) * lensMult(this, k) * bookMult(this, k) * dialMult(this, k); for (const t of this.s.techs) m *= TECHS[t].effects?.[k] ?? 1; return m; }
+  mult(k: MultKey): number { let m = museumMult(this, k) * (k === 'gather' && this.s.orbit.map >= 1 ? 1.1 : 1) * blessing(this, k) * (k === 'rest' && this.s.radio.lull > this.s.time ? 1.15 : 1) * feastMult(this, k) * (k === 'research' ? chartMult(this) : 1) * lawMult(this, k) * leadMult(this, k) * paddleMult(this, k) * wonderMult(this, k) * farMult(this, k) * wildMult(this, k) * guideMult(this, k) * cityMult(this, k) * langMult(this, k) * asterMult(this, k) * centralMult(this, k) * lensMult(this, k) * bookMult(this, k) * dialMult(this, k) * arkMult(this, k); for (const t of this.s.techs) m *= TECHS[t].effects?.[k] ?? 1; return m; }
   get vegStage() { let v = 0; for (const t of this.s.techs) v = Math.max(v, TECHS[t].veg ?? 0); return v; }
   recipesOf(type: BId): Recipe[] { return (BUILDINGS[type].recipes ?? []).filter((r) => (!r.tech || this.tech(r.tech)) && (!r.vaccine || studied(this, r.vaccine))); }
   unlocked(type: BId) { if (!this.exists(type)) return false; const { tech, gift } = BUILDINGS[type]; return (!tech || this.tech(tech)) && (!gift || !!this.s.trade.who[gift]?.gift); }
