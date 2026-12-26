@@ -27,6 +27,9 @@ export function framed(sim: Sim, w: World): Subject[] {
   for (const l of w.legends.targets()) see(`l_${l.id}`, l.p, l.r * 2);
   for (const g of groundSubjects(sim, at, 46)) { const h = R + sim.planet.heightAt(g.d) + g.up; see(g.id, new THREE.Vector3(g.d.x * h, g.d.y * h, g.d.z * h), g.size); }
   for (const [a, r] of [[0, 0], [0, 3], [2, 3], [4, 3], [1, 7], [3, 7], [5, 7]] as const) { const d = offsetBearing(at, a, r / R); if (blooming(sim, d)) { const h = R + sim.planet.heightAt(d) + 0.3; see('flower', new THREE.Vector3(d.x * h, d.y * h, d.z * h), 1.6); } }
+  // Fenômenos: vale quanto do espetáculo coube na imagem.
+  const O = sim.s.wonder.on, sky = (id: string, pts: THREE.Vector3[], stars: (n: number) => 0 | 1 | 2 | 3) => { const q = pts.map((p) => w.projectAt(p)).filter((p) => p.on && p.x > 0 && p.y > 0 && p.x < W && p.y < H), s = stars(q.length), d = pageDef(sim, id); if (!s || !d) return; const x = q.reduce((a, p) => a + p.x, 0) / q.length, y = q.reduce((a, p) => a + p.y, 0) / q.length; best.set(id, { id, name: d.name, stars: s, x, y, off: Math.hypot((x / W) * 2 - 1, (y / H) * 2 - 1), px: Math.min(W, H) * 0.92 }); };
+  if (O?.id === 'shower') sky('w_shower', w.wonders.heads, (n) => (n >= 5 ? 3 : n >= 3 ? 2 : n ? 1 : 0)); else if (O?.id === 'bow') sky('w_bow', w.wonders.arc, (n) => (n >= 5 ? 3 : n >= 4 ? 2 : n >= 2 ? 1 : 0)); else if (O?.id === 'mist') sky('w_mist', w.wonders.puffs.filter((p) => p.distanceTo(cam.position) < 70), (n) => (n >= 7 && w.rig.lowered > 0.6 ? 3 : n >= 5 ? 2 : n >= 2 ? 1 : 0));
   return [...best.values()].sort((a, b) => b.stars - a.stars || a.off - b.off);
 }
 /** Guarda no guia as espécies da foto. Devolve quantas páginas mudaram. */

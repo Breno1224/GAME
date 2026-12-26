@@ -2,12 +2,12 @@ import type { CampaignId } from './campaigns/types';
 import type { MultKey } from './techs';
 
 /** Guia de animais e plantas: uma página por espécie, preenchida com uma foto tirada pelo jogador. */
-export type ChapterId = 'beasts' | 'plants' | 'legends' | 'past';
+export type ChapterId = 'beasts' | 'plants' | 'legends' | 'past' | 'sky';
 export interface PageDef { id: string; ch: ChapterId; name: string; sci: string; hint: string; facts: [string, string, string]; only?: CampaignId; ice?: boolean }
 export interface ChapterDef { id: ChapterId; name: string; icon: string; bonus: { k: MultKey; v: number; text: string } }
 export const CHAPTERS: ChapterDef[] = [
   { id: 'beasts', name: 'Animais', icon: 'paw', bonus: { k: 'regen', v: 1.08, text: 'A natureza se regenera 8% mais rápido' } }, { id: 'plants', name: 'Plantas', icon: 'leafy', bonus: { k: 'crop', v: 1.08, text: 'Colheitas 8% maiores' } },
-  { id: 'legends', name: 'Lendas', icon: 'legend', bonus: { k: 'rest', v: 1.1, text: 'Todos descansam 10% mais rápido' } }, { id: 'past', name: 'De volta do passado', icon: 'bone', bonus: { k: 'research', v: 1.1, text: 'Pesquisas 10% mais rápidas' } },
+  { id: 'legends', name: 'Lendas', icon: 'legend', bonus: { k: 'rest', v: 1.1, text: 'Todos descansam 10% mais rápido' } }, { id: 'past', name: 'De volta do passado', icon: 'bone', bonus: { k: 'research', v: 1.1, text: 'Pesquisas 10% mais rápidas' } }, { id: 'sky', name: 'Fenômenos', icon: 'rainbow', bonus: { k: 'speed', v: 1.06, text: 'Todos andam 6% mais rápido' } },
 ];
 /** Estrelas: 1 basta para a página; 3 é retrato de capa. Distância em metros e quanto do quadro. */
 export const GUIDE = { near: [62, 34, 17], off: 0.92, mid: 0.62, center: 0.3 };
@@ -22,6 +22,9 @@ export const PAGES: PageDef[] = [
   { id: 'penguin', ch: 'beasts', name: 'Pinguim-de-gravata', sci: 'Aptenodytes vestitus', hint: 'Só nos polos, na beira da neve, quando o ar melhora.', facts: ['Dá uma pedrinha de presente para quem quer conquistar. Escolhe a pedra por horas.', 'No frio, forma uma roda, e todos passam pelo meio, um de cada vez.', 'Anda mal, nada bem e escorrega de barriga porque é mais divertido.'] },
   { id: 'hive', ch: 'beasts', name: 'Colmeia', sci: 'Domus melliferae', hint: 'Construa uma Colmeia e fotografe de perto.', facts: ['Os favos são hexágonos porque não sobra canto nem falta parede.', 'No inverno, as abelhas tremem juntas para aquecer a rainha.', 'As operárias trocam de profissão a cada semana de vida.'] },
 
+  { id: 'w_shower', ch: 'sky', name: 'Chuva de meteoros', sci: 'Imber stellarum', hint: 'À noite, com o céu limpo. Incline a câmera e pegue vários riscos de uma vez.', facts: ['Cada risco é um grão menor que uma ervilha.', 'São migalhas que o cometa deixou pelo caminho.', 'De madrugada cai o dobro: é quando o planeta corre de frente.'] },
+  { id: 'w_bow', ch: 'sky', name: 'Arco-íris duplo', sci: 'Arcus geminus', hint: 'De dia, quando o ar já segura água. Afaste até caber o arco inteiro.', facts: ['Ninguém vê o mesmo arco: cada pessoa tem o seu.', 'O segundo arco é a luz que deu mais uma volta dentro da gota.', 'Visto de um balão, ele é um círculo completo.'] },
+  { id: 'w_mist', ch: 'sky', name: 'Neblina', sci: 'Nebula matutina', hint: 'Bem cedo, nos vales e perto da água. Chegue perto, com a câmera baixa.', facts: ['É uma nuvem que desceu para ver como é.', 'As aranhas ficam ricas em colares.', 'Um vale inteiro de neblina cabe numa caixa de água.'] },
   { id: 'tree', ch: 'plants', name: 'Carvalho-de-poeira', sci: 'Quercus pulveris', hint: 'As árvores que resistiram, em todo o planeta.', facts: ['A raiz vai três vezes mais fundo do que a copa vai alto.', 'Conversa com as vizinhas por fungos, debaixo da terra.', 'Os anéis finos do tronco são os anos ruins. Os últimos voltaram a engrossar.'] },
   { id: 'bush', ch: 'plants', name: 'Arbusto-de-fibra', sci: 'Fibra tenax', hint: 'Moitas baixas espalhadas pela região.', facts: ['A fibra segura cem vezes o próprio peso.', 'As sementes esperam até quinze anos por uma chuva.', 'Cheira a chá quando se quebra um galho.'] },
   { id: 'flower', ch: 'plants', name: 'Campo de flores', sci: 'Flora rediviva', hint: 'Manchas coloridas na terra curada.', facts: ['As sementes estavam ali o tempo todo, dormindo sob a poeira.', 'Vira o rosto para o sol e, à noite, volta para o leste, à espera.', 'Tem desenhos que só as abelhas enxergam.'] },

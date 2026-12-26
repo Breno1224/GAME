@@ -2,8 +2,8 @@ import type { Bag } from './resources';
 import type { CampaignId } from './campaigns/types';
 
 export type CargoId = 'mapper' | 'weather' | 'sunsat' | 'tug' | 'shade' | 'truce' | 'sentinel' | 'crown' | 'core' | 'olab' | 'ogarden' | 'forge' | 'dome' | 'ferry' | 'supply'
-  | 'lander' | 'moonhab' | 'moondrill' | 'moongun' | 'moongreen' | 'moonkit' | 'probe' | 'claw' | 'rig';
-export type CargoKind = 'rock' | 'sat' | 'module' | 'trip' | 'moon' | 'probe';
+  | 'lander' | 'moonhab' | 'moondrill' | 'moongun' | 'moongreen' | 'moonkit' | 'probe' | 'claw' | 'rig' | 'farGiant' | 'farIce';
+export type CargoKind = 'far' | 'rock' | 'sat' | 'module' | 'trip' | 'moon' | 'probe';
 export interface CargoDef {
   id: CargoId; kind: CargoKind; name: string; short: string; icon: string; color: string;
   desc: string;
@@ -14,7 +14,7 @@ export interface CargoDef {
   time: number; fuel: number;
   /** Quantos podem existir ao mesmo tempo. */
   max: number;
-  tech: 'rocketry' | 'station' | 'lunar' | 'astronomy' | 'mooncity' | 'asteroids';
+  tech: 'rocketry' | 'station' | 'lunar' | 'astronomy' | 'mooncity' | 'asteroids' | 'deepspace';
   /** Exige a plataforma no nível 2. */
   heavy?: boolean;
   /** Só faz sentido em um dos planetas. */
@@ -54,6 +54,10 @@ const list: CargoDef[] = [
     effect: 'Leva gente para a estação, com mantimentos para a chegada.', cost: { plates: 12, polymer: 4, food: 18, water: 28 }, time: 30, fuel: 26, max: 1, tech: 'station' },
   { id: 'probe', kind: 'probe', name: 'Sonda do cometa', short: 'Sonda', icon: 'comet', color: '#8ff0e0', desc: 'Leve, rápida e com um pote vazio na ponta. Só pode partir quando o cometa está perto.',
     effect: 'Volta com poeira estelar, gelo e cristais. Quanto mais perto do meio da passagem for o lançamento, mais cheio vem o pote.', cost: { plates: 10, electronics: 8, battery: 3, water: 14 }, time: 30, fuel: 22, max: 1, tech: 'astronomy' },
+  { id: 'farGiant', kind: 'far', name: 'Sonda do gigante', short: 'Gigante', icon: 'planet', color: '#e8b07a', heavy: true, desc: 'Vai até Ourém, o gigante gasoso, passa rente aos anéis e termina mergulhando nas nuvens.',
+    effect: 'Nove descobertas possíveis, cada uma com pesquisa e um bônus que fica. A energia não dá para todas de uma vez.', cost: { alloy: 8, electronics: 14, battery: 5, water: 26 }, time: 46, fuel: 36, max: 1, tech: 'deepspace' },
+  { id: 'farIce', kind: 'far', name: 'Sonda da lua de gelo', short: 'Alva', icon: 'moonhab', color: '#8fd8ff', heavy: true, desc: 'Vai até Alva, atravessa os jatos de vapor, pousa e derrete um caminho até o mar escondido.',
+    effect: 'Nove descobertas possíveis. Alguma delas pode estar olhando de volta.', cost: { alloy: 10, electronics: 12, battery: 6, glass: 6, water: 26 }, time: 46, fuel: 36, max: 1, tech: 'deepspace' },
   { id: 'claw', kind: 'rock', name: 'Nave Garra', short: 'Garra', icon: 'claw', color: '#ffb35c', desc: 'Quatro dedos de liga, um motor paciente e uma rede. Vai buscar pedra longe para não faltar aqui.',
     effect: 'Captura asteroides e estaciona em órbita, onde minera sozinha. Leva combustível para seis viagens.', cost: { plates: 14, alloy: 8, electronics: 8, pipes: 6, water: 22 }, time: 42, fuel: 32, max: 1, tech: 'asteroids' },
   { id: 'rig', kind: 'rock', name: 'Broca orbital', short: 'Broca', icon: 'drill', color: '#cfe6ff', desc: 'Finca os pés no asteroide e não larga até ele virar poeira.',

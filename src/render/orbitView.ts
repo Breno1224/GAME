@@ -91,7 +91,7 @@ export class OrbitView {
     const st = this.mesh('estagio', () => { const k = new Kit(); k.cyl(0.72, 0.78, 2.7, 16, { c: '#eef0ec' }); k.cyl(0.79, 0.8, 0.28, 16, { c: PAL.dark }); k.cyl(0.6, 0.6, 0.1, 16, { y: 2.7, c: PAL.darker }); return k; }); st.position.copy(at); st.quaternion.copy(v.o.quaternion); this.group.add(st); this.bits.push({ o: st, v: up.clone().multiplyScalar(-3.4), w: new THREE.Vector3(0.6, 0.3, 0.5), t: 0, life: 9, burn: true });
     if (c.kind === 'sat') { const s = this.sim.s.orbit.sats[this.sim.s.orbit.sats.length - 1]; if (s) { const f = this.flier('s' + s.id, s.id, s.k, () => satKit(s.k)); f.born = 0; } }
     // Sonda e naves da lua seguem viagem em outro desenho (heavensView).
-    else if (c.kind !== 'moon' && c.kind !== 'probe' && c.kind !== 'rock') { const o = new THREE.Group(); o.add(this.mesh(c.kind === 'module' ? 'md-' + cargo : 'boat', () => (c.kind === 'module' ? moduleKit(cargo) : boatKit()))); this.group.add(o); this.ship = { o, from: d, t: 0, cargo }; }
+    else if (c.kind !== 'moon' && c.kind !== 'far' && c.kind !== 'probe' && c.kind !== 'rock') { const o = new THREE.Group(); o.add(this.mesh(c.kind === 'module' ? 'md-' + cargo : 'boat', () => (c.kind === 'module' ? moduleKit(cargo) : boatKit()))); this.group.add(o); this.ship = { o, from: d, t: 0, cargo }; }
   }
 
   // ------------------------------------------------------------ satélites, lixo e estação

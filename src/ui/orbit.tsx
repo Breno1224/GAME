@@ -1,3 +1,4 @@
+import { FarTab } from './skywatch';
 import { useState } from 'preact/hooks';
 import { game } from '../game/game';
 import type { OrbRef } from '../render/orbitView';
@@ -34,14 +35,14 @@ export function satText(x: SatS): string {
 export const forecastText = () => { const f = forecast(game.sim); return !f ? null : f.id ? { name: EVENTS[f.id].name, in: f.in, tip: EVENTS[f.id].tip } : { name: 'Tempo firme', in: f.in, tip: 'Nenhum desastre se formando.' }; };
 
 // ------------------------------------------------------------ painel
-type Tab = 'rocket' | 'sky' | 'station' | 'rocks'; let lastTab: Tab = 'rocket';
+type Tab = 'rocket' | 'sky' | 'station' | 'rocks' | 'far'; let lastTab: Tab = 'rocket';
 /** Abre o painel direto em uma aba. */
 export const openOrbit = (t: Tab) => { lastTab = t; if (game.panel === 'orbit') game.ui(); else game.toggle('orbit'); };
 export function Orbit() {
   const S = game.sim, O = S.s.orbit, [tab, set] = useState<Tab>(lastTab), n = O.sats.length; lastTab = tab;
   const T = useStable(({ k, icon, children }: { k: Tab; icon: string; children: preact.ComponentChildren }) => <Btn small icon={icon} on={tab === k} onClick={() => set(k)}>{children}</Btn>);
-  return <Modal wide title="Órbita" sub={O.launches ? `${O.launches} ${O.launches > 1 ? 'lançamentos' : 'lançamento'}, ${n} ${n === 1 ? 'satélite' : 'satélites'}${O.station ? `, ${O.station.crew.length} a bordo` : ''}` : 'O céu ainda é dos antigos'} onClose={shut} extra={<div class="seg wide3 four"><T k="rocket" icon="rocket">Foguete</T><T k="sky" icon="planet">Céu</T><T k="station" icon="station">Estação</T><T k="rocks" icon="asteroid">Asteroides</T></div>}>
-    {tab === 'rocket' ? <RocketTab /> : tab === 'sky' ? <SkyTab /> : tab === 'rocks' ? <AsterTab rocket={() => set('rocket')} /> : <StationTab />}</Modal>;
+  return <Modal wide title="Órbita" sub={O.launches ? `${O.launches} ${O.launches > 1 ? 'lançamentos' : 'lançamento'}, ${n} ${n === 1 ? 'satélite' : 'satélites'}${O.station ? `, ${O.station.crew.length} a bordo` : ''}` : 'O céu ainda é dos antigos'} onClose={shut} extra={<div class="seg wide3 five"><T k="rocket" icon="rocket">Foguete</T><T k="sky" icon="planet">Céu</T><T k="station" icon="station">Estação</T><T k="rocks" icon="asteroid">Asteroides</T><T k="far" icon="probe">Sondas</T></div>}>
+    {tab === 'rocket' ? <RocketTab /> : tab === 'sky' ? <SkyTab /> : tab === 'rocks' ? <AsterTab rocket={() => set('rocket')} /> : tab === 'far' ? <FarTab rocket={() => set('rocket')} /> : <StationTab />}</Modal>;
 }
 const PHASE = { build: 'Montagem', fuel: 'Abastecimento', ready: 'Pronto', board: 'Embarque', count: 'Contagem', fly: 'Voo' };
 /** Foguete em corte: enche conforme a montagem e, depois, o tanque. */

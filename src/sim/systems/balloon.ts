@@ -1,3 +1,4 @@
+import { enterEye } from './eye';
 import { angle, clamp, dot, frame, moveAlong, offsetBearing, tangentTo, type V3 } from '../../core/math';
 import { BALLOON, BALLOON_NAMES } from '../../data/balloon';
 import { RESOURCES, type ResId } from '../../data/resources';
@@ -41,7 +42,7 @@ export function whyNoLanding(sim: Sim, d: V3): string | null {
 }
 /** Dá uma ordem de voo. No chão, chama a tripulação; no ar, só muda o rumo. Devolve o motivo se não puder. */
 export function flight(sim: Sim, b: Balloon, goal: Balloon['goal'], to: V3 | null, who: string[] = []): string | null {
-  const hub = sim.b(b.hub); if (!hub) return 'Sem campo de pouso'; const w = whyNoFlight(sim, b); if (w) return w;
+  const hub = sim.b(b.hub); if (!hub) return 'Sem campo de pouso'; const w = goal === 'eye' ? null : whyNoFlight(sim, b); if (w) return w; if (goal === 'eye' && !free(sim).length) return 'Ninguém livre para pilotar';
   if (goal === 'home') to = hub.dir; if (goal === 'tour' && !to) { to = darkSpot(sim, b); if (!to) return 'Nada de novo ao alcance: o mapa em volta já está claro'; }
   if (!to) return 'Escolha um destino'; if (goal !== 'home' && !inRange(sim, b, to)) return 'A lenha não dá para ir tão longe e voltar';
   if (goal === 'land') { const l = whyNoLanding(sim, to); if (l) return l; }
@@ -94,7 +95,7 @@ function work(sim: Sim, b: Balloon, hub: Building, dt: number) {
   }
 }
 function arrive(sim: Sim, b: Balloon) {
-  if (b.goal === 'home') { b.phase = 'down'; return; } if (b.goal === 'look') { b.phase = 'hover'; b.t = 0; return; }
+  if (b.goal === 'eye') { enterEye(sim, b); return; } if (b.goal === 'home') { b.phase = 'down'; return; } if (b.goal === 'look') { b.phase = 'hover'; b.t = 0; return; }
   if (b.goal === 'land') { const w = whyNoLanding(sim, b.pos); if (w) { sim.toast('warn', `${b.name}: ${w.toLowerCase()}`, b.pos, 'balloon'); b.phase = 'hover'; } else b.phase = 'land'; return; }
   const next = darkSpot(sim, b); if (next) b.to = next; else { b.goal = 'home'; b.to = { ...sim.b(b.hub)!.dir }; }
 }
@@ -116,7 +117,7 @@ export function updateBalloons(sim: Sim, dt: number) {
     }
     const storm = rough(sim); if (b.phase !== 'work') { b.fuel = Math.max(0, b.fuel - (100 / BALLOON.air) * dt * (storm ? 1.3 : 1) * (b.phase === 'hover' ? 0.7 : 1)); }
     // A lenha manda: guarda sempre o bastante para voltar.
-    if (b.goal !== 'home' && (b.phase === 'fly' || b.phase === 'hover' || b.phase === 'rise') && (airLeft(b) < back(sim, b, b.pos) + 4 || (storm && b.goal === 'tour'))) { b.goal = 'home'; b.to = { ...hub.dir }; if (b.phase === 'hover') b.phase = 'fly'; sim.toast('info', `${b.name} está voltando: ${storm ? 'o tempo fechou' : 'a lenha está acabando'}`, b.pos, 'balloon'); }
+    if (b.goal !== 'home' && b.goal !== 'eye' && (b.phase === 'fly' || b.phase === 'hover' || b.phase === 'rise') && (airLeft(b) < back(sim, b, b.pos) + 4 || (storm && b.goal === 'tour'))) { b.goal = 'home'; b.to = { ...hub.dir }; if (b.phase === 'hover') b.phase = 'fly'; sim.toast('info', `${b.name} está voltando: ${storm ? 'o tempo fechou' : 'a lenha está acabando'}`, b.pos, 'balloon'); }
     if (b.phase === 'rise') { b.alt = Math.min(BALLOON.alt, b.alt + BALLOON.rise * dt); if (b.alt >= BALLOON.alt) { b.phase = 'fly'; b.t = 0; for (const c of crewOf(sim, b)) did(sim, c, 'fly'); } }
     else if (b.phase === 'fly' && b.to) {
       const L = angle(b.pos, b.to) * R, t = L > 0.01 ? tangentTo(b.pos, b.to) : b.fwd, F = frame(b.pos), a = windBearing(sim), tail = dot(t, { x: F.north.x * Math.cos(a) + F.east.x * Math.sin(a), y: F.north.y * Math.cos(a) + F.east.y * Math.sin(a), z: F.north.z * Math.cos(a) + F.east.z * Math.sin(a) });

@@ -29,7 +29,7 @@ export type JobCat = 'build' | 'haul' | 'craft' | 'research' | 'farm' | 'gather'
 export const JOB_NAMES: Record<JobCat, string> = {
   build: 'Construir', haul: 'Transportar', craft: 'Operar oficina', research: 'Pesquisar', farm: 'Cultivar', gather: 'Coletar', repair: 'Reparar', health: 'Cuidar da saúde',
 };
-export type TaskKind = 'move' | 'gather' | 'build' | 'haul' | 'collect' | 'operate' | 'research' | 'repair' | 'explore' | 'plant' | 'care' | 'deposit' | 'study' | 'vaccine' | 'play' | 'pickup' | 'stroll' | 'charge' | 'fly' | 'greet' | 'party' | 'dive' | 'enter' | 'chat' | 'lesson' | 'attend' | 'sew' | 'dress' | 'excavate' | 'fossil' | 'shape' | 'trip' | 'soak' | 'aid' | 'douse' | 'pump' | 'seek' | 'drill' | 'story' | 'listen' | 'meet' | 'follow' | 'copy' | 'decode' | 'unearth' | 'mend' | 'tend' | 'skate' | 'paddle';
+export type TaskKind = 'move' | 'gather' | 'build' | 'haul' | 'collect' | 'operate' | 'research' | 'repair' | 'explore' | 'plant' | 'care' | 'deposit' | 'study' | 'vaccine' | 'play' | 'pickup' | 'stroll' | 'charge' | 'fly' | 'greet' | 'party' | 'dive' | 'enter' | 'chat' | 'lesson' | 'attend' | 'sew' | 'dress' | 'excavate' | 'fossil' | 'shape' | 'trip' | 'soak' | 'aid' | 'douse' | 'pump' | 'seek' | 'drill' | 'story' | 'listen' | 'meet' | 'follow' | 'copy' | 'decode' | 'unearth' | 'mend' | 'tend' | 'skate' | 'paddle' | 'gaze';
 
 export interface Task {
   kind: TaskKind;
@@ -71,7 +71,7 @@ export interface Colonist {
   prio: Record<JobCat, number>;
   xp: Record<SkillKey, number>;
   /** Animação corrente, lida pelo visual. */
-  /** Último dia em que foi patinar. */ skated?: number;
+  /** Último dia em que foi patinar. */ skated?: number; /** Último fenômeno que parou para ver. */ gazed?: number;
   anim: 'idle' | 'walk' | 'chop' | 'mine' | 'dig' | 'build' | 'work' | 'plant' | 'carry' | 'rest' | 'down' | 'inspect' | 'jump' | 'ball' | 'sit' | 'crawl' | 'pick' | 'wave' | 'dance' | 'talk' | 'clap' | 'soak' | 'bear' | 'spray' | 'tell' | 'skate' | 'spin' | 'paddle';
   inside: number;
   down: number;
@@ -128,7 +128,7 @@ export type BalloonPhase = 'dock' | 'board' | 'rise' | 'fly' | 'hover' | 'land' 
 export interface Balloon {
   id: number; hub: number; name: string; pos: V3; fwd: V3; alt: number;
   phase: BalloonPhase; t: number; fuel: number;
-  to: V3 | null; goal: 'look' | 'land' | 'tour' | 'home';
+  to: V3 | null; goal: 'look' | 'land' | 'tour' | 'home' | 'eye'; alt0?: number;
   crew: string[]; hold: Bag; why?: string;
   /** Células reveladas na viagem em curso, para o resumo da volta. */
   seen?: number;
@@ -308,6 +308,12 @@ export interface LogEntry { poi: string; place: string; title: string; author: s
 
 /** Terra de um campo: nutrientes, minhocas e fungos (0 a 1), as últimas culturas, a de agora e a escolhida. */
 export interface Land { n: number; w: number; f: number; past: import('../data/soil').CropId[]; crop: import('../data/soil').CropId; next: import('../data/soil').CropId | null; straw: number; todo: import('../data/soil').CareId | null }
+/** Fenômeno raro acontecendo, próximo horário, quantas vezes cada um veio e o pedido à estrela. */
+export interface WonderS { on: { id: import('../data/wonders').WonderId; t: number; k: number } | null; next: number; n: number; seen: Partial<Record<import('../data/wonders').WonderId, number>>; wish: { id: import('../data/wonders').WishId; until: number } | null; bow: number }
+/** Balão no olho da tempestade: altura no canal (0 a 1), carga, lona e a garrafa que alimenta a rede, em segundos. */
+export interface EyeS { b: number | null; ph: 'off' | 'go' | 'in' | 'back'; at: V3 | null; y: number; vy: number; push: -1 | 0 | 1; own: number; t: number; q: number; cloth: number; storm: EventId | null; n: number; best: number; jar: number; crew?: string[] }
+/** Sonda distante: energia que resta e o sinal a caminho. */
+export interface FarS { to: import('../data/far').FarId; ph: 'cruise' | 'there' | 'end'; t: number; stage: number; e: number; sig: { k: import('../data/far').ToolId; t: number } | null }
 /** A canoa e a balsa de carga: `x` é a distância da nascente, em metros. */
 export interface CanoeS {
   hub: number; name: string; ph: 'dock' | 'board' | 'up' | 'run' | 'rapid' | 'home'; x: number; t: number; hull: number; crew: string[]; rap: number; lanes: import('../data/waters').LaneKind[]; pick: number | null; loot: Bag; hits: number; runs: number; clean: number; best: number | null; took: number; say: string[];
@@ -367,7 +373,7 @@ export interface GameState {
   feast: FeastS; sky: HeavenS; comet: CometS; moon: MoonS; trade: TradeS; sub: SubS | null;
   /** Fundo do mar: salas já vistas e coral crescido (0 a 1) em cada lugar. */
   deep: Record<string, { rooms: number; coral: number; d: V3; rot: number }>;
-  mayor: MayorS; peace: PeaceS; /** Rodízio automático nos campos. */ turns: boolean; frost: { k: number; firm: boolean; n: number; skated: number }; canoe: CanoeS | null;
+  mayor: MayorS; peace: PeaceS; /** Rodízio automático nos campos. */ turns: boolean; frost: { k: number; firm: boolean; n: number; skated: number }; canoe: CanoeS | null; wonder: WonderS; eye: EyeS; far: { list: FarS[]; found: string[]; n: number; last: string | null };
   life: LifeS; rescue: RescueS; lang: LangS; giant: GiantS; asters: AsterS;
   social: SocialS; family: FamilyS; wear: WearS; council: CouncilS;
   fossils: FossilS; springs: SpringS[]; shapes: ShapeOp[]; jeep: JeepS | null;
@@ -428,6 +434,7 @@ export interface SimEvents {
   moon: { what: 'ship' | 'land' | 'home' | 'shot' | 'mod' | 'tale' | 'dig' | 'dome'; id?: string };
   family: { what: 'wed' | 'vows' | 'petals' | 'close' | 'bday' | 'cake'; at: V3; page?: AlbumPage };
   life: { what: 'gone' | 'story' | 'bye'; id: string; why?: Why }; rescue: { what: 'fire' | 'out' | 'lost'; dir: V3 }; pilot: { what: 'fail' }; rock: { what: 'go' | 'grab' | 'miss' | 'push' | 'park' | 'spent' | 'free' | 'threat' | 'impact' | 'broken'; id: number; dir?: V3 }; lang: { what: 'copy' | 'word' | 'read'; id?: string }; giant: { what: 'part' | 'fit' | 'wake' | 'awake' | 'sow' | 'step'; dir: V3 };
+  wonder: { id: import('../data/wonders').WonderId }; eye: { what: 'in' | 'hit' | 'back' }; far: { to: import('../data/far').FarId; what: 'there' | 'move' | 'found' | 'end' };
   soil: { b: Building }; canoe: { what: 'hit' | 'loot' | 'clean' | 'rapid' };
   mayor: { what: 'race' | 'win' | 'decree' | 'fight' | 'peace' };
   wear: { id: string }; council: { what: 'open' | 'done' }; fossil: { what: 'bone' | 'egg' | 'born' | 'fail' | 'free'; sp: SpId };

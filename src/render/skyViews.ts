@@ -120,6 +120,8 @@ interface BV { b: Balloon; o: THREE.Group; env: THREE.Mesh; flame: THREE.Mesh; u
 export class BalloonView {
   readonly group = new THREE.Group(); readonly list = new Map<number, BV>(); private env: THREE.LatheGeometry | null = null; private basket: THREE.BufferGeometry | null = null;
   constructor(private sim: Sim, private mat: ModelMat) {}
+  /** Onde o cesto está desenhado agora. */
+  at(id: number | null) { return id === null ? null : this.list.get(id)?.o.position ?? null; }
   private make(b: Balloon): BV {
     if (!this.env) { const c = new THREE.SplineCurve(ENVELOPE.map((p) => new THREE.Vector2(...p))); this.env = new THREE.LatheGeometry(c.getPoints(40), 64); const p = this.env.attributes.position, uv = this.env.attributes.uv; for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getX(i), p.getZ(i)), r = Math.hypot(p.getX(i), p.getZ(i)), g = 1 + 0.028 * Math.abs(Math.sin(a * 8)) * Math.min(1, r / 2) - 0.014; p.setX(i, p.getX(i) * g); p.setZ(i, p.getZ(i) * g); uv.setY(i, Math.min(1, Math.max(0, (p.getY(i) - 3.1) / 8.5))); } this.env.computeVertexNormals(); this.basket = basketKit().geo(); }
     const u = { uBurn: { value: 0 } }, em = new THREE.MeshStandardMaterial({ map: BALLOON_TEX, roughness: 0.75, metalness: 0, side: THREE.DoubleSide });

@@ -1,3 +1,6 @@
+import type { FarId } from '../data/far';
+import { probeTo } from '../sim/systems/far';
+import { chase } from '../sim/systems/eye';
 import { Sim } from '../sim/sim';
 import { deserialize, type SaveData } from '../sim/save';
 import type { Building, Colonist } from '../sim/state';
@@ -183,7 +186,7 @@ export class Game {
       // Foto do álbum: um instante depois, com pétalas ou velas no ar.
       if (page) setTimeout(() => { if (this.screen === 'play' && this.sim === S) { pagePhoto(S, page, this.world.photo(at, 300, 0.7, { dist: 21, side: openSide(S, at, 19) })); audio.play('photo'); this.ui(); } }, what === 'cake' ? 900 : 1700);
     });
-    bus.on('social', ({ what }) => audio.play(what === 'bond' ? 'select' : what === 'grad' ? 'mission' : 'bless')); bus.on('wear', () => audio.play('good')); bus.on('soil', () => audio.play('good')); bus.on('canoe', ({ what }) => audio.play(what === 'hit' ? 'warn' : what === 'loot' ? 'relic' : what === 'rapid' ? 'bell' : 'dive')); bus.on('mayor', ({ what }) => audio.play(what === 'win' ? 'cheer' : what === 'race' ? 'bell' : what === 'fight' ? 'warn' : what === 'peace' ? 'bless' : 'good')); bus.on('life', ({ what }) => audio.play(what === 'story' ? 'select' : 'farewell')); bus.on('rock', ({ what, dir }) => { if (what === 'impact' || what === 'broken') audio.at('boom', Math.max(0.5, dir ? this.near(dir) : 0.5)); else audio.play(what === 'go' ? 'jet' : what === 'grab' || what === 'park' ? 'clank' : what === 'threat' ? 'siren' : what === 'miss' ? 'warn' : what === 'push' ? 'good' : 'select'); }); bus.on('rescue', ({ what }) => audio.play(what === 'out' ? 'good' : 'siren')); bus.on('lang', ({ what }) => audio.play(what === 'read' ? 'relic' : what === 'copy' ? 'select' : 'good')); bus.on('giant', ({ what }) => audio.play(what === 'awake' ? 'giant' : what === 'wake' ? 'quake' : what === 'sow' ? 'tick' : 'relic')); bus.on('council', ({ what }) => audio.play(what === 'open' ? 'bell' : 'good'));
+    bus.on('social', ({ what }) => audio.play(what === 'bond' ? 'select' : what === 'grad' ? 'mission' : 'bless')); bus.on('wear', () => audio.play('good')); bus.on('soil', () => audio.play('good')); bus.on('wonder', ({ id }) => audio.play(id === 'shower' ? 'comet' : id === 'bow' ? 'bless' : 'select')); bus.on('eye', ({ what }) => { audio.play(what === 'in' ? 'horn' : what === 'hit' ? 'bad' : 'mission'); if (what === 'in') { this.speed = 1; if (!this.busy) { this.tail({ k: 'balloon', id: S.s.eye.b! }); this.world.rig.low = true; this.world.rig.skyward = 0.02; } } else if (what === 'back') this.world.rig.low = false; }); bus.on('far', ({ what }) => audio.play(what === 'there' ? 'signal' : what === 'found' ? 'find' : what === 'move' ? 'dive' : 'bless')); bus.on('canoe', ({ what }) => audio.play(what === 'hit' ? 'warn' : what === 'loot' ? 'relic' : what === 'rapid' ? 'bell' : 'dive')); bus.on('mayor', ({ what }) => audio.play(what === 'win' ? 'cheer' : what === 'race' ? 'bell' : what === 'fight' ? 'warn' : what === 'peace' ? 'bless' : 'good')); bus.on('life', ({ what }) => audio.play(what === 'story' ? 'select' : 'farewell')); bus.on('rock', ({ what, dir }) => { if (what === 'impact' || what === 'broken') audio.at('boom', Math.max(0.5, dir ? this.near(dir) : 0.5)); else audio.play(what === 'go' ? 'jet' : what === 'grab' || what === 'park' ? 'clank' : what === 'threat' ? 'siren' : what === 'miss' ? 'warn' : what === 'push' ? 'good' : 'select'); }); bus.on('rescue', ({ what }) => audio.play(what === 'out' ? 'good' : 'siren')); bus.on('lang', ({ what }) => audio.play(what === 'read' ? 'relic' : what === 'copy' ? 'select' : 'good')); bus.on('giant', ({ what }) => audio.play(what === 'awake' ? 'giant' : what === 'wake' ? 'quake' : what === 'sow' ? 'tick' : 'relic')); bus.on('council', ({ what }) => audio.play(what === 'open' ? 'bell' : 'good'));
     bus.on('fossil', ({ what }) => audio.play(what === 'bone' ? 'relic' : what === 'born' ? 'birth' : what === 'fail' ? 'bad' : what === 'free' ? 'species' : 'good'));
     bus.on('jeep', ({ what }) => { if (what === 'home') this.jeepNews = true; audio.play(what === 'ask' ? 'signal' : what === 'out' ? 'horn' : what === 'home' ? 'horn' : what === 'built' ? 'built' : 'tick'); });
     bus.on('pole', () => audio.play('scene')); bus.on('guide', () => audio.play('good'));
@@ -442,6 +445,15 @@ export class Game {
     const b = this.sim.s.balloons.find((x) => x.id === m.b), w = b ? flight(this.sim, b, m.goal, m.dir, this.flyers(b.pos)) : 'O balão não está mais aqui'; if (w) return this.note(w);
     this.ping(m.dir, '#ffb648'); audio.play('order'); this.cancelMode(); this.selectThing({ k: 'balloon', id: m.b });
   }
+  /** Vira a câmera para o fenômeno: baixa, com o céu na imagem. */
+  watchWonder() { const o = this.sim.s.wonder.on, r = this.world.rig; if (!o) return; const tall = r.cam.aspect < 1, b = this.sim.planet.base; if (r.ride) r.release(); this.panel = null; this.clearSel(); this.focus(b, o.id === 'bow' ? (tall ? 140 : 108) : o.id === 'mist' ? 40 : 52); r.low = true; r.skyward = o.id === 'shower' ? 0.24 : o.id === 'bow' ? 0.11 : 0.05; if (o.id === 'bow') { const h = this.world.sunDir.clone().negate(), a = r.target.clone(); h.addScaledVector(a, -h.dot(a)).normalize(); r.rotate(Math.atan2(a.clone().cross(r.heading).dot(h), r.heading.dot(h))); } audio.play('select'); this.ui(); }
+  /** Balão rumo à tempestade. */
+  goStorm(id: number) { const q = this.sim.s.balloons.find((x) => x.id === id), w = q ? chase(this.sim, q) : 'O balão não está mais aqui'; if (w) this.note(w); else { audio.play('order'); this.panel = null; this.tail({ k: 'balloon', id }); } this.ui(); }
+  /** A bordo de uma sonda distante. */ farTo: FarId | null = null;
+  visitFar(to: FarId) { const p = probeTo(this.sim, to); if (!p || p.ph !== 'there') return; this.stopWalk(); this.farTo = to; this.panel = null; this.mode = null; this.world.enterFar(to, p.stage); audio.play('signal'); this.ui(); }
+  farStage() { const p = this.farTo && probeTo(this.sim, this.farTo); if (p && p.ph === 'there') this.world.enterFar(p.to, p.stage); }
+  leaveFar() { this.farTo = null; this.world.leaveFar(); this.ui(); }
+  farShot(label: string) { addPhoto(this.sim, { t: Math.round(this.sim.s.time), label, img: this.world.farPhoto(400) }); audio.play('photo'); this.sim.toast('good', 'Foto guardada no álbum', undefined, 'camera'); this.ui(); }
   sail(b: number, goal: 'tour' | 'home') { const q = this.sim.s.balloons.find((x) => x.id === b); if (!q) return; const w = flight(this.sim, q, goal, null, this.flyers(q.pos)); if (w) this.note(w); else audio.play('order'); this.ui(); }
   /** Câmera que acompanha um animal lendário, o balão ou uma cabine do teleférico. */
   tail(t: Thing, cab: 0 | 1 = 0) {
@@ -500,13 +512,13 @@ export class Game {
   }
 
   // ------------------------------------------------------------ câmera e painéis
-  focus(d: V3, dist?: number) { this.stopWalk(); this.follow = null; this.world.rig.leaveBody(); this.world.rig.flyTo(d, dist); }
+  focus(d: V3, dist?: number) { this.stopWalk(); this.world.rig.low = false; this.follow = null; this.world.rig.leaveBody(); this.world.rig.flyTo(d, dist); }
   unfollow() { this.follow = null; }
   home() { this.focus(this.sim.planet.base, 44); }
   toggle(p: Panel) { this.drawer = null; if (p === 'jeep') this.jeepNews = false; this.panel = this.panel === p ? null : p; if (this.panel && this.mode) this.cancelMode(); audio.play('tick'); this.ui(); }
   setSpeed(s: 1 | 2 | 3) { this.speed = s; this.paused = false; this.ui(); }
   togglePause() { this.paused = !this.paused; audio.play('tick'); this.ui(); }
-  escape() { if (this.confirm) this.confirm = null; else if (this.walk && !this.panel && !this.sim.s.vaultAt && !this.side) return this.walk.back(); else if (this.drawer) this.drawer = null; else if (this.sim.s.vaultAt) return this.leaveVault(); else if (this.onMoon && !this.panel && !this.mode) return this.gazing ? this.visitMoon(siteDir(MOON_SITE.view), 26) : this.side ? (this.clearSel(), this.ui()) : this.land(); else if (this.riding && !this.panel && !this.mode && !this.intro) return this.land(); else if (this.intro) return this.finishIntro(); else if (this.mode) return this.cancelMode(); else if (this.panel) this.panel = null; else if (this.side) { this.clearSel(); this.colonists.clear(); } else this.panel = 'menu'; this.ui(); }
+  escape() { if (this.confirm) this.confirm = null; else if (this.farTo) return this.leaveFar(); else if (this.walk && !this.panel && !this.sim.s.vaultAt && !this.side) return this.walk.back(); else if (this.drawer) this.drawer = null; else if (this.sim.s.vaultAt) return this.leaveVault(); else if (this.onMoon && !this.panel && !this.mode) return this.gazing ? this.visitMoon(siteDir(MOON_SITE.view), 26) : this.side ? (this.clearSel(), this.ui()) : this.land(); else if (this.riding && !this.panel && !this.mode && !this.intro) return this.land(); else if (this.intro) return this.finishIntro(); else if (this.mode) return this.cancelMode(); else if (this.panel) this.panel = null; else if (this.side) { this.clearSel(); this.colonists.clear(); } else this.panel = 'menu'; this.ui(); }
   /** Há algo selecionado, e o painel lateral está aberto. */
   get side() { return this.building !== null || this.multi.length > 0 || this.nodes.length > 0 || !!this.poi || !!this.thing || this.colonists.size > 0; }
   /** Botão voltar do celular: fecha o que estiver aberto. Devolve false na tela inicial, quando o aplicativo pode sair. */

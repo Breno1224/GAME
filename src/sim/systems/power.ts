@@ -1,3 +1,5 @@
+import { bottleKw } from './eye';
+import { mistSun } from './wonders';
 import { angle, type V3 } from '../../core/math';
 import { BUILDINGS, levelSpeed, linkRange, type BId } from '../../data/buildings';
 import { R } from '../planet/planet';
@@ -47,7 +49,7 @@ export function genOf(sim: Sim, b: Building): number {
   const d = BUILDINGS[b.type]; if (!d.gen || b.state !== 'active' || b.hp <= 0 || b.paused || stopped(b)) return 0;
   const k = d.gen * levelSpeed(b.level) * (sim.eventPower('blackout') > 0.1 && d.genKind !== 'steady' ? 0.35 : 1);
   switch (d.genKind) {
-    case 'sun': return k * (sim.tech('selenite') ? 1.25 : 1) * (sim.s.orbit.junk.length ? 1 : 1.1) * sfx(sim, 'sun') * (1 - 0.72 * ash(sim)) * (1 - 0.7 * Math.min(1, sim.eventPower('blizzard'))) * sim.daylight * (0.72 + 0.28 * Math.min(1, sim.s.env.air / 70)) * (1 - 0.8 * Math.min(1, sim.eventPower('sandstorm'))) * (1 + 0.4 * sim.eventPower('flare'));
+    case 'sun': return k * (sim.tech('selenite') ? 1.25 : 1) * (sim.s.orbit.junk.length ? 1 : 1.1) * sfx(sim, 'sun') * (1 - 0.72 * ash(sim)) * (1 - 0.7 * Math.min(1, sim.eventPower('blizzard'))) * sim.daylight * mistSun(sim) * (0.72 + 0.28 * Math.min(1, sim.s.env.air / 70)) * (1 - 0.8 * Math.min(1, sim.eventPower('sandstorm'))) * (1 + 0.4 * sim.eventPower('flare'));
     case 'wind': return k * windPower(sim, b);
     case 'water': return k * waterPower(sim, b);
     case 'fuel': case 'fusion': { const has = d.fuel!.some((f) => (b.in[f.res] ?? 0) > 0) || (b.cycle ?? 0) > 0; return has ? k : 0; }
@@ -70,7 +72,7 @@ export function updatePower(sim: Sim, dt: number) {
         if (d.fuel) { if (g > 0) burners.push({ b, kw: g }); else { b.pw = 0; b.status = b.paused ? 'paused' : 'noInput'; } }
         else { net.supply += g; b.pw = Math.min(1, g / d.gen); b.status = b.paused ? 'paused' : 'ok'; }
       }
-      net.supply += beamKw(sim, b);
+      net.supply += beamKw(sim, b) + bottleKw(sim, b);
       const kw = demandOf(sim, b); if (kw > 0) loads.push({ b, kw });
       net.demand += kw;
     }

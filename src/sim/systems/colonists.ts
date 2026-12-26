@@ -1,3 +1,4 @@
+import { gazeStep, gazeTask } from './wonders';
 import { FROST } from '../../data/waters';
 import { iced, skateNow, skateStep } from './frost';
 import { sowCrop, tendStep } from './soil';
@@ -93,7 +94,7 @@ function next(sim: Sim, c: Colonist, dt: number) {
   if (c.idle > 0 && Math.floor(c.idle / 0.5) === Math.floor((c.idle - dt) / 0.5)) return;
   if (needsCare(sim, c, true)) { startCare(sim, c); return; }
   if (sim.s.health.auto) { const v = vaccineFor(sim, c), lab = v ? sim.active('medlab')[0] : undefined; if (v && lab) { c.task = { kind: 'vaccine', b: lab.id, poi: v, phase: 0, t: 0 }; return; } }
-  if ((c.task = dressTask(sim, c) ?? lessonTask(sim, c) ?? skateNow(sim, c) ?? soakTask(sim, c))) return;
+  if ((c.task = dressTask(sim, c) ?? lessonTask(sim, c) ?? gazeTask(sim, c) ?? skateNow(sim, c) ?? soakTask(sim, c))) return;
   // No fim do dia a conversa vem antes do trabalho; no resto, só quando não há o que fazer.
   if (sim.dayPhase > 0.56 && sim.dayPhase < 0.8 && (c.task = storyTask(sim, c) ?? (sim.dayPhase > 0.6 ? chatTask(sim, c) : null))) return;
   c.task = isKid(c) ? kidNext(sim, c) : pickJob(sim, c) ?? chatTask(sim, c);
@@ -215,7 +216,7 @@ export function run(sim: Sim, c: Colonist, t: Task, dt: number): Res {
     case 'excavate': return digStep(sim, c, t, dt, eff);
     case 'fossil': return fossilStep(sim, c, t, dt, eff);
     case 'shape': return shapeStep(sim, c, t, dt, eff);
-    case 'soak': return soakStep(sim, c, t, dt); case 'skate': return skateStep(sim, c, t, dt); case 'tend': return tendStep(sim, c, t, dt); case 'paddle': return paddleTask(sim, c, t, dt);
+    case 'soak': return soakStep(sim, c, t, dt); case 'skate': return skateStep(sim, c, t, dt); case 'tend': return tendStep(sim, c, t, dt); case 'paddle': return paddleTask(sim, c, t, dt); case 'gaze': return gazeStep(sim, c, t, dt);
     case 'trip': return tripTask(sim, c, dt);
     case 'aid': return aidStep(sim, c, t, dt); case 'douse': return douseStep(sim, c, t, dt); case 'pump': return pumpStep(sim, c, t, dt); case 'seek': return seekStep(sim, c, t, dt); case 'drill': return drillStep(sim, c, t, dt);
     case 'meet': return meetStep(sim, c, t); case 'follow': return followStep(sim, c, t, dt);

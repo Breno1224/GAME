@@ -18,6 +18,8 @@ export class CameraRig {
   /** Direção do alvo (unitária) e rumo tangente. */
   readonly target = new THREE.Vector3(0, 1, 0);
   readonly heading = new THREE.Vector3(1, 0, 0);
+  /** Câmera baixa, rente ao chão, para o céu aparecer na imagem. `floor` diz a altura do terreno embaixo dela. */
+  low = false; /** Quanto o olhar sobe com a câmera baixa. */ skyward = 0.12; private lowK = 0; floor: ((p: THREE.Vector3) => number) | null = null; get lowered() { return this.lowK; }
   /** `whole` é a distância em que o planeta inteiro cabe na tela; `max` vai além, até a lua aparecer junto. */
   dist = 46; want = 46; whole = DIST_ORBIT; max = DIST_ORBIT; ground = 2;
   /** Acompanha algo que voa: direção e altitude a cada quadro. `lift` é a altitude atual da câmera acima do chão. */
@@ -120,12 +122,13 @@ export class CameraRig {
     if (this.vel.lengthSq() > 1e-4) { this.side.crossVectors(this.heading, this.target); this.move(this.side, (this.vel.x * dt) / R); this.move(this.heading, (this.vel.y * dt) / R); this.vel.multiplyScalar(Math.exp(-dt * 6)); }
     if (Math.abs(this.yaw) > 1e-5) { const y = this.yaw * k; this.heading.applyAxisAngle(this.target, y); this.yaw -= y; }
     // Inclinação: isométrica de perto, vertical na órbita.
-    const o = this.far, pitch = lerp(lerp(0.74, 0.98, smoothstep(20, 150, this.dist)), Math.PI / 2 - 0.02, o);
+    this.lowK = clamp(this.lowK + (this.low && this.dist < 170 ? dt : -dt) / 1.1); const o = this.far, pitch = lerp(lerp(lerp(0.74, 0.98, smoothstep(20, 150, this.dist)), 0.15, smoothstep(0, 1, this.lowK)), Math.PI / 2 - 0.02, o);
     const base = R + (this.ground * (1 - this.space) + this.lift) * (1 - o);
     const pos = this.cam.position.copy(this.target).multiplyScalar(base + this.dist * Math.sin(pitch)).addScaledVector(this.heading, -this.dist * Math.cos(pitch));
+    if (this.lowK > 0 && this.floor) { const f = this.floor(pos) + 2.2, l = pos.length() - R; if (l < f) pos.setLength(R + lerp(l, f, Math.min(1, this.lowK * 3))); }
     if (this.shakeT > 0.001) { this.shakeT *= Math.exp(-dt * 3.4); const s = this.shakeT * this.dist * 0.012, t = performance.now() * 0.03; pos.x += Math.sin(t * 1.3) * s; pos.y += Math.sin(t * 1.7 + 1) * s; pos.z += Math.cos(t * 1.1) * s; }
     this.cam.up.copy(this.heading).addScaledVector(this.target, 0.3).normalize();
-    this.v.copy(this.target).multiplyScalar(base * (1 - o));
+    this.v.copy(this.target).multiplyScalar(base * (1 - o) + this.dist * this.skyward * smoothstep(0, 1, this.lowK) * (1 - o));
     this.cam.lookAt(this.v);
     this.focus.copy(this.target).multiplyScalar(R + this.ground); this.up.copy(this.target); this.glide(dt);
     // De longe, o alcance chega até a lua e o cometa do outro lado do planeta.

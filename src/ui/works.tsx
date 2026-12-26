@@ -1,3 +1,4 @@
+import { EyeRow } from './skywatch';
 import { shieldHint } from './guard';
 import { game, type Thing } from '../game/game';
 import { BUILDINGS, type BId } from '../data/buildings';
@@ -64,7 +65,7 @@ export function BeeLine({ b }: { b: Building }) { const k = pollination(game.sim
 export function balloonText(b: Balloon): string {
   switch (b.phase) {
     case 'dock': return whyNoFlight(game.sim, b) ?? (b.fuel < 99 ? 'Pronto, completando o tanque' : 'Pronto para voar'); case 'board': return 'Esperando a tripulação embarcar'; case 'rise': return 'Subindo'; case 'hover': return 'Parado no ar, olhando em volta'; case 'land': return 'Descendo para pousar'; case 'work': return b.why ?? 'Em terra, coletando'; case 'down': return 'Descendo no campo';
-    default: return { look: 'A caminho do ponto escolhido', land: 'A caminho do pouso', tour: 'Passeando e revelando o mapa', home: 'Voltando para casa' }[b.goal];
+    default: return { look: 'A caminho do ponto escolhido', land: 'A caminho do pouso', tour: 'Passeando e revelando o mapa', eye: 'A caminho do olho da tempestade', home: 'Voltando para casa' }[b.goal];
   }
 }
 function BalloonCtl({ b }: { b: Balloon }) {
@@ -73,7 +74,7 @@ function BalloonCtl({ b }: { b: Balloon }) {
   return <><div class="kv"><span>Lenha no tanque</span><Bar v={b.fuel / 100} c={hue(b.fuel / 80)} label="Lenha" /><em>{span(airLeft(b))}</em></div>
     <h4>Ordem de voo</h4><div class="roles four"><O on={up && b.goal === 'tour'} icon="eye" t="Passear" off={!!no} act={() => game.sail(b.id, 'tour')} /><O on={up && b.goal === 'look'} icon="target" t="Olhar um lugar" off={!!no} act={() => game.startFlight(b.id, 'look')} /><O on={up && b.goal === 'land'} icon="down" t="Pousar e coletar" off={!!no} act={() => game.startFlight(b.id, 'land')} /><O on={up && b.goal === 'home'} icon="home" t={b.phase === 'board' ? 'Cancelar' : 'Voltar'} off={b.phase === 'dock'} act={() => game.sail(b.id, 'home')} /></div>
     {no && b.phase === 'dock' && <p class="why warn">{no}</p>}{!up && b.phase === 'dock' && seats > 1 && <div class="line"><span>Pessoas por voo</span><Stepper v={game.crewN} max={seats} set={(n) => { game.crewN = Math.max(1, n); }} /></div>}
-    <p class="hints">Passear revela o mapa sozinho. No pouso, a equipe explora ruínas e ilhas ou enche o cesto com o que houver em volta. O balão sempre guarda lenha para voltar.</p>
+    <EyeRow id={b.id} /><p class="hints">Passear revela o mapa sozinho. No pouso, a equipe explora ruínas e ilhas ou enche o cesto com o que houver em volta. O balão sempre guarda lenha para voltar.</p>
     <h4>Cesto <em>{num(kg)} / {num(kgOf(hub))} kg</em></h4>{crew.length > 0 && <div class="kinrow">{crew.map((c) => <button type="button" class="kin" key={c.id} onClick={() => game.selectColonist(c.id)}><Portrait c={c} s={32} /><small>{c.aboard === b.id ? c.name : 'A caminho'}</small></button>)}</div>}{bagN(b.hold) ? <IO bag={b.hold} /> : !crew.length ? <Empty>Vazio</Empty> : null}</>;
 }
 export function BalloonP({ b }: { b: Balloon }) {
