@@ -29,7 +29,7 @@ export type JobCat = 'build' | 'haul' | 'craft' | 'research' | 'farm' | 'gather'
 export const JOB_NAMES: Record<JobCat, string> = {
   build: 'Construir', haul: 'Transportar', craft: 'Operar oficina', research: 'Pesquisar', farm: 'Cultivar', gather: 'Coletar', repair: 'Reparar', health: 'Cuidar da saúde',
 };
-export type TaskKind = 'move' | 'gather' | 'build' | 'haul' | 'collect' | 'operate' | 'research' | 'repair' | 'explore' | 'plant' | 'care' | 'deposit' | 'study' | 'vaccine' | 'play' | 'pickup' | 'stroll' | 'charge' | 'fly' | 'greet' | 'party' | 'dive' | 'enter' | 'chat' | 'lesson' | 'attend' | 'sew' | 'dress' | 'excavate' | 'fossil' | 'shape' | 'trip' | 'soak' | 'aid' | 'douse' | 'pump' | 'seek' | 'drill' | 'story' | 'listen' | 'meet' | 'follow' | 'copy' | 'decode' | 'unearth' | 'mend' | 'tend' | 'skate' | 'paddle' | 'gaze';
+export type TaskKind = 'move' | 'gather' | 'build' | 'haul' | 'collect' | 'operate' | 'research' | 'repair' | 'explore' | 'plant' | 'care' | 'deposit' | 'study' | 'vaccine' | 'play' | 'pickup' | 'stroll' | 'charge' | 'fly' | 'greet' | 'party' | 'dive' | 'enter' | 'chat' | 'lesson' | 'attend' | 'sew' | 'dress' | 'excavate' | 'fossil' | 'shape' | 'trip' | 'soak' | 'aid' | 'douse' | 'pump' | 'seek' | 'drill' | 'story' | 'listen' | 'meet' | 'follow' | 'copy' | 'decode' | 'unearth' | 'mend' | 'tend' | 'skate' | 'paddle' | 'gaze' | 'lens' | 'raise' | 'chest' | 'book' | 'read' | 'dial';
 
 export interface Task {
   kind: TaskKind;
@@ -71,7 +71,7 @@ export interface Colonist {
   prio: Record<JobCat, number>;
   xp: Record<SkillKey, number>;
   /** Animação corrente, lida pelo visual. */
-  /** Último dia em que foi patinar. */ skated?: number; /** Último fenômeno que parou para ver. */ gazed?: number; /** Casa onde mora. */ home?: number;
+  /** Último dia em que foi patinar. */ skated?: number; /** Último fenômeno que parou para ver. */ gazed?: number; /** Quando volta a querer ler. */ readAt?: number; /** Casa onde mora. */ home?: number;
   anim: 'idle' | 'walk' | 'chop' | 'mine' | 'dig' | 'build' | 'work' | 'plant' | 'carry' | 'rest' | 'down' | 'inspect' | 'jump' | 'ball' | 'sit' | 'crawl' | 'pick' | 'wave' | 'dance' | 'talk' | 'clap' | 'soak' | 'bear' | 'spray' | 'tell' | 'skate' | 'spin' | 'paddle';
   inside: number;
   down: number;
@@ -302,6 +302,14 @@ export interface LifeS { mode: 0 | 1 | 2; gone: Gone[]; wood: V3 | null; wake: s
 export interface CallS { id: number; k: CallKind; who?: string; b?: number; dir: V3; lv: number; t: number }
 export interface RescueS { team: string[]; calls: CallS[]; drill: { t: number; b: number } | null; last: number; auto: boolean; saved: number; fires: number; pumped: number; found: number }
 /** `key` liga cada sinal à sua letra; `sure` são os sinais já confirmados. */
+/** Óculos do passado: lembranças guardadas por ruína, lugares reerguidos e obras em andamento (0 a 1). */
+/** Nave-mãe abandonada: viagem, tripulação a bordo, salas vistas e ligadas, células de energia, anotações e a escolha final. */
+export interface ArkS { known: boolean; ph: 'none' | 'go' | 'in' | 'back'; t: number; crew: Colonist[]; trips: number; at: string; seen: string[]; lit: string[]; took: string[]; cells: number; puz: PuzzleS | null; main: boolean; end: string | null; told: number }
+export interface LensS { found: Record<string, number[]>; up: string[]; work: Record<string, number> }
+/** Biblioteca perdida: baús (o `id` é o do livro), livros rasgados, prateleira e restauros em andamento. */
+export interface LibraryS { chests: { id: string; d: V3; known: boolean; open: boolean }[]; torn: string[]; read: string[]; work: Record<string, number> }
+/** Relógio de sol: desenhos em volta (índices de `SIGNS`), travas abertas e até quando a coroa fica emperrada. `want` são as posições certas da manhã e da tarde. */
+export interface SundialS { d: V3 | null; known: boolean; signs: number[]; want?: [number, number]; locks: number; jam: number; tries: number }
 export interface LangS { key: string; guess: Record<number, string>; sure: number[]; stones: { id: string; d: V3; known: boolean }[]; copied: string[]; read: string[]; study: number }
 /** Parte do gigante: 0 escondida, 1 localizada, 2 desenterrada, 3 junto do corpo, 4 instalada. */
 export interface GiantPart { d: V3; st: 0 | 1 | 2 | 3 | 4; w: number; go?: boolean; paid?: boolean; by?: string }
@@ -380,7 +388,7 @@ export interface GameState {
   feast: FeastS; sky: HeavenS; comet: CometS; moon: MoonS; trade: TradeS; sub: SubS | null;
   /** Fundo do mar: salas já vistas e coral crescido (0 a 1) em cada lugar. */
   deep: Record<string, { rooms: number; coral: number; d: V3; rot: number }>;
-  mayor: MayorS; peace: PeaceS; homes: HomesS; central: { cams: string[]; /** Pessoas mandadas pela Central. */ helped: number }; /** Rodízio automático nos campos. */ turns: boolean; frost: { k: number; firm: boolean; n: number; skated: number }; canoe: CanoeS | null; wonder: WonderS; eye: EyeS; far: { list: FarS[]; found: string[]; n: number; last: string | null };
+  mayor: MayorS; peace: PeaceS; homes: HomesS; lens: LensS; library: LibraryS; sundial: SundialS; ark: ArkS; central: { cams: string[]; /** Pessoas mandadas pela Central. */ helped: number }; /** Rodízio automático nos campos. */ turns: boolean; frost: { k: number; firm: boolean; n: number; skated: number }; canoe: CanoeS | null; wonder: WonderS; eye: EyeS; far: { list: FarS[]; found: string[]; n: number; last: string | null };
   life: LifeS; rescue: RescueS; lang: LangS; giant: GiantS; asters: AsterS;
   social: SocialS; family: FamilyS; wear: WearS; council: CouncilS;
   fossils: FossilS; springs: SpringS[]; shapes: ShapeOp[]; jeep: JeepS | null;
@@ -440,7 +448,7 @@ export interface SimEvents {
   sky: { what: 'comet' | 'name' | 'figure' };
   moon: { what: 'ship' | 'land' | 'home' | 'shot' | 'mod' | 'tale' | 'dig' | 'dome'; id?: string };
   family: { what: 'wed' | 'vows' | 'petals' | 'close' | 'bday' | 'cake'; at: V3; page?: AlbumPage };
-  life: { what: 'gone' | 'story' | 'bye'; id: string; why?: Why }; rescue: { what: 'fire' | 'out' | 'lost'; dir: V3 }; pilot: { what: 'fail' }; rock: { what: 'go' | 'grab' | 'miss' | 'push' | 'park' | 'spent' | 'free' | 'threat' | 'impact' | 'broken'; id: number; dir?: V3 }; lang: { what: 'copy' | 'word' | 'read'; id?: string }; giant: { what: 'part' | 'fit' | 'wake' | 'awake' | 'sow' | 'step'; dir: V3 };
+  life: { what: 'gone' | 'story' | 'bye'; id: string; why?: Why }; rescue: { what: 'fire' | 'out' | 'lost'; dir: V3 }; lens: { what: 'there' | 'keep' | 'up'; id: string }; book: { id: string; what: 'find' | 'read' }; dial: { ok: boolean }; ark: { what: 'go' | 'in' | 'back' | 'lit' | 'end' }; pilot: { what: 'fail' }; rock: { what: 'go' | 'grab' | 'miss' | 'push' | 'park' | 'spent' | 'free' | 'threat' | 'impact' | 'broken'; id: number; dir?: V3 }; lang: { what: 'copy' | 'word' | 'read'; id?: string }; giant: { what: 'part' | 'fit' | 'wake' | 'awake' | 'sow' | 'step'; dir: V3 };
   wonder: { id: import('../data/wonders').WonderId }; eye: { what: 'in' | 'hit' | 'back' }; far: { to: import('../data/far').FarId; what: 'there' | 'move' | 'found' | 'end' };
   soil: { b: Building }; canoe: { what: 'hit' | 'loot' | 'clean' | 'rapid' };
   mayor: { what: 'race' | 'win' | 'decree' | 'fight' | 'peace' };

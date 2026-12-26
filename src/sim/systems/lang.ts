@@ -25,6 +25,14 @@ export function placeStones(sim: Sim) {
     }
   }
 }
+/** Um lugar plano, seco e livre entre duas distâncias da base, longe de tudo o que já existe. */
+export function freeSpot(sim: Sim, rng: Rng, [a, b]: [number, number], r: number, others: V3[], ok?: (d: V3) => boolean): V3 | null {
+  const P = sim.planet, s = sim.s; for (let t = 0; t < 1200; t++) {
+    const slack = 1 + t / 600, d = offsetBearing(P.base, rng.range(0, 6.283), rng.range(a / Math.sqrt(slack), b * Math.sqrt(slack)) / R), c = P.grid.cellAt(d); if (!P.reach[c] || P.steep[c] || P.obst[c] || P.finalDepth(c) > -0.4 || P.slopeIn(d, r + 0.6) > 0.9 * slack || (ok && !ok(d))) continue; const far = (q: V3 | undefined | null, m: number) => !q || angle(q, d) * R > m + r;
+    if (P.pois.some((p) => !far(p.dir, (p.def.radius ?? 5) + 3)) || s.vaults.some((v) => !far(v.d, 8)) || s.volcanoes.some((v) => !far(v.d, 16)) || s.lang.stones.some((x) => !far(x.d, 5)) || s.fossils.sites.some((x) => !far(x.d, 5)) || s.springs.some((x) => !far(x.d, 6)) || others.some((x) => !far(x, 14)) || Object.values(s.giant.parts).some((q) => !far(q?.d, 6)) || !far(s.giant.d, 10) || !far(s.sundial.d, 7)) continue;
+    if (s.buildings.some((o) => !far(o.dir, BUILDINGS[o.type].radius + 2)) || s.nodes.some((n) => n.amount > 0 && Math.abs(n.dir.x - d.x) < 0.05 && !far(n.dir, 1.2)) || s.life.gone.some((g) => !far(g.dir, 2)) || s.library.chests.some((q) => !far(q.d, 6))) continue; let wet = false; for (const q of P.grid.within(d, (r + 1.5) / R)) if (P.finalDepth(q) > -0.25) { wet = true; break; } if (!wet) return { x: d.x, y: d.y, z: d.z };
+  } return null;
+}
 export const inscOf = (sim: Sim, id: string): InscDef | undefined => INSCRIPTIONS[sim.def.id].find((x) => x.id === id);
 export const stoneOf = (sim: Sim, id: string) => sim.s.lang.stones.find((x) => x.id === id);
 export const textOf = (sim: Sim, id: string) => (id === TWIN.id ? TWIN.text : inscOf(sim, id)?.text ?? '');

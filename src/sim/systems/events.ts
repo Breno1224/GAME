@@ -1,3 +1,4 @@
+import { bookK } from './library';
 import { centralWarn } from './central';
 import { TALL } from '../../data/floors';
 import { floorSway, tallest } from './floors';
@@ -44,7 +45,7 @@ function draw(sim: Sim): EventId {
   return (pool.find((p) => (r -= p.w) <= 0) ?? spec.pool[0]).id;
 }
 export function trigger(sim: Sim, id: EventId) {
-  const def = EVENTS[id], warn = Math.round(def.warn * (sky(sim) ? SKY_WARN : 1) * centralWarn(sim));
+  const def = EVENTS[id], warn = Math.round(def.warn * (sky(sim) ? SKY_WARN : 1) * centralWarn(sim) * bookK(sim, 'warn'));
   const e = { id, t: 0, dur: def.dur, warn, warn0: warn, dir: id === 'leak' ? offsetBearing(sim.planet.base, sim.rng.range(0, 6.28), sim.rng.range(9, 22) / R) : undefined, hit: 3 };
   sim.s.events.active.push(e);
   sim.bus.emit('event', { e, phase: 'warn' });

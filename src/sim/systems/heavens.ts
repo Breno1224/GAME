@@ -18,6 +18,8 @@ export const blankComet = (): CometS => ({ n: 0, at: 0, got: 0, told: -1, probe:
 /** Ângulo do sol no plano leste–zênite da base: 0 nasce, π/2 a pino, π se põe. */
 export const sunAngle = (p: number) => (p < 0.64 ? (p / 0.64) * Math.PI : Math.PI + ((p - 0.64) / 0.36) * Math.PI);
 const mix = (f: ReturnType<typeof frame>, u: number, e: number, n: number): V3 => norm({ x: f.up.x * u + f.east.x * e + f.north.x * n, y: f.up.y * u + f.east.y * e + f.north.y * n, z: f.up.z * u + f.east.z * e + f.north.z * n });
+/** Direção do sol em uma hora qualquer do dia. */
+export function sunAt(sim: Sim, p: number): V3 { const a = sunAngle(p); return mix(frame(sim.planet.base), Math.sin(a) * 0.95, Math.cos(a), 0.45); }
 export function sunDir(sim: Sim): V3 { const a = sunAngle(sim.dayPhase); return mix(frame(sim.planet.base), Math.sin(a) * 0.95, Math.cos(a), 0.45); }
 
 /** Passagem do cometa: `u` vai de 0 a 1; fora disso ele está longe demais para ser visto. */

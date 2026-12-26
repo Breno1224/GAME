@@ -46,6 +46,20 @@ export function modelMaterial(o: { site?: boolean } = {}): ModelMat {
   if (o.site) m.side = THREE.DoubleSide;
   return m;
 }
+// Óculos do passado: a peça se junta (ou se desfaz) em grãos, de baixo para cima, com a borda acesa em âmbar.
+const LENS = /* glsl */ `
+  { vec4 lg = triA(vL / 1.7 + 0.2, triW(normalize(cross(dFdx(vL), dFdy(vL))))); float grain = lg.r * 0.55 + lg.b * 0.45, cut = uCut * 1.5 - 0.2 - clamp(vL.y / 9.0, 0.0, 0.28); if (grain > cut + 0.02 || uCut < 0.004) discard;
+    float rim = smoothstep(0.09, 0.0, cut + 0.02 - grain) * step(uCut, 0.985); outgoingLight = mix(outgoingLight, vec3(0.95, 0.62, 0.3), rim * 0.55);
+    float l = dot(outgoingLight, vec3(0.3, 0.55, 0.15)); outgoingLight = mix(outgoingLight, mix(vec3(l), outgoingLight, 1.12) * vec3(1.05, 1.0, 0.93), uWarm); }`;
+const GHOST = /* glsl */ `
+  { float l = dot(outgoingLight, vec3(0.3, 0.55, 0.15)), f = pow(max(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0), 2.0), w = 0.9 + 0.1 * sin(vL.y * 34.0 - uT * 3.0);
+    outgoingLight = mix(outgoingLight, vec3(l) * vec3(1.2, 1.02, 0.78) + 0.05, 0.42) + vec3(0.42, 0.3, 0.14) * f * 0.6; diffuseColor.a = clamp(uFade * w * (0.62 + 0.3 * f), 0.0, 0.94); if (diffuseColor.a < 0.01) discard; }`;
+export interface LensMat extends ModelMat { l: { uCut: { value: number }; uT: { value: number }; uWarm: { value: number }; uFade: { value: number } } }
+export function lensMaterial(ghost = false): LensMat {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, side: ghost ? THREE.FrontSide : THREE.DoubleSide, transparent: ghost }) as LensMat; m.l = { uCut: { value: 0 }, uT: { value: 0 }, uWarm: { value: 0 }, uFade: { value: 0 } };
+  m.u = { uGlowK: { value: 1 }, uBuild: { value: 1 }, uH: { value: 4 }, uAge: { value: -1 }, uPaint: { value: new THREE.Color(1, 1, 1) }, uPaintK: { value: 0 } };
+  patch(m, { uniforms: { ...m.u, ...m.l }, vPars: V, vMain: VM, fPars: `uniform float uCut, uT, uWarm, uFade; ${F}`, fColor: COLOR, fRough: ROUGH, fEmissive: EMI, fEnd: ghost ? GHOST : LENS, key: ghost ? 'model-ghost' : 'model-lens' }); return m;
+}
 /** Projeção de posicionamento: verde se pode, vermelha se não pode. */
 export function ghostMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({

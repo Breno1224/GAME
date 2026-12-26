@@ -1,3 +1,4 @@
+import { bookK } from './library';
 import { angle, clamp, offsetBearing, type V3 } from '../../core/math';
 import { Noise3 } from '../../core/rng';
 import { BUILDINGS } from '../../data/buildings';
@@ -38,6 +39,6 @@ export function farmK(sim: Sim, b: Building): number {
   const key = sim.s.buildings.length + ':' + Math.floor(sim.s.time / 4); let f = farms.get(sim); if (!f || f.key !== key) farms.set(sim, (f = { key, m: new Map() }));
   let k = f.m.get(b.id); if (k === undefined) f.m.set(b.id, (k = farmAt(sim, b.dir, b.type as 'wind', b).k)); return k;
 }
-export const windPower = (sim: Sim, b: Building) => sim.wind * windAt(sim, b.dir) * farmK(sim, b);
+export const windPower = (sim: Sim, b: Building) => sim.wind * windAt(sim, b.dir) * farmK(sim, b) * bookK(sim, 'wind');
 /** Produção média esperada de uma turbina neste ponto, em kW, para mostrar antes de construir. */
 export const windGuess = (sim: Sim, d: V3, type: 'wind' | 'windBig') => BUILDINGS[type].gen! * 0.52 * windAt(sim, d) * farmAt(sim, d, type).k;

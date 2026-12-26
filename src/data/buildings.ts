@@ -41,7 +41,7 @@ export type BId =
   | 'windBig' | 'waterWheel' | 'hydro' | 'hive' | 'balloonPad' | 'cableStation' | 'antenna'
   | 'harbor' | 'robotBay' | 'seismo' | 'brazier' | 'heatTower' | 'sunMirror'
   | 'observatory' | 'relay' | 'moonLamp' | 'starGarden' | 'skyStone' | 'pergola' | 'teapot' | 'chime' | 'sauna'
-  | 'atelier' | 'viveiro' | 'garage' | 'hall' | 'geyserPlant' | 'bath' | 'rescuePost' | 'cityhall' | 'command' | 'mangrove' | 'canoeDock'
+  | 'atelier' | 'viveiro' | 'garage' | 'hall' | 'geyserPlant' | 'bath' | 'rescuePost' | 'cityhall' | 'command' | 'mangrove' | 'canoeDock' | 'library'
   | 'path' | 'garden' | 'bench' | 'lamp' | 'banner' | 'statue' | 'fountain' | 'playground';
 
 export interface BDef {
@@ -126,6 +126,8 @@ const list: BDef[] = [
     cost: { planks: 14, bricks: 8, pipes: 4 }, time: 28, radius: 2.3, height: 3, rest: 2.2, decor: 12 },
   { id: 'museum', name: 'Museu', cat: 'basicas', unique: true, maxLevel: 1, desc: 'Expõe o que a equipe acha em ruínas, ilhas, vulcões e na órbita. Cada coleção completa ensina algo à colônia para sempre.',
     cost: { planks: 20, bricks: 18, glass: 10 }, time: 34, radius: 3.4, height: 4.7, decor: 5, hint: 'O que já foi encontrado entra em exposição assim que as portas abrem.' },
+  { id: 'library', name: 'Biblioteca', cat: 'basicas', unique: true, maxLevel: 1, desc: 'Restaura os livros encontrados pelo planeta e além dele. Cada livro inteiro ensina algo à colônia para sempre, e quem está de folga aparece para ler.',
+    cost: { planks: 22, bricks: 14, glass: 6, fiber: 8 }, time: 32, radius: 3.2, height: 5.6, decor: 6, hint: 'Doze livros. Oito estão em baús enterrados; dos outros, só há pistas.' },
   { id: 'antenna', name: 'Antena de rádio', cat: 'basicas', unique: true, maxLevel: 1, desc: 'De dia, só chiado. À noite, vozes de muito longe: uma história em capítulos, recados úteis e música.',
     cost: { planks: 8, parts: 3, electronics: 1 }, time: 14, radius: 1.3, height: 8.4, use: 0.5, hint: 'Sintonize ao anoitecer pelo botão Rádio.' },
   { id: 'depot', name: 'Depósito', cat: 'basicas', desc: 'Amplia o armazenamento e encurta o caminho dos carregamentos.',

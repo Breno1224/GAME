@@ -1,3 +1,6 @@
+import { bookStep, chestStep, readStep, readTask } from './library';
+import { dialStep } from './sundial';
+import { haven, lensStep, raiseStep } from './lens';
 import { homeRest } from './homes';
 import { floorSpeed, floorView } from './floors';
 import { gazeStep, gazeTask } from './wonders';
@@ -96,7 +99,7 @@ function next(sim: Sim, c: Colonist, dt: number) {
   if (c.idle > 0 && Math.floor(c.idle / 0.5) === Math.floor((c.idle - dt) / 0.5)) return;
   if (needsCare(sim, c, true)) { startCare(sim, c); return; }
   if (sim.s.health.auto) { const v = vaccineFor(sim, c), lab = v ? sim.active('medlab')[0] : undefined; if (v && lab) { c.task = { kind: 'vaccine', b: lab.id, poi: v, phase: 0, t: 0 }; return; } }
-  if ((c.task = dressTask(sim, c) ?? lessonTask(sim, c) ?? gazeTask(sim, c) ?? skateNow(sim, c) ?? soakTask(sim, c))) return;
+  if ((c.task = dressTask(sim, c) ?? lessonTask(sim, c) ?? gazeTask(sim, c) ?? skateNow(sim, c) ?? soakTask(sim, c) ?? readTask(sim, c))) return;
   // No fim do dia a conversa vem antes do trabalho; no resto, só quando não há o que fazer.
   if (sim.dayPhase > 0.56 && sim.dayPhase < 0.8 && (c.task = storyTask(sim, c) ?? (sim.dayPhase > 0.6 ? chatTask(sim, c) : null))) return;
   c.task = isKid(c) ? kidNext(sim, c) : pickJob(sim, c) ?? chatTask(sim, c);
@@ -113,7 +116,7 @@ function needs(sim: Sim, c: Colonist, dt: number) {
     dec('food', 17 / cozy); dec('water', (sim.eventPower('heatwave') > 0 ? 7 : 11.5) / sfx(sim, 'thirst') / wearFx(c, 'thirst')); dec('rest', (busy ? 14 : 19) / cozy / traitTire(c));
     if (busy) dec('energy', c.anim === 'walk' ? 17 : 10); else n.energy = Math.min(100, n.energy + dt * 1.6);
   }
-  if (out) {
+  if (out && haven(sim, c.pos)) { n.temp = Math.min(100, n.temp + dt * 1.2); n.energy = Math.min(100, n.energy + dt * 0.4); } else if (out) {
     const T = sim.ambientAt(c.pos), hot = T - 34, cold = 4 - T;
     const stress = Math.max(hot, cold);
     if (stress > 0) n.temp = Math.max(0, n.temp - dt * stress * 0.0135 * k * sim.mult('cold') * wearFx(c, cold > hot ? 'cold' : 'heat')); else n.temp = Math.min(100, n.temp + dt * 1.2);
@@ -218,7 +221,7 @@ export function run(sim: Sim, c: Colonist, t: Task, dt: number): Res {
     case 'excavate': return digStep(sim, c, t, dt, eff);
     case 'fossil': return fossilStep(sim, c, t, dt, eff);
     case 'shape': return shapeStep(sim, c, t, dt, eff);
-    case 'soak': return soakStep(sim, c, t, dt); case 'skate': return skateStep(sim, c, t, dt); case 'tend': return tendStep(sim, c, t, dt); case 'paddle': return paddleTask(sim, c, t, dt); case 'gaze': return gazeStep(sim, c, t, dt);
+    case 'soak': return soakStep(sim, c, t, dt); case 'skate': return skateStep(sim, c, t, dt); case 'tend': return tendStep(sim, c, t, dt); case 'paddle': return paddleTask(sim, c, t, dt); case 'gaze': return gazeStep(sim, c, t, dt); case 'lens': return lensStep(sim, c, t, dt); case 'chest': return chestStep(sim, c, t, dt); case 'book': return bookStep(sim, c, t, dt, eff); case 'read': return readStep(sim, c, t, dt); case 'dial': return dialStep(sim, c, t, dt); case 'raise': return raiseStep(sim, c, t, dt, eff);
     case 'trip': return tripTask(sim, c, dt);
     case 'aid': return aidStep(sim, c, t, dt); case 'douse': return douseStep(sim, c, t, dt); case 'pump': return pumpStep(sim, c, t, dt); case 'seek': return seekStep(sim, c, t, dt); case 'drill': return drillStep(sim, c, t, dt);
     case 'meet': return meetStep(sim, c, t); case 'follow': return followStep(sim, c, t, dt);

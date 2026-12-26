@@ -1,3 +1,7 @@
+import { BOOKS } from '../data/library';
+import { DIAL } from '../data/sundial';
+import { crownAt, whyNoTurn } from '../sim/systems/sundial';
+import { lensTech, whyNoLens } from '../sim/systems/lens';
 import type { RoomCtx } from '../render/models/rooms';
 import { decorOf, decorSolids } from '../sim/systems/homes';
 import * as THREE from 'three';
@@ -34,7 +38,7 @@ export const tall = (c: Colonist) => (c.grow >= GROW ? 1 : 0.42 + 0.58 * (c.grow
 /** O que a sala mostra do estado de agora. */
 export function roomCtx(S: Game['sim'], b: Building): RoomCtx {
   const s = S.s, cap = (r: 'wood' | 'stone' | 'iron' | 'food' | 'water' | 'fiber' | 'glass' | 'copper') => clamp((s.stock[r] ?? 0) / Math.max(1, S.capOf(r)));
-  return { fill: [cap('wood'), cap('stone'), cap('iron'), cap('food'), cap('water'), cap('fiber'), cap('glass'), cap('copper')], relics: s.relics.map((r) => RELIC[r.id]?.set ?? 'ruins'), photos: s.family.album.length, grow: clamp(b.cycle && b.recipe ? 0.35 + b.cycle / 100 : 0.7), busy: b.status === 'ok' || b.busy === true, seed: b.id, ice: !!S.ice, flag: '#3f7d8f', decor: decorOf(b) };
+  return { fill: [cap('wood'), cap('stone'), cap('iron'), cap('food'), cap('water'), cap('fiber'), cap('glass'), cap('copper')], relics: s.relics.map((r) => RELIC[r.id]?.set ?? 'ruins'), photos: s.family.album.length, grow: clamp(b.cycle && b.recipe ? 0.35 + b.cycle / 100 : 0.7), busy: b.status === 'ok' || b.busy === true, seed: b.id, ice: !!S.ice, flag: '#3f7d8f', shelf: b.type === 'library' ? BOOKS.map((q) => (s.library.read.includes(q.id) ? q.c : null)) : undefined, mending: s.library.torn.length > 0, decor: decorOf(b) };
 }
 /** Onde não dá para pisar, contando os móveis escolhidos. */
 const solidsOf = (kind: RoomKind, b?: Building) => (kind === 'casa' && b ? [...ROOMS[kind].solid, ...decorSolids(decorOf(b))] : ROOMS[kind].solid);
@@ -56,7 +60,7 @@ export class Walk {
 
   tick(dt: number, keys: { x: number; y: number; run: boolean; turn: number }) {
     const g = this.g, sim = g.sim, p = sim.pilot; if (!p) return g.stopWalk(); const c = this.who; if (!this.giant) { const y = c ? whyNoPilot(c) : 'O passeio terminou'; if (y) { g.stopWalk(); return g.note(y); } } else if (sim.s.giant.ph !== 'awake') return g.stopWalk();
-    if (g.mode || g.onMoon || g.riding) return g.stopWalk(); this.fade = Math.max(0, this.fade - dt * 2.4); const held = !!(g.centralOpen || g.decorAt !== null || g.panel || g.confirm || sim.s.scene || sim.s.vaultAt || this.talk || g.paused); let x = held ? 0 : this.stick.x + keys.x, y = held ? 0 : this.stick.y + keys.y; const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len; } const go = len > 0.12; if (go) this.hint = false;
+    if (g.mode || g.onMoon || g.riding) return g.stopWalk(); this.fade = Math.max(0, this.fade - dt * 2.4); const held = !!(g.lensAt || g.centralOpen || g.decorAt !== null || g.panel || g.confirm || sim.s.scene || sim.s.vaultAt || this.talk || g.paused); let x = held ? 0 : this.stick.x + keys.x, y = held ? 0 : this.stick.y + keys.y; const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len; } const go = len > 0.12; if (go) this.hint = false;
     if (keys.turn && !held) this.look(keys.turn * dt * 1.9, 0); if (this.room) { if (p.room === undefined) { this.leave(); g.note('Foi preciso sair às pressas'); } else this.inside(dt, x, y, go); }
     else {
       const rig = g.world.rig, h = rig.heading, u = rig.target; if (go) { const sx = h.y * u.z - h.z * u.y, sy = h.z * u.x - h.x * u.z, sz = h.x * u.y - h.y * u.x, v = { x: h.x * y + sx * x, y: h.y * y + sy * x, z: h.z * y + sz * x }, l = Math.hypot(v.x, v.y, v.z); p.v = { x: v.x / l, y: v.y / l, z: v.z / l }; p.run = this.rush || keys.run || len > 0.97; rig.look(x * dt * (y < -0.5 ? 0.35 : 0.95), 0); this.far += dt; if (g.side) { g.clearSel(); g.colonists.clear(); } } else p.v = null;
@@ -84,6 +88,9 @@ export class Walk {
     const full = this.full(c); let ni = -1, dd = 2.7; for (let i = 0; i < s.nodes.length; i++) { const n = s.nodes[i]; if (n.amount <= 0 || Math.abs(n.dir.x - at.x) > 0.03 || Math.abs(n.dir.z - at.z) > 0.03) continue; const d = m(n.dir, at); if (d < dd) { dd = d; ni = i; } }
     if (ni >= 0 && S.canDo(c, 'gather')) { const n = s.nodes[ni], k = ni; add(dd * 0.8 + 0.2, { id: 'gather', label: full ? 'Mãos cheias: leve ao depósito' : `Coletar: ${NODE_NAME[n.type].toLowerCase()}`, icon: full ? 'bag' : 'hand', dir: n.dir, lift: 1.6, run: () => (full ? g.note('Chegue perto de um depósito para guardar') : this.order({ kind: 'gather', node: k })) }); }
     for (const q of S.planet.pois) if (s.pois[q.def.id] !== 'done' && !kid) { const d = m(q.dir, at) - (q.def.radius ?? 5); if (d < 4) add(Math.max(0, d) * 0.6, { id: 'poi', label: `Explorar: ${q.def.name}`, icon: 'eye', dir: q.dir, lift: 3, run: () => this.order({ kind: 'explore', poi: q.def.id }) }); }
+    if (lensTech(S)) for (const q of S.planet.pois) { const d = m(q.dir, at) - (q.def.radius ?? 5); if (d < 5 && !whyNoLens(S, q.def.id)) add(Math.max(0, d) * 0.6 + 0.4, { id: 'lens', label: 'Pôr os óculos do passado', icon: 'glasses', dir: q.dir, lift: 3, run: () => g.openLens(q.def.id) }); }
+    for (const q of s.library.chests) if (!q.open && !kid) { const d = m(q.d, at); if (d < 3.2) add(d * 0.5, { id: 'chest', label: 'Desenterrar o baú', icon: 'book', dir: q.d, lift: 1.6, run: () => this.order({ kind: 'chest', poi: q.id }) }); }
+    { const D = s.sundial; if (D.d && D.locks < 3) { const d = m(crownAt(S), at) - 0.6; if (d < 2.6) add(Math.max(0, d) * 0.5, { id: 'dial', label: 'Girar a coroa agora', icon: 'sundial', dir: D.d, lift: 3, run: () => { D.known = true; const w = whyNoTurn(S); if (w) g.note(w); else this.order({ kind: 'dial' }); } }, ); add(Math.max(0, d) * 0.5 + 0.3, { id: 'dialv', label: 'Ler o mostrador', icon: 'eye', dir: D.d, lift: 3, run: () => { D.known = true; g.selectThing({ k: 'dial', id: 0 }); } }); } }
     for (const q of s.lang.stones) { const d = m(q.d, at); if (d < 4.5) { const done = s.lang.copied.includes(q.id); add(d * 0.5, { id: 'stone', label: done ? 'Ler a inscrição' : 'Copiar a inscrição', icon: 'glyph', dir: q.d, lift: 2.6, run: () => { if (done) { g.insc = q.id; g.panel = 'lang'; g.ui(); } else this.order({ kind: 'copy', poi: q.id }); } }); } }
     for (const q of s.fossils.sites) if (q.known && q.left > 0 && !kid) { const d = m(q.d, at); if (d < 4.5) add(d * 0.6, { id: 'dig', label: 'Escavar fósseis', icon: 'bone', dir: q.d, lift: 1.4, run: () => this.order({ kind: 'excavate', node: q.id }) }); }
     for (const q of s.vaults) if (q.open < 2 && !kid) { const d = m(q.d, at) - VAULT_R; if (d < 3) add(Math.max(0, d) * 0.6, { id: 'vault', label: 'Entrar na sala selada', icon: 'lock', dir: q.d, lift: 3, run: () => this.order({ kind: 'enter', poi: q.id }) }); }
@@ -146,7 +153,7 @@ export class Walk {
   private use(p: RoomSpot, b: Building) {
     const g = this.g, S = g.sim, c = this.who!, q = this.room!; q.x = p.x; q.z = p.z; q.spot = p; q.t = 0;
     if (p.act.startsWith('panel:')) { const k = p.act.slice(6) as Panel; audio.play('tick'); if (k === 'wear') g.focusWho = c.id; if (k === 'work') g.workTab = 'bots'; if (k === 'lang') g.insc = null; g.panel = k; return g.ui(); }
-    switch (p.act) { case 'sleep': return this.order({ kind: 'care', b: b.id }); case 'eat': return this.eat(); case 'stow': stow(S, c); audio.play('place'); return g.ui(); case 'job': { const w = workOf(S, c, b); return w ? this.order(w.t) : undefined; } case 'decor': return g.openDecor(b.id); case 'central': return g.openCentral(); case 'album': g.panel = 'family'; audio.play('tick'); return g.ui(); case 'card': return g.selectBuilding(b.id);
+    switch (p.act) { case 'sleep': return this.order({ kind: 'care', b: b.id }); case 'eat': return this.eat(); case 'read': return S.s.library.read.length ? this.order({ kind: 'read', b: b.id }) : g.note('A prateleira ainda está vazia'); case 'stow': stow(S, c); audio.play('place'); return g.ui(); case 'job': { const w = workOf(S, c, b); return w ? this.order(w.t) : undefined; } case 'decor': return g.openDecor(b.id); case 'central': return g.openCentral(); case 'album': g.panel = 'family'; audio.play('tick'); return g.ui(); case 'card': return g.selectBuilding(b.id);
       case 'drill': { if (!S.s.rescue.team.includes(c.id)) return g.note(`${c.name} não está na equipe: entre pelo quadro`); const w = whyNoDrill(S, true); if (w) return g.note(w); startDrill(S, true); this.exit(); S.order(c, { kind: 'drill', b: b.id }); return; } }
   }
 }

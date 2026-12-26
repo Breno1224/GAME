@@ -1,3 +1,4 @@
+import { ChestP, SundialP } from './library';
 import { GiantP, StoneP } from './ancient';
 import { game, type Thing } from '../game/game';
 import { BUILDINGS } from '../data/buildings';
@@ -49,7 +50,7 @@ export function ThingP({ t }: { t: Thing }) {
   if (t.k === 'vault') return <VaultP id={t.id} />;
   if (t.k === 'spring') return <SpringP id={t.id} />;
   if (t.k === 'dig') return <DigP id={t.id} />;
-  if (t.k === 'jeep') return <JeepP />; if (t.k === 'stone') return <StoneP id={t.id} />; if (t.k === 'giant') return <GiantP id={t.id} />;
+  if (t.k === 'jeep') return <JeepP />; if (t.k === 'stone') return <StoneP id={t.id} />; if (t.k === 'chest') return <ChestP id={t.id} />; if (t.k === 'dial') return <SundialP />; if (t.k === 'giant') return <GiantP id={t.id} />;
   if (t.k === 'comet') return <><Head pic={<Pic n="comet" c="#c9e6ff" />} title={cometName(S)} sub="Gelo e poeira mais velhos que o planeta" /><CometInfo /></>;
   return t.k === 'fall' ? <FallP i={t.id} /> : t.k === 'isle' ? <IsleP i={t.id} /> : <VolcanoP i={t.id} />;
 }

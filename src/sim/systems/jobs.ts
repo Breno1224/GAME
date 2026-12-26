@@ -1,3 +1,4 @@
+import { library } from './library';
 import { angle } from '../../core/math';
 import { RESOURCES, isFluid, type Bag, type ResId } from '../../data/resources';
 import { BUILDINGS, RECIPES } from '../../data/buildings';
@@ -174,6 +175,8 @@ export function pickJob(sim: Sim, c: Colonist): Task | null {
   if (sim.tech('paleo')) for (const q of s.fossils.sites) if (q.known && q.left > 0 && !taken('excavate', q.id) && angle(q.d, sim.planet.base) * R < 95) offer('research', q.d, () => T('excavate', { node: q.id }), 5);
   for (const j of giantJobs(sim)) offer(j.kind === 'mend' ? 'build' : 'gather', j.d, () => T(j.kind, { poi: j.id }), 30);
   for (const q of s.lang.stones) if (q.known && !s.lang.copied.includes(q.id) && !s.colonists.some((o) => o.task?.kind === 'copy' && o.task.poi === q.id) && angle(q.d, sim.planet.base) * R < 70) offer('research', q.d, () => T('copy', { poi: q.id }), 8);
+  for (const id of Object.keys(s.lens.work)) if (s.colonists.filter((o) => o.task?.kind === 'raise' && o.task.poi === id).length < 3) { const p = sim.planet.pois.find((q) => q.def.id === id); if (p) offer('build', p.dir, () => T('raise', { poi: id }), 25); }
+  { const L = s.library, b = L.torn.length ? library(sim) : null; if (b && !b.paused && !taken('book', b.id)) offer('research', b.dir, () => T('book', { b: b.id }), 12); for (const q of L.chests) if (q.known && !q.open && !s.colonists.some((o) => o.task?.kind === 'chest' && o.task.poi === q.id) && angle(q.d, sim.planet.base) * R < 90) offer('research', q.d, () => T('chest', { poi: q.id }), 6); }
   if (!s.research && s.colonists.length > 2 && !s.colonists.some((o) => o.task?.kind === 'decode')) { const b = desk(sim); if (b && pendingInsc(sim).length) offer('research', b.dir, () => T('decode', { b: b.id }), -5); }
   // Coleta marcada e metas de estoque
   if (c.prio.gather) {

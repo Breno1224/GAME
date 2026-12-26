@@ -1,3 +1,4 @@
+import { LensOver } from './lens';
 import { CentralOver } from './central';
 import { DecorOver } from './homes';
 import { FarOver } from './skywatch';
@@ -29,6 +30,7 @@ export function App() {
   if (game.screen === 'title') return <><Title /><Confirm /><Tip /></>;
   const cine = !!game.intro || (!!game.ending && !game.ending.closed), sc = !!game.sim.s.scene, b = game.box;
   if (game.mode?.k === 'photo') return <><div class="labels" ref={lb} /><div class="hud clean"><Toasts /><div class="bottom"><ModeBar /></div></div><ErrorV /><Tip /></>;
+  if (game.lensAt) return <><LensOver /><Toasts /><Confirm /><ErrorV /><Tip /></>;
   if (game.centralOpen) return <><CentralOver /><Toasts /><Confirm /><ErrorV /><Tip /></>;
   if (game.decorAt !== null && game.sim.b(game.decorAt)) return <><DecorOver /><Toasts /><Confirm /><ErrorV /><Tip /></>;
   if (game.farTo) return <><FarOver /><Toasts /><Confirm /><ErrorV /><Tip /></>;

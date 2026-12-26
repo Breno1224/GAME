@@ -1,3 +1,5 @@
+import { bookK } from './library';
+import { lensCharm } from './lens';
 import { CORAL } from '../../data/deep';
 import { coralSum } from './sub';
 import { angle, slerp, type V3 } from '../../core/math';
@@ -25,7 +27,7 @@ export function comfort(sim: Sim): number {
   const s = sim.s, key = `${s.buildings.length}:${s.stats.timeline.length}:${s.paths.length}:${Math.floor(s.time / 5)}`, m = memo.get(sim); if (m?.key === key) return m.v;
   const n: Partial<Record<BId, number>> = {}; let sum = Math.min(12, s.paths.length * BUILDINGS.path.decor!);
   for (const b of s.buildings) { const p = BUILDINGS[b.type].decor; if (!p || b.state !== 'active' || b.hp <= 0 || angle(b.dir, sim.planet.base) * R > DECOR_RANGE) continue; const k = n[b.type] ?? 0; n[b.type] = k + 1; sum += (b.type === 'museum' ? p + museumCharm(sim) : p) / (1 + 0.45 * k); }
-  sum += greenCharm(sim) + springCharm(sim) + fallCharm(sim) + coralSum(sim) * CORAL.charm; if (s.orbit.station?.crew.length && s.orbit.station.mods.includes('dome')) sum += ORBIT.dome;
+  sum += lensCharm(sim) + bookK(sim, 'charm') + greenCharm(sim) + springCharm(sim) + fallCharm(sim) + coralSum(sim) * CORAL.charm; if (s.orbit.station?.crew.length && s.orbit.station.mods.includes('dome')) sum += ORBIT.dome;
   const v = 1 - Math.exp(-sum / 34); memo.set(sim, { key, v }); return v;
 }
 export const comfortName = (v: number) => (v < 0.05 ? 'Acampamento' : v < 0.25 ? 'Simples' : v < 0.5 ? 'Aconchegante' : v < 0.75 ? 'Charmosa' : 'Encantadora');

@@ -14,7 +14,7 @@ export const blankWonder = (): WonderS => ({ on: null, next: RARE.first, n: 0, s
 export const wonderNow = (sim: Sim) => { const o = sim.s.wonder.on; return o && WONDER[o.id]; };
 /** Força do fenômeno agora, de 0 a 1: entra e sai devagar. */
 export const wonderK = (sim: Sim, id?: WonderId) => { const o = sim.s.wonder.on; return !o || (id && o.id !== id) ? 0 : Math.max(0, Math.min(1, o.t / 9, (WONDER[o.id].dur - o.t) / 12)); };
-const stormy = (sim: Sim) => sim.s.events.active.some((e) => ['sandstorm', 'lightning', 'blizzard', 'acid', 'meteors', 'eruption', 'heatwave'].includes(e.id));
+export const stormy = (sim: Sim) => sim.s.events.active.some((e) => ['sandstorm', 'lightning', 'blizzard', 'acid', 'meteors', 'eruption', 'heatwave'].includes(e.id));
 export const fits = (sim: Sim, id: WonderId) => { const w = WONDER[id], p = sim.dayPhase, E = sim.s.env; return p >= w.when[0] && p <= w.when[1] && E.hydro >= w.hydro && E.air >= w.air && !stormy(sim); };
 export function startWonder(sim: Sim, id: WonderId) {
   const W = sim.s.wonder, w = WONDER[id]; W.on = { id, t: 0, k: W.n * 17 + sim.def.gen.seed }; W.n++; W.seen[id] = (W.seen[id] ?? 0) + 1; if (id === 'bow') W.bow = sim.s.time + 480; if (id === 'shower') W.wish = W.wish && W.wish.until > sim.s.time ? W.wish : null;

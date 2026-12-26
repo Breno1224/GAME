@@ -1,3 +1,4 @@
+import { bookK } from './library';
 import { angle, clamp, offsetBearing, type V3 } from '../../core/math';
 import { hash01 } from '../../core/rng';
 import { BOND_TALES, BONDS, DREAM, DREAMS, LESSONS, LIKE, LIKES, MASTER_NAME, MENTOR, SOCIAL, SOULS, TRAIT, TRAITS, type DreamId, type LikeId, type TraitDef, type TraitId } from '../../data/traits';
@@ -104,7 +105,7 @@ function graduate(sim: Sim, p: Colonist) {
 
 // ------------------------------------------------------------ passo de um segundo
 export function updateSocial(sim: Sim, dt: number) {
-  const s = sim.s, L = s.colonists, S = s.social, slow = Math.floor(s.time / 5) !== Math.floor((s.time - dt) / 5); sim.nurse = nursing(sim);
+  const s = sim.s, L = s.colonists, S = s.social, slow = Math.floor(s.time / 5) !== Math.floor((s.time - dt) / 5); sim.nurse = nursing(sim) * bookK(sim, 'nurse');
   for (const c of L) { c.pal = 1; if (c.mentor) { const m = L.find((x) => x.id === c.mentor!.id); c.mentor.near = !!m && angle(m.pos, c.pos) * R < MENTOR.reach; } }
   for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
     const a = L[i], b = L[j]; if (Math.abs(a.pos.x - b.pos.x) > 0.12 || Math.abs(a.pos.y - b.pos.y) > 0.12) continue; const d = angle(a.pos, b.pos) * R; if (d > SOCIAL.reach) continue;
